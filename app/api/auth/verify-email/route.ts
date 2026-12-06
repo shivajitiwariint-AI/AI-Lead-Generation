@@ -10,6 +10,12 @@ const verifySchema = z.object({
   code: z.string().min(4).max(10),
 });
 
+// Modules a newly registered company gets by default. Dashboard is always
+// visible in the sidebar regardless. Super admin can enable more modules
+// per company from Admin → Companies → Module access. Deliberately NOT
+// null/undefined here — the sidebar treats null as "all modules allowed".
+const DEFAULT_ENABLED_MODULES = ["leads", "company", "pipeline", "emails", "activity"];
+
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
@@ -104,6 +110,7 @@ export async function POST(req: NextRequest) {
           status: "ACTIVE",
           timezone: "UTC",
           planId: plan?.id,
+          enabledModules: DEFAULT_ENABLED_MODULES,
         },
       });
 
