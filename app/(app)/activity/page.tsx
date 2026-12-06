@@ -16,6 +16,7 @@ import {
   isNothingDone,
   nothingToDoHint,
 } from "@/lib/workflow-steps";
+import { humanizeCode, humanizeMessage, humanizeRunSummary } from "@/lib/humanize";
 
 interface AuditEntry {
   id: string;
@@ -145,7 +146,7 @@ export default function ActivityPage() {
         body: JSON.stringify({ operatingMode: mode }),
       });
       if (!res.ok) throw new Error("Failed");
-      toast.success(`Operating mode: ${mode.replace(/_/g, " ")}`);
+      toast.success(`Operating mode: ${humanizeCode(mode)}`);
     } catch {
       toast.error("Could not change mode");
     }
@@ -179,7 +180,7 @@ export default function ActivityPage() {
       } else if (isNothingDone(data.status, m, data.steps)) {
         toast.info(`Nothing for the AI to do yet — ${nothingToDoHint(data.steps)}`);
       } else if (data.summary) {
-        toast.success(`Workflow completed: ${data.summary.slice(0, 160)}`);
+        toast.success(`Workflow completed: ${humanizeRunSummary(data.summary).slice(0, 160) || "done"}`);
       } else {
         toast.success("Workflow completed");
       }
@@ -227,7 +228,7 @@ export default function ActivityPage() {
                       {s.status === "ok" ? "✓" : s.status === "failed" ? "✗" : "–"}
                     </span>
                     <span className="font-medium">{workflowStepLabel(s.step)}</span>
-                    <span>{s.detail}</span>
+                    <span>{humanizeMessage(s.detail ?? "")}</span>
                   </li>
                 ))}
               </ul>
@@ -409,13 +410,15 @@ export default function ActivityPage() {
                         {r.status}
                       </Badge>
                       <span className="text-sm font-medium">{r.trigger} run</span>
-                      <span className="text-xs text-muted-foreground">{r.mode}</span>
+                      <span className="text-xs text-muted-foreground">{humanizeCode(r.mode)}</span>
                     </div>
                     <span className="text-xs text-muted-foreground">
                       {new Date(r.startedAt).toLocaleString()}
                     </span>
                   </div>
-                  {r.summary && <p className="mt-2 text-xs text-muted-foreground">{r.summary}</p>}
+                  {r.summary && humanizeRunSummary(r.summary) && (
+                    <p className="mt-2 text-xs text-muted-foreground">{humanizeRunSummary(r.summary)}</p>
+                  )}
                   {Array.isArray(r.steps) && visibleWorkflowSteps(r.steps).length > 0 && (
                     <ul className="mt-2 space-y-1 text-xs">
                       {visibleWorkflowSteps(r.steps).map((s: any, i: number) => (
@@ -432,7 +435,7 @@ export default function ActivityPage() {
                             {s.status === "ok" ? "✓" : s.status === "failed" ? "✗" : "–"}
                           </span>
                           <span className="font-medium">{workflowStepLabel(s.step)}</span>
-                          <span className="text-muted-foreground">{s.detail}</span>
+                          <span className="text-muted-foreground">{humanizeMessage(s.detail ?? "")}</span>
                         </li>
                       ))}
                     </ul>

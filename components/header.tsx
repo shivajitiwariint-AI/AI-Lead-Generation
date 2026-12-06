@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Search, Bell, UserCircle, Menu } from "lucide-react";
 import { Link } from "@/components/link";
 import { cn } from "@/lib/utils";
+import { humanizeRunSummary } from "@/lib/humanize";
 
 export interface HeaderProps {
   className?: string;
@@ -41,7 +42,8 @@ export function Header({ className, userName = "Account", onMenuClick }: HeaderP
         if (last?.finishedAt) {
           const minutes = (Date.now() - new Date(last.finishedAt).getTime()) / 60000;
           setNotifCount(minutes < 120 ? 1 : 0);
-          setLatest(last.summary?.slice(0, 120) ?? `${last.trigger} run ${last.status}`);
+          const cleaned = humanizeRunSummary(last.summary);
+          setLatest(cleaned ? cleaned.slice(0, 120) : `${last.trigger} run ${last.status}`);
         } else if (last) {
           setNotifCount(1);
           setLatest(`${last.trigger} run ${last.status}`);

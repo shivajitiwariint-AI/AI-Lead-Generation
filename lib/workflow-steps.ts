@@ -1,3 +1,5 @@
+import { humanizeCode } from "@/lib/humanize";
+
 // Client-safe labels/helpers for AI workflow steps.
 // Step ids come from lib/ai/orchestrator.ts (server-only) — never show the
 // raw ids (e.g. "load_context") to users.
@@ -19,7 +21,7 @@ const STEP_LABELS: Record<string, string> = {
 };
 
 export function workflowStepLabel(step: string): string {
-  return STEP_LABELS[step] ?? step.replace(/_/g, " ");
+  return STEP_LABELS[step] ?? humanizeCode(step);
 }
 
 /** Steps worth showing to users — internal setup is noise in a banner. */

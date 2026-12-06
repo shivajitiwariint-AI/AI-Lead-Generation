@@ -4,17 +4,16 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import bcrypt from "bcryptjs";
+import { DEFAULT_ENABLED_MODULES } from "@/lib/module-access";
 
 const verifySchema = z.object({
   email: z.string().email(),
   code: z.string().min(4).max(10),
 });
 
-// Modules a newly registered company gets by default. Dashboard is always
-// visible in the sidebar regardless. Super admin can enable more modules
-// per company from Admin → Companies → Module access. Deliberately NOT
-// null/undefined here — the sidebar treats null as "all modules allowed".
-const DEFAULT_ENABLED_MODULES = ["leads", "company", "pipeline", "emails", "activity"];
+// New companies get the limited default module set (DEFAULT_ENABLED_MODULES
+// from lib/module-access); Dashboard is always visible. Super admin can
+// enable more per company from Admin → Companies → Module access.
 
 export async function POST(req: NextRequest) {
   try {

@@ -16,6 +16,7 @@ import { RobotMark } from "@/components/robot-mark";
 import { formatIndustry } from "@/lib/industry";
 import { CountrySelect } from "@/components/country-select";
 import { cn } from "@/lib/utils";
+import { humanizeCode } from "@/lib/humanize";
 
 const SEGMENT_OPTIONS = ["SMEs", "Agencies", "B2B SaaS", "Startups", "Mid-market", "Enterprise"];
 
@@ -438,7 +439,7 @@ export default function OnboardingPage() {
                   </div>
                   <div className="rounded-lg border border-border bg-secondary/50 p-3">
                     <p className="text-xs text-muted-foreground">AI mode</p>
-                    <p className="text-sm font-medium text-foreground">{mode.replace(/_/g, " ")}</p>
+                    <p className="text-sm font-medium text-foreground">{humanizeCode(mode)}</p>
                   </div>
                 </div>
               </div>

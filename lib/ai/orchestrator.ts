@@ -8,6 +8,7 @@ import { executeResearchRun } from "@/lib/ai/research";
 import { getRealEstateConfig } from "@/lib/ai/real-estate";
 import { getSoftwareConfig } from "@/lib/ai/software-outreach";
 import { isAIEnabled, isAITenantEnabled } from "@/lib/ai/settings";
+import { humanizeCode } from "@/lib/humanize";
 
 /**
  * Requirement 1: autonomous AI sales workflow.
@@ -117,7 +118,7 @@ export async function runWorkflow(opts: RunOptions): Promise<WorkflowResult> {
     await finish("paused", "Operating mode is Fully Manual — no AI actions taken.");
     return { runId: run.id, status: "paused", mode, paused: true, steps, summary: "Fully manual mode.", metrics };
   }
-  push("load_context", "ok", `Mode: ${mode}.`);
+  push("load_context", "ok", `Mode: ${humanizeCode(mode)}.`);
 
   // Optional single-lead scoping
   const scopeLeadId = leadId;

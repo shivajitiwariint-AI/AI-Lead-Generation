@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Building2, Users, Target, Mail, Calendar, DollarSign, Eye, CheckCircle2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { formatIndustry } from "@/lib/industry";
+import { humanizeCode, titleCaseWords } from "@/lib/humanize";
 
 interface Company {
   id: string;
@@ -86,8 +87,8 @@ export default function AdminCompaniesPage() {
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
-                    <h3 className="truncate text-lg font-semibold">{c.name}</h3>
-                    <Badge variant={isActiveStatus(c.status) ? "default" : "outline"}>{c.status}</Badge>
+                    <h3 className="truncate text-lg font-semibold">{titleCaseWords(c.name)}</h3>
+                    <Badge variant={isActiveStatus(c.status) ? "default" : "outline"}>{humanizeCode(c.status)}</Badge>
                     {c.onboardingCompleted ? (
                       <Badge variant="secondary">Onboarded</Badge>
                     ) : (
@@ -98,7 +99,7 @@ export default function AdminCompaniesPage() {
                     {formatIndustry(c.industry)} · {c.slug} · joined {new Date(c.createdAt).toLocaleDateString()}
                   </p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    Mode: {c.operatingMode.replace(/_/g, " ")} {c.automationPaused ? "· PAUSED" : ""}
+                    Mode: {humanizeCode(c.operatingMode)} {c.automationPaused ? "· Paused" : ""}
                   </p>
                 </div>
                 <Button size="sm" variant="outline" onClick={() => router.push(`/admin/companies/${c.id}`)}>

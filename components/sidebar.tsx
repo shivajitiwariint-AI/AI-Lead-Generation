@@ -7,6 +7,7 @@ import { signOut } from "next-auth/react";
 import { Link } from "@/components/link";
 import { RobotMark } from "@/components/robot-mark";
 import { cn } from "@/lib/utils";
+import { isModuleAllowedForTenant } from "@/lib/module-access";
 import {
   Sun,
   Moon,
@@ -116,14 +117,14 @@ export function Sidebar({ className, open = false, onClose, isSuperAdmin = false
 
   const isDark = mounted && resolvedTheme === "dark";
 
-  // Module access control: null/undefined = admin hasn't configured (all allowed); [] = explicitly disabled all
+  // Module access: Dashboard/Profile always visible. Unconfigured companies
+  // (enabledModules null) get the limited default set — never all modules.
+  // [] = explicitly disabled all. Super admin can enable more per company.
   const ALWAYS_VISIBLE = new Set(["/dashboard", "/profile"]);
   const moduleAllowed = (href: string) => {
     if (ALWAYS_VISIBLE.has(href)) return true;
-    if (enabledModules == null || !Array.isArray(enabledModules)) return true;
-    if (enabledModules.length === 0) return false;
     const key = href.replace(/^\//, "").split("/")[0];
-    return enabledModules.includes(key) || enabledModules.includes("*");
+    return isModuleAllowedForTenant(enabledModules, key);
   };
 
   const groups = (isSuperAdmin ? superAdminGroups : navGroups)

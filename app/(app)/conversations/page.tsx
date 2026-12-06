@@ -9,6 +9,7 @@ import { Separator } from "@/components/ui/separator";
 import { RefreshCw, Bot, User, Clock, MessageCircle, Plus, Sparkles, Hand } from "lucide-react";
 import { toast } from "sonner";
 import Link from "next/link";
+import { humanizeCode } from "@/lib/humanize";
 
 interface Conversation {
   id: string;
@@ -203,7 +204,7 @@ export default function ConversationsPage() {
                     <div className={`h-2 w-2 rounded-full ${conv.status === "handoff_requested" ? "bg-amber-500" : "bg-green-500"}`} />
                     <span className="text-sm font-medium truncate flex-1">{title}</span>
                     <Badge variant={conv.status === "handoff_requested" ? "secondary" : "outline"} className="text-[10px]">
-                      {conv.status.replace(/_/g, " ")}
+                      {humanizeCode(conv.status)}
                     </Badge>
                   </div>
                   <p className="text-xs text-muted-foreground truncate">

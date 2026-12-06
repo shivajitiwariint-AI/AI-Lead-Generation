@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Users, ShieldCheck, Building2, Sparkles } from "lucide-react";
 import { InviteMember } from "@/components/invite-member";
+import { humanizeCode, titleCaseWords } from "@/lib/humanize";
 
 export default async function TeamPage() {
   const ctx = await getAuthContext();
@@ -107,13 +108,13 @@ export default async function TeamPage() {
                     <Building2 className="h-5 w-5" />
                   </span>
                   <div>
-                    <CardTitle className="text-base">{t.name}</CardTitle>
+                    <CardTitle className="text-base">{titleCaseWords(t.name)}</CardTitle>
                     <CardDescription>
                       {t.slug} · {ms.length} invited member{ms.length === 1 ? "" : "s"}
                     </CardDescription>
                   </div>
                 </div>
-                <Badge variant={t.status === "ACTIVE" ? "default" : "outline"}>{t.status}</Badge>
+                <Badge variant={t.status === "ACTIVE" ? "default" : "outline"}>{humanizeCode(t.status)}</Badge>
               </CardHeader>
               <CardContent>
                 <ul className="divide-y divide-border">
@@ -179,7 +180,7 @@ function MemberRow({
         <p className="truncate text-sm text-muted-foreground">{email}</p>
       </div>
       <Badge variant="secondary">{role}</Badge>
-      <Badge variant={status === "ACTIVE" ? "default" : "outline"}>{status}</Badge>
+      <Badge variant={status === "ACTIVE" ? "default" : "outline"}>{humanizeCode(status)}</Badge>
     </li>
   );
 }

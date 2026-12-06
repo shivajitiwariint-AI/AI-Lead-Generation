@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Building2, Check } from "lucide-react";
 import { useSession } from "next-auth/react";
 import { toast } from "sonner";
+import { humanizeCode, titleCaseWords } from "@/lib/humanize";
 
 interface Workspace { tenantId: string; name: string; slug: string; status: string }
 
@@ -103,8 +104,8 @@ function SelectWorkspaceContent() {
                 }`}
               >
                 <div>
-                  <p className="font-medium text-foreground">{w.name}</p>
-                  <p className="text-xs text-muted-foreground">{w.slug} · {w.status}</p>
+                  <p className="font-medium text-foreground">{titleCaseWords(w.name)}</p>
+                  <p className="text-xs text-muted-foreground">{w.slug} · {humanizeCode(w.status)}</p>
                 </div>
                 {selected === w.tenantId && <Check className="h-5 w-5 text-primary" />}
               </button>

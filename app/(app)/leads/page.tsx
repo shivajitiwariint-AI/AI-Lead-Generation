@@ -44,6 +44,7 @@ import {
   isNothingDone,
   nothingToDoHint,
 } from "@/lib/workflow-steps";
+import { humanizeMessage, humanizeRunSummary } from "@/lib/humanize";
 import { LeadOwnerAssign, type Member } from "@/components/lead-owner-assign";
 
 const STATUS_OPTIONS = [
@@ -264,7 +265,7 @@ function LeadsContent() {
       } else if (isNothingDone(data.status, data.metrics, data.steps)) {
         toast.info(`Nothing for the AI to do yet — ${nothingToDoHint(data.steps, total)}`);
       } else if (data.summary) {
-        toast.success(data.summary);
+        toast.success(humanizeRunSummary(data.summary) || "AI workflow finished");
       } else {
         toast.success("AI workflow finished");
       }
@@ -424,12 +425,12 @@ function LeadsContent() {
                       {s.status === "ok" ? "✓" : s.status === "failed" ? "✗" : "–"}
                     </span>
                     <span className="font-medium">{workflowStepLabel(s.step)}</span>
-                    <span>{s.detail}</span>
+                    <span>{humanizeMessage(s.detail ?? "")}</span>
                   </li>
                 ))}
               </ul>
             ) : lastAiResult.summary ? (
-              <p className="mt-3 text-xs text-muted-foreground">{lastAiResult.summary}</p>
+              <p className="mt-3 text-xs text-muted-foreground">{humanizeRunSummary(lastAiResult.summary)}</p>
             ) : null}
           </CardContent>
         </Card>

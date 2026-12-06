@@ -31,6 +31,8 @@ import { CompanyAIModelsCard } from "@/components/company-ai-models-card";
 import { SmtpCard } from "@/components/smtp-card";
 import { toast } from "sonner";
 import { formatIndustry } from "@/lib/industry";
+import { humanizeCode, titleCaseWords } from "@/lib/humanize";
+import { DEFAULT_ENABLED_MODULES } from "@/lib/module-access";
 
 const MODULES = [
   { key: "leads", label: "Leads" },
@@ -73,7 +75,7 @@ export default function AdminCompanyDetailPage() {
   const [status, setStatus] = useState("ACTIVE");
   const [mode, setMode] = useState("AI_WITH_APPROVAL");
   const [paused, setPaused] = useState(false);
-  const [enabled, setEnabled] = useState<string[]>(MODULES.map((m) => m.key));
+  const [enabled, setEnabled] = useState<string[]>([...DEFAULT_ENABLED_MODULES]);
 
   const [newPassword, setNewPassword] = useState("");
   const [resetTarget, setResetTarget] = useState("");
@@ -95,7 +97,8 @@ export default function AdminCompanyDetailPage() {
       setMode(d.company.operatingMode);
       setPaused(d.company.automationPaused);
       const em = d.company.enabledModules;
-      setEnabled(Array.isArray(em) ? em : MODULES.map((m) => m.key));
+      // Unconfigured (null) = limited default set, never all modules.
+      setEnabled(Array.isArray(em) ? em : [...DEFAULT_ENABLED_MODULES]);
       if (d.members?.length) setResetTarget(d.members[0].userId);
     } finally {
       setLoading(false);
@@ -216,9 +219,9 @@ export default function AdminCompanyDetailPage() {
           <ArrowLeft className="mr-1 h-4 w-4" /> Back
         </Button>
         <div>
-          <h1 className="text-3xl font-semibold tracking-tight">{company.name}</h1>
+          <h1 className="text-3xl font-semibold tracking-tight">{titleCaseWords(company.name)}</h1>
           <p className="text-muted-foreground">
-            {formatIndustry(profile?.industry)} · {company.slug} · {company.status}
+            {formatIndustry(profile?.industry)} · {company.slug} · {humanizeCode(company.status)}
             {lastUpdated ? ` · Updated ${lastUpdated}` : ""}
           </p>
         </div>
@@ -230,7 +233,7 @@ export default function AdminCompanyDetailPage() {
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label="Leads" value={progress.leads} icon={<Target className="h-4 w-4" />} subtitle="Total leads in {company.slug}" />
+        <StatCard label="Leads" value={progress.leads} icon={<Target className="h-4 w-4" />} subtitle={`Total leads in ${titleCaseWords(company.name)}`} />
         <StatCard label="Qualified" value={progress.qualified} icon={<CheckCircle2 className="h-4 w-4" />} />
         <StatCard label="Won" value={progress.won} icon={<CheckCircle2 className="h-4 w-4" />} />
         <StatCard label="Users" value={members.length} icon={<Users className="h-4 w-4" />} />
