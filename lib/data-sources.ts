@@ -119,6 +119,18 @@ export const DATA_SOURCE_PROVIDERS = [
     secondaryEnv: null,
     docs: "https://hunter.io/api-documentation/v2",
   },
+  {
+    key: "phone_verifier",
+    label: "Phone Verifier (carrier lookup)",
+    category: "Contact verification",
+    description:
+      "Optional carrier lookup key (e.g. Twilio Lookup, Numverify). Without this, phones pass format validation but `verified` stays false.",
+    secretLabel: "Carrier lookup API key",
+    secondaryLabel: null,
+    env: "PHONE_VERIFIER_API_KEY",
+    secondaryEnv: null,
+    docs: "https://www.twilio.com/docs/lookup",
+  },
 ] as const;
 
 export type DataSourceProviderDefinition = (typeof DATA_SOURCE_PROVIDERS)[number];

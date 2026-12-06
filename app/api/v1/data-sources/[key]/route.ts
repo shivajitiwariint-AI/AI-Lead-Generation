@@ -8,6 +8,7 @@ import { encryptSecret } from "@/lib/encryption";
 import { getDataSourceDefinition, listDataSourceStatus, resolveDataSource } from "@/lib/data-sources";
 import { recordAudit } from "@/lib/activity";
 import { safeError } from "@/lib/utils";
+import { checkSharedRateLimit } from "@/lib/rate-limit";
 
 const saveSchema = z.object({
   secret: z.string().min(1, "API key is required"),
@@ -59,6 +60,18 @@ export async function POST(req: NextRequest, { params }: { params: { key: string
   const ctx = await getAuthContext();
   if (!canManage(ctx)) return forbidden();
   if (!ctx.tenantId) return forbidden();
+
+  const rl = await checkSharedRateLimit(
+    [`data-source-save:tenant:${ctx.tenantId}`, `data-source-save:user:${ctx.userId}`],
+    10,
+    60 * 1000
+  );
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: { code: "RATE_LIMIT", message: "Too many key saves — slow down." } },
+      { status: 429, headers: { "X-RateLimit-Remaining": String(rl.remaining), "X-RateLimit-Reset": String(rl.resetAt) } }
+    );
+  }
 
   const definition = getDataSourceDefinition(params.key);
   if (!definition) {
@@ -118,6 +131,18 @@ export async function PATCH(req: NextRequest, { params }: { params: { key: strin
   if (!canManage(ctx)) return forbidden();
   if (!ctx.tenantId) return forbidden();
 
+  const rl = await checkSharedRateLimit(
+    [`data-source-toggle:tenant:${ctx.tenantId}`, `data-source-toggle:user:${ctx.userId}`],
+    20,
+    60 * 1000
+  );
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: { code: "RATE_LIMIT", message: "Too many key toggles — slow down." } },
+      { status: 429, headers: { "X-RateLimit-Remaining": String(rl.remaining), "X-RateLimit-Reset": String(rl.resetAt) } }
+    );
+  }
+
   const definition = getDataSourceDefinition(params.key);
   if (!definition) {
     return NextResponse.json({ error: { code: "NOT_FOUND", message: "Unknown data source" } }, { status: 404 });
@@ -158,6 +183,18 @@ export async function DELETE(req: NextRequest, { params }: { params: { key: stri
   const ctx = await getAuthContext();
   if (!canManage(ctx)) return forbidden();
   if (!ctx.tenantId) return forbidden();
+
+  const rl = await checkSharedRateLimit(
+    [`data-source-remove:tenant:${ctx.tenantId}`, `data-source-remove:user:${ctx.userId}`],
+    10,
+    60 * 1000
+  );
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: { code: "RATE_LIMIT", message: "Too many key removals — slow down." } },
+      { status: 429, headers: { "X-RateLimit-Remaining": String(rl.remaining), "X-RateLimit-Reset": String(rl.resetAt) } }
+    );
+  }
 
   const definition = getDataSourceDefinition(params.key);
   if (!definition) {

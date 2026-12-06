@@ -5,6 +5,7 @@ import { z } from "zod";
 import { getAuthContext } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { recordAudit } from "@/lib/activity";
+import { checkSharedRateLimit } from "@/lib/rate-limit";
 
 const profileSchema = z.object({
   industry: z.string().max(100).optional().nullable(),
@@ -44,6 +45,18 @@ export async function PUT(req: NextRequest) {
     return NextResponse.json(
       { error: { code: "FORBIDDEN", message: "Missing permission: settings:write" } },
       { status: 403 }
+    );
+  }
+
+  const rl = await checkSharedRateLimit(
+    [`company-profile-save:tenant:${ctx.tenantId}`, `company-profile-save:user:${ctx.userId}`],
+    10,
+    60 * 1000
+  );
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: { code: "RATE_LIMIT", message: "Too many profile saves — slow down." } },
+      { status: 429, headers: { "X-RateLimit-Remaining": String(rl.remaining), "X-RateLimit-Reset": String(rl.resetAt) } }
     );
   }
 

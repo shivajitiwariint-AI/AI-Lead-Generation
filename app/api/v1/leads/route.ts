@@ -147,6 +147,18 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const rl = await checkSharedRateLimit(
+    [`leads-create:tenant:${ctx.tenantId}`, `leads-create:user:${ctx.userId}`],
+    30,
+    60 * 1000
+  );
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: { code: "RATE_LIMIT", message: "Too many lead creations — slow down." } },
+      { status: 429, headers: { "X-RateLimit-Remaining": String(rl.remaining), "X-RateLimit-Reset": String(rl.resetAt) } }
+    );
+  }
+
   try {
     const body = await req.json();
     const data = leadSchema.parse(body);

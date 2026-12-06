@@ -5,6 +5,7 @@ import { z } from "zod";
 import { getAuthContext } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { recordAudit } from "@/lib/activity";
+import { checkSharedRateLimit } from "@/lib/rate-limit";
 import { safeError } from "@/lib/utils";
 import {
   listProviderKeyMatrix,
@@ -84,6 +85,18 @@ export async function POST(req: NextRequest) {
   if (!canManage(ctx)) return forbidden();
   if (!ctx.tenantId) return forbidden();
 
+  const rl = await checkSharedRateLimit(
+    [`ai-key-save:tenant:${ctx.tenantId}`, `ai-key-save:user:${ctx.userId}`],
+    10,
+    60 * 1000
+  );
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: { code: "RATE_LIMIT", message: "Too many key saves — slow down." } },
+      { status: 429, headers: { "X-RateLimit-Remaining": String(rl.remaining), "X-RateLimit-Reset": String(rl.resetAt) } }
+    );
+  }
+
   try {
     const data = saveSchema.parse(await req.json());
     const provider = await prisma.aIProvider.findUnique({
@@ -119,6 +132,18 @@ export async function PATCH(req: NextRequest) {
   const ctx = await getAuthContext();
   if (!canManage(ctx)) return forbidden();
   if (!ctx.tenantId) return forbidden();
+
+  const rl = await checkSharedRateLimit(
+    [`ai-key-toggle:tenant:${ctx.tenantId}`, `ai-key-toggle:user:${ctx.userId}`],
+    20,
+    60 * 1000
+  );
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: { code: "RATE_LIMIT", message: "Too many key toggles — slow down." } },
+      { status: 429, headers: { "X-RateLimit-Remaining": String(rl.remaining), "X-RateLimit-Reset": String(rl.resetAt) } }
+    );
+  }
 
   try {
     const data = toggleSchema.parse(await req.json());
@@ -157,6 +182,18 @@ export async function DELETE(req: NextRequest) {
   const ctx = await getAuthContext();
   if (!canManage(ctx)) return forbidden();
   if (!ctx.tenantId) return forbidden();
+
+  const rl = await checkSharedRateLimit(
+    [`ai-key-remove:tenant:${ctx.tenantId}`, `ai-key-remove:user:${ctx.userId}`],
+    10,
+    60 * 1000
+  );
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: { code: "RATE_LIMIT", message: "Too many key removals — slow down." } },
+      { status: 429, headers: { "X-RateLimit-Remaining": String(rl.remaining), "X-RateLimit-Reset": String(rl.resetAt) } }
+    );
+  }
 
   const { searchParams } = new URL(req.url);
   const providerId = searchParams.get("providerId") ?? "";

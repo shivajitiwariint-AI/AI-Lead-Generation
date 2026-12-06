@@ -5,6 +5,7 @@ import { z } from "zod";
 import { getAuthContext } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { recordAudit } from "@/lib/activity";
+import { checkSharedRateLimit } from "@/lib/rate-limit";
 
 const updateLeadSchema = z.object({
   name: z.string().optional(),
@@ -72,6 +73,18 @@ export async function PATCH(
     return NextResponse.json(
       { error: { code: "FORBIDDEN", message: "Missing permission: leads:write" } },
       { status: 403 }
+    );
+  }
+
+  const rl = await checkSharedRateLimit(
+    [`leads-update:tenant:${ctx.tenantId}`, `leads-update:user:${ctx.userId}`],
+    60,
+    60 * 1000
+  );
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: { code: "RATE_LIMIT", message: "Too many lead updates — slow down." } },
+      { status: 429, headers: { "X-RateLimit-Remaining": String(rl.remaining), "X-RateLimit-Reset": String(rl.resetAt) } }
     );
   }
 
@@ -151,6 +164,18 @@ export async function DELETE(
     return NextResponse.json(
       { error: { code: "FORBIDDEN", message: "Missing permission: leads:delete" } },
       { status: 403 }
+    );
+  }
+
+  const rl = await checkSharedRateLimit(
+    [`leads-delete:tenant:${ctx.tenantId}`, `leads-delete:user:${ctx.userId}`],
+    10,
+    60 * 1000
+  );
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: { code: "RATE_LIMIT", message: "Too many lead deletions — slow down." } },
+      { status: 429, headers: { "X-RateLimit-Remaining": String(rl.remaining), "X-RateLimit-Reset": String(rl.resetAt) } }
     );
   }
 

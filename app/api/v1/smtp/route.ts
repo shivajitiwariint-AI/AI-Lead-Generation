@@ -8,6 +8,7 @@ import { encryptSecret, maskSecret, decryptSecret } from "@/lib/encryption";
 import { verifySmtp } from "@/lib/smtp";
 import { recordAudit } from "@/lib/activity";
 import { safeError } from "@/lib/utils";
+import { checkSharedRateLimit } from "@/lib/rate-limit";
 
 const schema = z.object({
   host: z.string().min(1).max(255),
@@ -81,6 +82,18 @@ export async function PUT(req: NextRequest) {
     );
   }
   if (!canManage(ctx)) return forbidden();
+
+  const rl = await checkSharedRateLimit(
+    [`smtp-save:tenant:${ctx.tenantId}`, `smtp-save:user:${ctx.userId}`],
+    5,
+    60 * 1000
+  );
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: { code: "RATE_LIMIT", message: "Too many SMTP config saves — slow down." } },
+      { status: 429, headers: { "X-RateLimit-Remaining": String(rl.remaining), "X-RateLimit-Reset": String(rl.resetAt) } }
+    );
+  }
 
   try {
     const body = await req.json();
