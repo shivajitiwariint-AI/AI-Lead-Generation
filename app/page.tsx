@@ -96,7 +96,7 @@ const security = [
 const plans = [
   { name: "Free", description: "Get started and explore.", price: "₹0", perks: ["Lead capture and scoring", "Website AI chatbot", "Manual email review", "One workspace"] },
   { name: "Starter", description: "For small teams.", price: "₹1,499", perks: ["Up to 500 leads", "Automated outreach", "Human approval workflow", "Three workspaces"] },
-  { name: "Professional", description: "For growing businesses.", price: "₹4,999", featured: true, perks: ["Up to 1,000 leads", "Multi-channel outreach", "Advanced AI scoring", "Team and role management"] },
+  { name: "Professional", description: "For growing businesses.", price: "₹4,999", featured: true, perks: ["Manage up to 1,000 leads per workspace", "Multi-channel outreach", "Advanced AI scoring", "Team and role management"] },
   { name: "Enterprise", description: "For larger teams and agencies.", price: "Custom", perks: ["Unlimited leads", "Dedicated AI agents", "Custom integrations", "Priority support"] },
 ];
 

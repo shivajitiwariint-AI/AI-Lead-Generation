@@ -80,7 +80,7 @@ export const PUBLIC_DOCS: PublicDoc[] = [
     title: "Pricing and plans",
     keywords: ["price", "pricing", "cost", "trial", "quote", "plan"],
     content:
-      "Starter is ₹1,499/month for up to 500 leads. Professional is ₹4,999/month for up to 1,000 leads. Start a free trial to get started — no credit card is needed.",
+      "Pricing depends on team size and usage — plans start small and scale as you grow. Start a free trial and a specialist will send a tailored quote. No credit card is needed to get started.",
   },
   {
     id: "security-privacy",
