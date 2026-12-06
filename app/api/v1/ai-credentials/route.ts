@@ -5,6 +5,7 @@ import { z } from "zod";
 import { getAuthContext } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { recordAudit } from "@/lib/activity";
+import { safeError } from "@/lib/utils";
 import {
   listProviderKeyMatrix,
   normalizeScope,
@@ -110,7 +111,7 @@ export async function POST(req: NextRequest) {
     if (error.name === "ZodError") {
       return NextResponse.json({ error: { code: "VALIDATION_ERROR", message: error.message } }, { status: 400 });
     }
-    return NextResponse.json({ error: { code: "SERVER_ERROR", message: error.message } }, { status: 500 });
+    return NextResponse.json({ error: { code: "SERVER_ERROR", message: safeError(error) } }, { status: 500 });
   }
 }
 

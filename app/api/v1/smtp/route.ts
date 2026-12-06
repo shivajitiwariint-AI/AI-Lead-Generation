@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { encryptSecret, maskSecret, decryptSecret } from "@/lib/encryption";
 import { verifySmtp } from "@/lib/smtp";
 import { recordAudit } from "@/lib/activity";
+import { safeError } from "@/lib/utils";
 
 const schema = z.object({
   host: z.string().min(1).max(255),
@@ -160,7 +161,7 @@ export async function PUT(req: NextRequest) {
       );
     }
     return NextResponse.json(
-      { error: { code: "SERVER_ERROR", message: err.message } },
+      { error: { code: "SERVER_ERROR", message: safeError(err) } },
       { status: 500 }
     );
   }

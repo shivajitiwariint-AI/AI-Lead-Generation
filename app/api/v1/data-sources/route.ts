@@ -16,5 +16,8 @@ export async function GET() {
   const all = await listDataSourceStatus(ctx.tenantId);
   // Return the full status (including masked keys) so company-facing cards can
   // render the same detail as the admin matrix, scoped to this workspace.
-  return NextResponse.json(all);
+  return NextResponse.json({
+    data: all,
+    meta: { count: all.length, tenantId: ctx.tenantId },
+  });
 }

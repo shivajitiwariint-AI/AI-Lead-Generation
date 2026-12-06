@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Plus, Play, Globe, CheckCircle2, Database } from "lucide-react";
+import { Plus, Play, Globe, CheckCircle2, Database, AlertTriangle } from "lucide-react";
 import { SearchScheduleCard } from "@/components/search-schedule-card";
 import { RealEstateCard } from "@/components/real-estate-card";
 import { SoftwareOutreachCard } from "@/components/software-outreach-card";
@@ -56,6 +56,7 @@ export default function ResearchPage() {
   });
   const [running, setRunning] = useState(false);
   const [liveSources, setLiveSources] = useState<any[]>([]);
+  const [liveDiscoveryError, setLiveDiscoveryError] = useState<string | null>(null);
 
   const load = async () => {
     const [s, r, p, ds] = await Promise.all([
@@ -67,7 +68,7 @@ export default function ResearchPage() {
     setSources(Array.isArray(s) ? s : s?.data ?? []);
     setRuns(Array.isArray(r) ? r : r?.data ?? []);
     setProfile(p);
-    setLiveSources(Array.isArray(ds) ? ds : []);
+    setLiveSources(Array.isArray(ds) ? ds : ds?.data ?? []);
   };
 
   useEffect(() => {
@@ -115,8 +116,15 @@ export default function ResearchPage() {
       if (!res.ok) throw new Error(data?.error?.message || "Run failed");
       const result = data.result ?? {};
       if (result.liveErrors && result.liveErrors.length) {
+        const placesError = result.liveErrors.some((e: string) => e.includes("Google Places"));
+        setLiveDiscoveryError(
+          placesError
+            ? "Google Places API (New) is not enabled on your Google Cloud project. Enable it at https://console.cloud.google.com/apis/library/places.googleapis.com — then live discovery will find real businesses instead of mock candidates."
+            : result.liveErrors.join(" · ")
+        );
         toast.error(`Live discovery failed: ${result.liveErrors.join(" · ")}`);
       } else {
+        setLiveDiscoveryError(null);
         toast.success(`Discovered ${result.foundCount ?? 0}, created ${result.createdCount ?? 0} lead(s)`);
       }
       setDiscover({ description: "", industry: "", location: "", companySize: "", maxResults: "5", sourceId: "" });
@@ -144,6 +152,17 @@ export default function ResearchPage() {
           Discover potential customers using approved sources. Only approved sources are used; every run is audited.
         </p>
       </div>
+      {liveDiscoveryError && (
+        <Card className="border-amber-200 bg-amber-50 dark:border-amber-900/30 dark:bg-amber-900/10">
+          <CardHeader className="flex flex-row items-center justify-between gap-3 pb-2">
+            <AlertTriangle className="h-5 w-5 text-amber-600 dark:text-amber-400" />
+            <span className="text-sm font-semibold text-amber-800 dark:text-amber-200">Live discovery needs setup</span>
+          </CardHeader>
+          <CardContent>
+            <p className="text-sm text-amber-700 dark:text-amber-300">{liveDiscoveryError}</p>
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardHeader className="pb-3">

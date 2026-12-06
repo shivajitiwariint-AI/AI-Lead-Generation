@@ -4,7 +4,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getAuthContext } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
+import { checkSharedRateLimit } from "@/lib/rate-limit";
 import { sanitizeMessageForClient } from "@/lib/email-attachments";
+import { safeError } from "@/lib/utils";
 
 const messageSchema = z.object({
   leadId: z.string().optional().nullable(),
@@ -15,7 +17,7 @@ const messageSchema = z.object({
   approvedBy: z.string().optional().nullable(),
 });
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   const ctx = await getAuthContext();
   if (!ctx.isAuthenticated) {
     return NextResponse.json(
@@ -24,13 +26,36 @@ export async function GET() {
     );
   }
 
-  const messages = await prisma.message.findMany({
-    where: { tenantId: ctx.tenantId! },
-    orderBy: { createdAt: "desc" },
-    take: 100,
-  });
+  const rl = await checkSharedRateLimit(
+    [`messages-list:tenant:${ctx.tenantId}`, `messages-list:user:${ctx.userId}`],
+    60,
+    60 * 1000
+  );
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: { code: "RATE_LIMIT", message: "Too many requests — slow down." } },
+      { status: 429, headers: { "X-RateLimit-Remaining": String(rl.remaining), "X-RateLimit-Reset": String(rl.resetAt) } }
+    );
+  }
 
-  return NextResponse.json(messages.map(sanitizeMessageForClient));
+  const { searchParams } = new URL(req.url);
+  const page = parseInt(searchParams.get("page") || "1", 10);
+  const limit = Math.min(parseInt(searchParams.get("limit") || "20", 10), 100);
+
+  const [messages, total] = await Promise.all([
+    prisma.message.findMany({
+      where: { tenantId: ctx.tenantId! },
+      orderBy: { createdAt: "desc" },
+      skip: (page - 1) * limit,
+      take: limit,
+    }),
+    prisma.message.count({ where: { tenantId: ctx.tenantId! } }),
+  ]);
+
+  return NextResponse.json({
+    data: messages.map(sanitizeMessageForClient),
+    meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
+  });
 }
 
 export async function POST(req: NextRequest) {
@@ -39,6 +64,18 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       { error: { code: "UNAUTHENTICATED", message: "Sign in required" } },
       { status: 401 }
+    );
+  }
+
+  const rl = await checkSharedRateLimit(
+    [`messages-create:tenant:${ctx.tenantId}`, `messages-create:user:${ctx.userId}`],
+    30,
+    60 * 1000
+  );
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: { code: "RATE_LIMIT", message: "Too many requests — slow down." } },
+      { status: 429, headers: { "X-RateLimit-Remaining": String(rl.remaining), "X-RateLimit-Reset": String(rl.resetAt) } }
     );
   }
 
@@ -59,7 +96,7 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    return NextResponse.json(message, { status: 201 });
+    return NextResponse.json(sanitizeMessageForClient(message), { status: 201 });
   } catch (error: any) {
     if (error.name === "ZodError") {
       return NextResponse.json(
@@ -68,7 +105,7 @@ export async function POST(req: NextRequest) {
       );
     }
     return NextResponse.json(
-      { error: { code: "SERVER_ERROR", message: error.message } },
+      { error: { code: "SERVER_ERROR", message: safeError(error) } },
       { status: 500 }
     );
   }

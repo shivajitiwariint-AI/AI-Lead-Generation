@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { requireSuperAdmin } from "@/lib/auth-helpers";
 import { listDataSourceMatrix } from "@/lib/data-sources";
+import { safeError } from "@/lib/utils";
 
 /**
  * Global + per-company data source key matrix. Super-admin only; secrets are
@@ -20,7 +21,7 @@ export async function GET() {
       );
     }
     return NextResponse.json(
-      { error: { code: "SERVER_ERROR", message: error.message } },
+      { error: { code: "SERVER_ERROR", message: safeError(error) } },
       { status: 500 }
     );
   }

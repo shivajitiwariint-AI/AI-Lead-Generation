@@ -43,7 +43,7 @@ export function DataSourcesCard() {
       if (!res.ok) throw new Error("Could not load data sources");
       const data = await res.json();
       // Merge provider definitions (labels/docs) with live status.
-      const merged: Status[] = (Array.isArray(data) ? data : []).map((s: any) => {
+      const merged: Status[] = (Array.isArray(data) ? data : data?.data ?? []).map((s: any) => {
         const def = DATA_SOURCE_PROVIDERS.find((p) => p.key === s.key);
         return {
           key: s.key,

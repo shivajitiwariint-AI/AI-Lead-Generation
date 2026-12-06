@@ -199,10 +199,11 @@ export async function verifyEmail(
     }
   }
 
-  // Local-only: accept non-disposable, non-free-webmail domains as plausibly valid.
+  // Local-only: accept non-disposable domains as plausibly valid. Free webmail
+  // (gmail, outlook, etc.) is valid — just lower confidence than a business domain.
   return {
     email,
-    valid: !local.freeWebmail,
+    valid: true,
     disposable: false,
     freeWebmail: local.freeWebmail,
     deliverable: null,
