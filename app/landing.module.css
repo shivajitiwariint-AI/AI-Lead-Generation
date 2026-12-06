@@ -823,9 +823,12 @@
   .navLinks::-webkit-scrollbar { display: none; }
   .hero h1 { font-size: clamp(2.05rem, 7.8vw, 3rem); }
   .heroDescription { max-width: 39ch; }
-  .heroVisual { height: clamp(11.5rem, 47vw, 16rem); }
-  .callouts li:nth-child(odd) { left: 0; }
-  .callouts li:nth-child(n + 3) { top: 48%; }
+  .heroVisual { display: flex; flex-direction: column; align-items: center; gap: .7rem; height: auto; }
+  .orbit { inset: 0 10% auto; height: 12rem; }
+  .robot { position: relative; bottom: auto; left: auto; width: auto; height: 11.5rem; }
+  .callouts { position: static; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem; width: 100%; }
+  .callouts li { position: static; width: auto; flex-direction: column; align-items: flex-start; gap: .45rem; }
+  .callouts li::before { display: none; }
   .metricStrip dl { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: .6rem; }
   .metricStrip dl > div:nth-child(4) { border-left: 0; }
   .features, .plans { grid-template-columns: repeat(2, minmax(0, 1fr)); }
