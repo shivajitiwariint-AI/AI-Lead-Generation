@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useTheme } from "next-themes";
 import { signOut } from "next-auth/react";
 import { Link } from "@/components/link";
+import { RobotMark } from "@/components/robot-mark";
 import { cn } from "@/lib/utils";
 import {
   Sun,
@@ -107,13 +108,13 @@ export interface SidebarProps {
 }
 
 export function Sidebar({ className, open = false, onClose, isSuperAdmin = false, enabledModules = null }: SidebarProps) {
-  const { theme, setTheme } = useTheme();
+  const { resolvedTheme, setTheme } = useTheme();
   const pathname = usePathname();
   const [mounted, setMounted] = React.useState(false);
 
   React.useEffect(() => setMounted(true), []);
 
-  const isDark = mounted && theme === "dark";
+  const isDark = mounted && resolvedTheme === "dark";
 
   // Module access control: null/undefined = admin hasn't configured (all allowed); [] = explicitly disabled all
   const ALWAYS_VISIBLE = new Set(["/dashboard", "/profile"]);
@@ -145,7 +146,7 @@ export function Sidebar({ className, open = false, onClose, isSuperAdmin = false
       />
       <aside
         className={cn(
-          "fixed left-0 top-0 z-50 h-screen w-64 border-r border-[hsl(var(--border))] bg-[hsl(var(--card))] text-[hsl(var(--card-foreground))] flex flex-col transition-transform duration-200 ease-in-out",
+          "panel-surface fixed left-0 top-0 z-50 flex h-dvh w-64 flex-col border-r border-border bg-card text-card-foreground transition-transform duration-200 ease-in-out",
           open ? "translate-x-0" : "-translate-x-full",
           "lg:translate-x-0",
           className
@@ -153,9 +154,7 @@ export function Sidebar({ className, open = false, onClose, isSuperAdmin = false
       >
         <div className="flex items-center justify-between h-16 px-6 shrink-0 border-b border-[hsl(var(--border))]">
           <Link href="/dashboard" className="flex items-center gap-2">
-            <span className="h-6 w-6 rounded-lg bg-primary flex items-center justify-center text-primary-foreground">
-              <LayoutDashboard className="h-4 w-4" />
-            </span>
+            <RobotMark />
             <span className="font-semibold text-lg tracking-tight">AI Lead Gen</span>
           </Link>
           <button
@@ -193,10 +192,10 @@ export function Sidebar({ className, open = false, onClose, isSuperAdmin = false
                       onClick={onClose}
                       aria-current={active ? "page" : undefined}
                       className={cn(
-                        "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-all duration-150",
+                        "flex items-center gap-3 rounded-lg border px-3 py-2 text-sm font-medium transition-colors duration-150",
                         active
-                          ? "bg-primary/15 text-primary shadow-[0_0_12px_-2px_rgba(99,102,241,0.4)]"
-                          : "text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--accent))]/10 hover:text-[hsl(var(--foreground))] hover:no-underline"
+                          ? "border-primary/30 bg-primary/10 text-primary"
+                          : "border-transparent text-muted-foreground hover:bg-accent hover:text-accent-foreground hover:no-underline"
                       )}
                     >
                       <Icon className="h-4 w-4 shrink-0" />

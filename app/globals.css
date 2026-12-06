@@ -4,50 +4,66 @@
 
 @layer base {
   :root {
-    color-scheme: dark;
-    --background: 220 49% 8%;
-    --foreground: 210 40% 96%;
-    --card: 222 47% 11%;
-    --card-foreground: 210 40% 96%;
-    --popover: 222 47% 11%;
-    --popover-foreground: 210 40% 96%;
-    --primary: 243 75% 59%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 217 33% 17%;
-    --secondary-foreground: 210 40% 96%;
-    --muted: 217 33% 17%;
-    --muted-foreground: 215 20% 65%;
-    --accent: 175 77% 26%;
-    --accent-foreground: 0 0% 100%;
-    --destructive: 0 72% 51%;
-    --destructive-foreground: 0 0% 100%;
-    --border: 217 33% 17%;
-    --input: 217 33% 17%;
-    --ring: 243 75% 59%;
-    --radius: 0.5rem;
+    --page-gutter: clamp(1rem, 4vw, 4rem);
+    --radius: 0.65rem;
   }
 
-  .dark {
+  :root, .dark {
     color-scheme: dark;
-    --background: 220 49% 8%;
-    --foreground: 210 40% 96%;
-    --card: 222 47% 11%;
-    --card-foreground: 210 40% 96%;
-    --popover: 222 47% 11%;
-    --popover-foreground: 210 40% 96%;
-    --primary: 243 75% 59%;
+    --background: 197 78% 5%;
+    --foreground: 207 73% 97%;
+    --card: 199 58% 10%;
+    --card-foreground: var(--foreground);
+    --popover: 198 54% 14%;
+    --popover-foreground: var(--foreground);
+    --primary: 158 94% 59%;
+    --primary-foreground: 168 78% 7%;
+    --primary-highlight: 157 100% 82%;
+    --secondary: 193 67% 12%;
+    --secondary-foreground: var(--foreground);
+    --muted: 193 52% 14%;
+    --muted-foreground: 199 26% 79%;
+    --accent: 175 49% 15%;
+    --accent-foreground: 157 100% 92%;
+    --destructive: 0 91% 71%;
+    --destructive-foreground: 355 73% 12%;
+    --border: 196 48% 26%;
+    --input: 193 41% 28%;
+    --ring: var(--primary);
+    --chart-1: var(--primary);
+    --chart-2: 190 69% 60%;
+    --chart-3: 40 90% 62%;
+    --chart-4: 2 85% 70%;
+    --chart-5: 144 43% 54%;
+  }
+
+  .light {
+    color-scheme: light;
+    --background: 153 39% 95%;
+    --foreground: 166 46% 13%;
+    --card: 0 0% 100%;
+    --card-foreground: var(--foreground);
+    --popover: 160 50% 98%;
+    --popover-foreground: var(--foreground);
+    --primary: 164 84% 22%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 217 33% 17%;
-    --secondary-foreground: 210 40% 96%;
-    --muted: 217 33% 17%;
-    --muted-foreground: 215 20% 65%;
-    --accent: 175 77% 26%;
-    --accent-foreground: 0 0% 100%;
-    --destructive: 0 72% 51%;
+    --primary-highlight: 164 81% 25%;
+    --secondary: 158 37% 90%;
+    --secondary-foreground: var(--foreground);
+    --muted: 158 29% 89%;
+    --muted-foreground: 161 24% 31%;
+    --accent: 159 39% 86%;
+    --accent-foreground: 162 52% 16%;
+    --destructive: 353 67% 42%;
     --destructive-foreground: 0 0% 100%;
-    --border: 217 33% 17%;
-    --input: 217 33% 17%;
-    --ring: 243 75% 59%;
+    --border: 156 26% 75%;
+    --input: 157 25% 70%;
+    --ring: 164 80% 26%;
+    --chart-1: var(--primary);
+    --chart-2: 194 78% 35%;
+    --chart-3: 33 91% 39%;
+    --chart-4: var(--destructive);
+    --chart-5: 146 52% 38%;
   }
 
   * {
@@ -58,6 +74,72 @@
     @apply bg-[hsl(var(--background))] text-[hsl(var(--foreground))];
     font-feature-settings: "rlig" 1, "calt" 1;
   }
+}
+
+@layer components {
+  .brand-fill {
+    @apply bg-primary text-primary-foreground;
+    background-image: linear-gradient(145deg, hsl(var(--primary-highlight)), hsl(var(--primary)));
+  }
+
+  .robot-mark {
+    display: inline-block;
+    width: auto;
+    height: 2rem;
+    flex: none;
+    border: 0;
+    object-fit: contain;
+    vertical-align: middle;
+  }
+
+  .panel-surface {
+    background-image: linear-gradient(145deg, hsl(var(--secondary) / .65), transparent 60%);
+  }
+
+  .access-panel {
+    @apply panel-surface rounded-2xl border border-border bg-card p-6 shadow-xl sm:p-8;
+  }
+
+  .theme-backdrop {
+    background:
+      radial-gradient(ellipse at 86% 0%, hsl(var(--primary) / .09), transparent 36rem),
+      radial-gradient(ellipse at 10% 20%, hsl(var(--accent) / .28), transparent 28rem);
+  }
+
+  .theme-backdrop::before {
+    position: absolute;
+    inset: 0;
+    background-image: radial-gradient(circle, hsl(var(--primary) / .26) 1px, transparent 1.5px);
+    background-size: 9px 9px;
+    mask-image: radial-gradient(ellipse 26rem 18rem at 100% 0%, #000, transparent);
+    content: "";
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .robot-mark {
+    animation: robot-mark-float 4.8s ease-in-out infinite;
+  }
+
+  .workspace-content > :first-child {
+    animation: workspace-arrival .24s ease-out;
+  }
+}
+
+@keyframes robot-mark-float {
+  0%, 100% { translate: 0 1px; }
+  50% { translate: 0 3px; }
+}
+
+@keyframes workspace-arrival {
+  from { opacity: .7; translate: 0 4px; }
+  to { opacity: 1; translate: 0; }
+}
+
+body [data-sonner-toaster][data-theme] {
+  --normal-bg: hsl(var(--popover));
+  --normal-text: hsl(var(--popover-foreground));
+  --normal-border: hsl(var(--border));
 }
 
 @layer base {

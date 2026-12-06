@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { AiBackground } from "@/components/ai-background";
 import Link from "next/link";
 
 export default function ErrorPage({
@@ -11,8 +12,9 @@ export default function ErrorPage({
   reset: () => void;
 }) {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <div className="max-w-md text-center">
+    <div className="relative flex min-h-screen items-center justify-center bg-background px-4">
+      <AiBackground />
+      <div className="access-panel relative w-full max-w-md text-center">
         <h1 className="text-xl font-semibold">Something went wrong</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           {error.message || "An unexpected error occurred."}

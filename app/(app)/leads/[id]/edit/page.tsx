@@ -98,7 +98,7 @@ function EditLeadForm() {
   }
 
   return (
-    <div className="container mx-auto px-6 py-8 max-w-3xl">
+    <div className="mx-auto w-full max-w-3xl">
       <Link href={`/leads/${id}`} className="mb-6 inline-flex items-center text-sm text-muted-foreground hover:underline">
         <ArrowLeft className="h-4 w-4 mr-1" /> Back to lead
       </Link>

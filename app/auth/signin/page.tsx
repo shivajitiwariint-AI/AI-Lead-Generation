@@ -10,8 +10,9 @@ import { Label } from "@/components/ui/label";
 import { Link } from "@/components/link";
 import { Suspense, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Mail, Lock, AlertCircle, ArrowLeft, Sparkles, Bot, Eye, EyeOff, CheckCircle2, Loader2 } from "lucide-react";
+import { Mail, Lock, AlertCircle, ArrowLeft, Eye, EyeOff, CheckCircle2, Loader2 } from "lucide-react";
 import { AiBackground } from "@/components/ai-background";
+import { RobotMark } from "@/components/robot-mark";
 
 const signInSchema = z.object({
   email: z.string().email("Invalid email address"),
@@ -24,8 +25,8 @@ export default function SignInPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-[#050816]">
-          <div className="h-10 w-10 animate-spin rounded-full border-4 border-cyan-400 border-t-transparent" />
+        <div className="flex min-h-screen items-center justify-center bg-background">
+          <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent" />
         </div>
       }
     >
@@ -111,26 +112,24 @@ function SignInForm() {
   };
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#050816] px-4">
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-background px-4">
       <AiBackground />
-      <div className="relative z-10 w-full max-w-md animate-fade-up">
+      <div className="relative z-10 w-full max-w-md motion-safe:animate-fade-up">
         <Link
           href="/"
-          className="mb-6 inline-flex items-center gap-2 text-sm text-white/60 transition-colors hover:text-white"
+          className="mb-6 inline-flex items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
         >
           <ArrowLeft className="h-4 w-4" /> Back to home
         </Link>
 
-        <div className="overflow-hidden rounded-2xl border border-white/10 bg-white/5 p-8 shadow-2xl backdrop-blur-xl">
+        <div className="access-panel">
           <div className="mb-8 text-center">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-cyan-400 shadow-lg shadow-indigo-500/30 animate-pulse-glow">
-              <Bot className="h-6 w-6 text-white" />
-            </div>
-            <h2 className="mt-6 text-2xl font-semibold tracking-tight text-white">Welcome back</h2>
-            <p className="mt-2 text-sm text-white/60">Access your AI Lead Generation workspace</p>
-            <div className="mt-3 inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-300">
+            <RobotMark className="mx-auto h-14 w-auto" />
+            <h2 className="mt-6 text-2xl font-semibold tracking-tight text-foreground">Welcome back</h2>
+            <p className="mt-2 text-sm text-muted-foreground">Access your AI Lead Generation workspace</p>
+            <div className="mt-3 inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-800 dark:text-emerald-300">
               <span className="relative flex h-2 w-2">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                <span className="absolute inline-flex h-full w-full motion-safe:animate-ping rounded-full bg-emerald-400 opacity-75" />
                 <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
               </span>
               AI agent live
@@ -139,7 +138,7 @@ function SignInForm() {
 
           <form className="space-y-5" onSubmit={handleSubmit(onSubmit)}>
             {(message === "verified" || message === "account-created") && (
-              <div className="flex items-start gap-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-300">
+              <div className="flex items-start gap-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-800 dark:text-emerald-300">
                 <CheckCircle2 className="mt-0.5 h-4 w-4 flex-shrink-0" />
                 <span>
                   {message === "verified"
@@ -149,50 +148,50 @@ function SignInForm() {
               </div>
             )}
             {error && (
-              <div className="flex items-start gap-3 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">
+              <div className="flex items-start gap-3 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-destructive">
                 <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" />
                 <span>{error}</span>
               </div>
             )}
             <div className="space-y-2">
-              <Label htmlFor="email" className="text-white/80">Email address</Label>
+              <Label htmlFor="email" className="text-foreground">Email address</Label>
               <Input
                 id="email"
                 type="email"
                 placeholder="name@company.com"
                 {...register("email")}
-                className={`border-white/10 bg-white/5 text-white placeholder:text-white/40 focus-visible:ring-cyan-400 ${
+                className={`border-border bg-secondary/50 text-foreground placeholder:text-muted-foreground focus-visible:ring-ring ${
                   errors.email ? "border-red-500/50" : ""
                 }`}
               />
-              {errors.email && <p className="text-xs text-red-300">{errors.email.message}</p>}
+              {errors.email && <p className="text-xs text-destructive">{errors.email.message}</p>}
             </div>
             <div className="space-y-2">
-              <Label htmlFor="password" className="text-white/80">Password</Label>
+              <Label htmlFor="password" className="text-foreground">Password</Label>
               <div className="relative">
                 <Input
                   id="password"
                   type={showPassword ? "text" : "password"}
                   placeholder="Enter your password"
                   {...register("password")}
-                  className={`border-white/10 bg-white/5 text-white placeholder:text-white/40 focus-visible:ring-cyan-400 pr-10 ${
+                  className={`border-border bg-secondary/50 text-foreground placeholder:text-muted-foreground focus-visible:ring-ring pr-10 ${
                     errors.password ? "border-red-500/50" : ""
                   }`}
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((v) => !v)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-white/50 transition-colors hover:text-white"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground transition-colors hover:text-foreground"
                   aria-label={showPassword ? "Hide password" : "Show password"}
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </div>
-              {errors.password && <p className="text-xs text-red-300">{errors.password.message}</p>}
+              {errors.password && <p className="text-xs text-destructive">{errors.password.message}</p>}
             </div>
 
             <Button
-              className="w-full bg-gradient-to-r from-indigo-500 to-cyan-400 font-semibold text-white shadow-lg shadow-indigo-500/30 transition-transform hover:scale-[1.02]"
+              className="w-full font-semibold"
               type="submit"
               disabled={isLoading}
             >
@@ -206,9 +205,9 @@ function SignInForm() {
               )}
             </Button>
 
-            <p className="text-center text-sm text-white/60">
+            <p className="text-center text-sm text-muted-foreground">
               Don't have an account?{" "}
-              <Link href="/auth/signup" className="font-medium text-cyan-400 hover:text-cyan-300">
+              <Link href="/auth/signup" className="font-medium text-primary hover:underline">
                 Sign up
               </Link>
             </p>

@@ -1,345 +1,379 @@
+import Image from "next/image";
 import Link from "next/link";
-import { AiBackground } from "@/components/ai-background";
-import { PublicChat } from "@/components/public-chat";
-import { prisma } from "@/lib/prisma";
 import {
-  Sparkles,
-  Bot,
-  LineChart,
-  CalendarCheck,
-  ShieldCheck,
-  Users,
-  ArrowRight,
-  Zap,
-  Target,
-  Mail,
-  MessageCircle,
-  CheckCircle2,
-  Globe,
+  Aperture, ArrowRight, Bot, Building2, ChartNoAxesCombined,
+  Check, ChevronRight, Clock3, Cloud, Database, FileText, GraduationCap,
+  Handshake, Infinity as InfinityIcon, Layers3, Linkedin, LockKeyhole, Mail,
+  MessageCircle, Network, Play, Search, Send, ShieldCheck, Sparkles,
+  Store, Target, UserRoundCheck, Users, Zap,
 } from "lucide-react";
+import { PublicChat } from "@/components/public-chat";
+import { RobotMark } from "@/components/robot-mark";
+import { prisma } from "@/lib/prisma";
+import { LandingDemo } from "./landing-demo";
+import styles from "./landing.module.css";
 
-// Always render with fresh, real database counts (no cached marketing numbers)
 export const dynamic = "force-dynamic";
 
-const QUALIFIED_STATUSES = ["qualified", "contacted", "meeting_scheduled", "proposal", "won"];
+const qualifiedStatuses = new Set(["qualified", "contacted", "meeting_scheduled", "proposal", "won"]);
+const formatNumber = new Intl.NumberFormat("en-US");
 
-/** Real platform-wide aggregate counts (no tenant data or PII exposed). */
-async function getLiveStats() {
+async function getPlatformActivity() {
   try {
-    const [totalLeads, qualifiedLeads, emailsDrafted, meetingsBooked, pendingApprovals, emailedPending] =
-      await Promise.all([
-        prisma.lead.count(),
-        prisma.lead.count({ where: { status: { in: QUALIFIED_STATUSES } } }),
-        prisma.message.count({ where: { channel: "email" } }),
-        prisma.meeting.count(),
-        prisma.approvalItem.count({ where: { status: "pending" } }),
-        prisma.message.count({ where: { channel: "email", status: "pending_review" } }),
-      ]);
-    return { totalLeads, qualifiedLeads, emailsDrafted, meetingsBooked, pendingApprovals, emailedPending };
+    const [leads, emails, meetings, pendingApprovals] = await Promise.all([
+      prisma.lead.groupBy({ by: ["status"], _count: { _all: true } }),
+      prisma.message.count({ where: { channel: "email" } }),
+      prisma.meeting.count({ where: { status: { in: ["scheduled", "completed"] } } }),
+      prisma.approvalItem.count({ where: { status: "pending" } }),
+    ]);
+
+    return {
+      total: leads.reduce((total, lead) => total + lead._count._all, 0),
+      qualified: leads.reduce((total, lead) => total + (qualifiedStatuses.has(lead.status) ? lead._count._all : 0), 0),
+      emails,
+      meetings,
+      pendingApprovals,
+    };
   } catch {
-    return { totalLeads: 0, qualifiedLeads: 0, emailsDrafted: 0, meetingsBooked: 0, pendingApprovals: 0, emailedPending: 0 };
+    return null;
   }
 }
 
+const sampleActivity = { total: 1284, qualified: 486, emails: 782, meetings: 86, pendingApprovals: 3 };
+
+const navigation = [
+  ["Product", "#product"],
+  ["AI Agents", "#workflow"],
+  ["Solutions", "#solutions"],
+  ["Integrations", "#integrations"],
+  ["Pricing", "#pricing"],
+  ["Resources", "#resources"],
+];
+
+const callouts = [
+  { icon: Search, title: "Lead Discovery", description: "Find the right prospects" },
+  { icon: Mail, title: "Smart Outreach", description: "Personalized emails and messages" },
+  { icon: ChartNoAxesCombined, title: "Lead Scoring", description: "Rank by conversion potential" },
+  { icon: UserRoundCheck, title: "Human Approval", description: "Review and control each action" },
+];
+
+const integrations = [
+  { name: "OpenAI", icon: Aperture, color: "#edf5f7" },
+  { name: "Groq", icon: Zap, color: "#ff866e" },
+  { name: "Meta", icon: InfinityIcon, color: "#4ea9ff" },
+  { name: "Anthropic", icon: Sparkles, color: "#f6aa89" },
+  { name: "Google Cloud", icon: Cloud, color: "#71a9ff" },
+  { name: "Resend", icon: Send, color: "#f4f8fb" },
+  { name: "Gmail", icon: Mail, color: "#ff7770" },
+  { name: "LinkedIn", icon: Linkedin, color: "#54acfa" },
+];
+
 const features = [
-  {
-    icon: Sparkles,
-    title: "AI Lead Scoring",
-    description:
-      "Every enquiry scored against your ideal customer profile — your team works the hottest leads first.",
-    glow: "from-indigo-500/20 to-purple-500/20",
-  },
-  {
-    icon: Bot,
-    title: "Website Chatbot",
-    description:
-      "Qualify visitors 24/7, capture contact details and hand over structured leads automatically.",
-    glow: "from-cyan-500/20 to-blue-500/20",
-  },
-  {
-    icon: LineChart,
-    title: "Pipeline Visibility",
-    description:
-      "Track every stage from first touch to won with a live pipeline and conversion reporting.",
-    glow: "from-emerald-500/20 to-teal-500/20",
-  },
-  {
-    icon: CalendarCheck,
-    title: "Automated Follow-ups",
-    description:
-      "Never let a lead go cold — smart reminders and multi-channel follow-up sequences.",
-    glow: "from-amber-500/20 to-orange-500/20",
-  },
-  {
-    icon: Users,
-    title: "Multi-tenant Teams",
-    description:
-      "Roles and permissions for owners, managers and reps, every workspace fully isolated.",
-    glow: "from-pink-500/20 to-rose-500/20",
-  },
-  {
-    icon: ShieldCheck,
-    title: "Audit & Compliance",
-    description:
-      "Encrypted credentials, full audit logs and consent tracking built into every action.",
-    glow: "from-violet-500/20 to-indigo-500/20",
-  },
+  { icon: Search, title: "AI Lead Discovery", description: "Find high-intent prospects from connected sources." },
+  { icon: MessageCircle, title: "Website AI Chatbot", description: "Engage visitors, capture contact details, and qualify leads in real time." },
+  { icon: Network, title: "Automated Outreach", description: "Draft personalized emails and schedule follow-ups from one workspace." },
+  { icon: Users, title: "Multi-tenant Workspaces", description: "Manage separate teams and businesses with workspace-level permissions." },
+  { icon: ShieldCheck, title: "Human-in-the-loop", description: "Review and approve AI-generated outreach before it goes out." },
+  { icon: ChartNoAxesCombined, title: "Analytics & Reporting", description: "Track leads, campaigns, and conversions as your pipeline moves." },
 ];
 
-const steps = [
-  { step: "01", title: "Capture", text: "Forms, CSV imports, chatbot and API in one place." },
-  { step: "02", title: "Qualify", text: "AI scoring and requirements matching rank every lead." },
-  { step: "03", title: "Engage", text: "Campaigns and follow-ups move leads toward a decision." },
+const industries = [
+  { icon: Building2, title: "Real Estate", description: "Qualify property buyers and sellers." },
+  { icon: Cloud, title: "IT Services", description: "Find and engage potential B2B clients." },
+  { icon: GraduationCap, title: "Education", description: "Capture and follow up with students." },
+  { icon: Layers3, title: "Agencies", description: "Generate leads for multiple clients." },
+  { icon: Store, title: "Small Business", description: "Handle inbound leads and book calls." },
 ];
 
-export default async function LandingPage() {
-  const stats = await getLiveStats();
-  const fmt = (n: number) => n.toLocaleString("en-US");
-  const liveCards = [
-    { label: "Leads qualified", value: fmt(stats.qualifiedLeads), color: "text-cyan-400" },
-    { label: "Emails drafted", value: fmt(stats.emailsDrafted), color: "text-indigo-400" },
-    { label: "Meetings booked", value: fmt(stats.meetingsBooked), color: "text-emerald-400" },
-  ];
-  const bottomStats = [
-    { value: fmt(stats.totalLeads), label: "Total leads in pipeline" },
-    { value: fmt(stats.qualifiedLeads), label: "Qualified leads" },
-    { value: fmt(stats.emailsDrafted), label: "Emails drafted" },
-    { value: fmt(stats.meetingsBooked), label: "Meetings booked" },
-  ];
-  const aiLine =
-    stats.emailedPending > 0
-      ? `${stats.emailedPending} email(s) awaiting approval`
-      : stats.pendingApprovals > 0
-        ? `${stats.pendingApprovals} item(s) awaiting approval`
-        : `${fmt(stats.qualifiedLeads)} qualified lead(s) · ${fmt(stats.emailsDrafted)} email(s) drafted · ${fmt(stats.meetingsBooked)} meeting(s) booked`;
+const security = [
+  { icon: LockKeyhole, title: "Encrypted storage", description: "Integration credentials" },
+  { icon: Users, title: "Role-based access", description: "Workspace permissions" },
+  { icon: Database, title: "Tenant isolation", description: "Separate workspaces" },
+  { icon: FileText, title: "Audit logs", description: "Activity tracking" },
+  { icon: ShieldCheck, title: "Consent tracking", description: "Contact preferences" },
+];
+
+const plans = [
+  { name: "Free", description: "Get started and explore.", price: "₹0", perks: ["Lead capture and scoring", "Website AI chatbot", "Manual email review", "One workspace"] },
+  { name: "Starter", description: "For small teams.", price: "₹1,499", perks: ["Up to 2,000 leads", "Automated outreach", "Human approval workflow", "Three workspaces"] },
+  { name: "Professional", description: "For growing businesses.", price: "₹4,999", featured: true, perks: ["Manage up to 10,000 leads per workspace", "Multi-channel outreach", "Advanced AI scoring", "Team and role management"] },
+  { name: "Enterprise", description: "For larger teams and agencies.", price: "Custom", perks: ["Unlimited leads", "Dedicated AI agents", "Custom integrations", "Priority support"] },
+];
+
+const useCases = [
+  { title: "Qualify property enquiries", industry: "Real estate", description: "Capture enquiries, record budgets, and prioritize buyers who are ready to talk." },
+  { title: "Review outreach before sending", industry: "IT services", description: "Let AI draft the first email and give your team the final say before it goes out." },
+  { title: "Manage multiple sales pipelines", industry: "Agencies", description: "Run campaigns across client workspaces with separate lead data and permissions." },
+];
+
+const dashboardLinks = [
+  { name: "Overview", icon: ChartNoAxesCombined },
+  { name: "Leads", icon: Users },
+  { name: "AI Agents", icon: Bot },
+  { name: "Campaigns", icon: Send },
+  { name: "Pipeline", icon: Layers3 },
+  { name: "Approvals", icon: ShieldCheck },
+  { name: "Analytics", icon: Target },
+];
+
+function Brand() {
   return (
-    <div className="relative min-h-screen overflow-hidden bg-[#050816] text-white">
-      <AiBackground />
-      {/* Nav */}
-      <nav className="sticky top-0 z-20 border-b border-white/10 bg-[#050816]/70 backdrop-blur-xl">
-        <div className="container mx-auto flex items-center justify-between px-6 py-4">
-          <Link href="/" className="flex items-center gap-2">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-cyan-400 shadow-lg shadow-indigo-500/30">
-              <ShieldCheck className="h-4 w-4 text-white" />
-            </span>
-            <span className="text-lg font-semibold tracking-tight">AI Lead Gen</span>
-          </Link>
-          <div className="flex items-center gap-3">
-            <span className="hidden items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-300 sm:inline-flex">
-              <span className="relative flex h-2 w-2">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
-              </span>
-              AI live
-            </span>
-            <Link
-              href="/auth/signin"
-              className="text-sm font-medium text-white/70 transition-colors hover:text-white"
-            >
-              Sign in
-            </Link>
-            <Link
-              href="/auth/signup"
-              className="rounded-lg bg-gradient-to-r from-indigo-500 to-cyan-400 px-4 py-2 text-sm font-semibold text-white shadow-lg shadow-indigo-500/30 transition-transform hover:scale-105"
-            >
-              Get started
-            </Link>
-          </div>
+    <Link href="/" className={styles.brand}>
+      <RobotMark />
+      AI Lead Gen
+    </Link>
+  );
+}
+
+function DashboardPreview() {
+  return (
+    <div className={styles.dashboard} aria-label="Example dashboard">
+      <div className={styles.dashTop}>
+        <span className={styles.windowLights} aria-hidden="true"><i /><i /><i /></span>
+        <strong>AI Lead Gen</strong>
+        <span className={styles.status}>Sample data</span>
+      </div>
+      <div className={styles.dashBody}>
+        <div className={styles.dashSidebar} aria-hidden="true">
+          {dashboardLinks.map(({ name, icon: Icon }) => (
+            <span key={name}><Icon size={13} /> {name}</span>
+          ))}
         </div>
-      </nav>
-
-      <main className="relative z-10">
-        {/* Hero */}
-        <section className="relative px-6 pt-20 pb-16 md:pt-28 md:pb-24">
-          <div className="container mx-auto text-center">
-            <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-1.5 text-xs font-medium text-white/70 backdrop-blur">
-              <Zap className="h-3.5 w-3.5 text-cyan-400" />
-              Multi-tenant AI sales automation
-            </div>
-            <h1 className="mx-auto mt-6 max-w-4xl text-4xl font-bold tracking-tight md:text-6xl lg:text-7xl">
-              Your AI{" "}
-              <span className="bg-gradient-to-r from-indigo-400 via-cyan-400 to-purple-400 bg-clip-text text-transparent animate-gradient-shift bg-[length:200%_200%]">
-                sells while you sleep
-              </span>
-            </h1>
-            <p className="mx-auto mt-6 max-w-2xl text-lg text-white/60 md:text-xl">
-              Capture, score, match and engage leads with an autonomous AI agent —
-              fully automated, human-approved, or manual. You choose the mode.
-            </p>
-            <div className="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row">
-              <Link
-                href="/auth/signup"
-                className="group inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-cyan-400 px-8 py-3.5 text-sm font-semibold text-white shadow-xl shadow-indigo-500/30 transition-all hover:scale-105 hover:shadow-indigo-500/50"
-              >
-                Start free trial
-                <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
-              </Link>
-              <Link
-                href="/auth/signin"
-                className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/5 px-8 py-3.5 text-sm font-semibold text-white backdrop-blur transition-colors hover:bg-white/10"
-              >
-                Sign in
-              </Link>
-            </div>
-            <p className="mt-6 text-sm text-white/40">
-              Free for your first workspace — sign up to start, or sign in with your account.
-            </p>
-
-            {/* Live workspace — real database counts, updated on every visit */}
-            <div className="relative mx-auto mt-16 max-w-4xl">
-              <div className="absolute -inset-1 rounded-2xl bg-gradient-to-r from-indigo-500/40 via-cyan-400/40 to-purple-500/40 blur-xl opacity-60" />
-              <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-white/5 backdrop-blur-xl shadow-2xl">
-                <div className="flex items-center gap-2 border-b border-white/10 px-4 py-3">
-                  <div className="flex gap-1.5">
-                    <span className="h-3 w-3 rounded-full bg-red-500/80" />
-                    <span className="h-3 w-3 rounded-full bg-amber-500/80" />
-                    <span className="h-3 w-3 rounded-full bg-emerald-500/80" />
-                  </div>
-                  <span className="ml-2 text-xs text-white/50">AI Lead Gen · Live workspace</span>
-                  <span className="ml-auto inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-medium text-emerald-300">
-                    <span className="relative flex h-1.5 w-1.5">
-                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-                      <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                    </span>
-                    AI running
-                  </span>
-                </div>
-                <div className="grid gap-4 p-5 md:grid-cols-3">
-                  {liveCards.map((s, i) => (
-                    <div
-                      key={s.label}
-                      className="rounded-xl border border-white/10 bg-white/5 p-4 text-left animate-fade-up"
-                      style={{ animationDelay: `${i * 0.1}s` }}
-                    >
-                      <p className="text-xs text-white/50">{s.label}</p>
-                      <p className={`mt-1 text-2xl font-bold ${s.color}`}>{s.value}</p>
-                      <p className="mt-1 text-xs text-emerald-400">live from database</p>
-                    </div>
-                  ))}
-                </div>
-                <div className="border-t border-white/10 px-5 py-4">
-                  <div className="flex items-center gap-3 text-sm">
-                    <Bot className="h-5 w-5 text-cyan-400" />
-                    <div className="flex-1">
-                      <p className="text-white/80">
-                        <span className="text-cyan-400">AI:</span> {aiLine}
-                      </p>
-                    </div>
-                    <span className="inline-flex h-2 w-2 animate-pulse rounded-full bg-cyan-400" />
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Platform stats — real database counts */}
-        <section className="border-y border-white/10 bg-white/[0.02] px-6 py-12">
-          <div className="container mx-auto grid grid-cols-2 gap-6 md:grid-cols-4">
-            {bottomStats.map((s, i) => (
-              <div
-                key={s.label}
-                className="text-center animate-fade-up"
-                style={{ animationDelay: `${0.2 + i * 0.1}s` }}
-              >
-                <p className="text-3xl font-bold bg-gradient-to-r from-indigo-400 to-cyan-400 bg-clip-text text-transparent md:text-4xl">
-                  {s.value}
-                </p>
-                <p className="mt-1 text-sm text-white/50">{s.label}</p>
+        <div className={styles.dashContent}>
+          <h3>Sales Overview</h3>
+          <dl className={styles.dashMetrics}>
+            {[
+              ["Total leads", "1,284", "+18%"],
+              ["Qualified", "486", "+27%"],
+              ["Meetings", "86", "+32%"],
+              ["Converted", "54", "+41%"],
+            ].map(([label, value, change]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>{value} <span>{change}</span></dd>
               </div>
             ))}
-          </div>
-        </section>
-
-        {/* Features */}
-        <section className="px-6 py-20">
-          <div className="container mx-auto">
-            <div className="mx-auto max-w-2xl text-center">
-              <h2 className="text-3xl font-bold tracking-tight md:text-4xl">
-                Everything your sales team needs
-              </h2>
-              <p className="mt-3 text-white/60">
-                From first click to closed deal — built for teams that outgrew spreadsheets.
-              </p>
+          </dl>
+          <div className={styles.dashPanels}>
+            <div className={styles.trend}>
+              <h4>Lead Conversion Trend</h4>
+              <div className={styles.chart} role="img" aria-label="Example chart showing conversions rising through the week">
+                <span />
+              </div>
+              <div className={styles.chartDates} aria-hidden="true">
+                {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => <span key={day}>{day}</span>)}
+              </div>
             </div>
-            <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-              {features.map((f, i) => {
-                const Icon = f.icon;
-                return (
-                  <div
-                    key={f.title}
-                    className="group relative overflow-hidden rounded-2xl border border-white/10 bg-white/5 p-6 backdrop-blur transition-all duration-300 hover:-translate-y-1 hover:border-white/20 hover:bg-white/[0.08] animate-fade-up"
-                    style={{ animationDelay: `${0.1 + i * 0.08}s` }}
-                  >
-                    <div className={`absolute -right-10 -top-10 h-32 w-32 rounded-full bg-gradient-to-br ${f.glow} blur-2xl transition-opacity group-hover:opacity-100 opacity-60`} />
-                    <span className="relative flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 text-white ring-1 ring-white/10">
-                      <Icon className="h-5 w-5" />
-                    </span>
-                    <h3 className="relative mt-4 text-base font-semibold">{f.title}</h3>
-                    <p className="relative mt-2 text-sm leading-relaxed text-white/60">
-                      {f.description}
-                    </p>
-                  </div>
-                );
-              })}
+            <div className={styles.dashActivity}>
+              <h4>AI Agent Activity</h4>
+              {[
+                ["New lead discovered", "2 min ago"],
+                ["Email drafted", "5 min ago"],
+                ["Follow-up scheduled", "12 min ago"],
+                ["Lead qualified", "18 min ago"],
+              ].map(([event, time]) => <p key={event}><span>{event}</span><small>{time}</small></p>)}
             </div>
-          </div>
-        </section>
-
-        {/* How it works */}
-        <section className="border-t border-white/10 bg-white/[0.02] px-6 py-20">
-          <div className="container mx-auto">
-            <div className="mx-auto max-w-2xl text-center">
-              <h2 className="text-3xl font-bold tracking-tight md:text-4xl">How it works</h2>
-              <p className="mt-3 text-white/60">Three steps to a healthier pipeline.</p>
-            </div>
-            <div className="mt-12 grid gap-6 md:grid-cols-3">
-              {steps.map((s, i) => (
-                <div
-                  key={s.step}
-                  className="relative rounded-2xl border border-white/10 bg-white/5 p-6 backdrop-blur animate-fade-up"
-                  style={{ animationDelay: `${0.1 + i * 0.1}s` }}
-                >
-                  <span className="text-4xl font-bold bg-gradient-to-br from-indigo-400 to-cyan-400 bg-clip-text text-transparent">
-                    {s.step}
-                  </span>
-                  <h3 className="mt-4 text-lg font-semibold">{s.title}</h3>
-                  <p className="mt-2 text-sm text-white/60">{s.text}</p>
-                </div>
-              ))}
-            </div>
-            <div className="mt-16 overflow-hidden rounded-2xl bg-gradient-to-r from-indigo-600 via-purple-600 to-cyan-500 p-8 text-center shadow-2xl shadow-indigo-500/30 animate-pulse-glow">
-              <h3 className="text-2xl font-bold">Ready to see it in action?</h3>
-              <p className="mt-2 text-sm text-white/80">
-                Sign in to your workspace and explore the full AI automation product.
-              </p>
-              <Link
-                href="/auth/signin"
-                className="mt-6 inline-flex items-center gap-2 rounded-xl bg-white px-6 py-3 text-sm font-semibold text-indigo-600 transition-transform hover:scale-105"
-              >
-                Open workspace <ArrowRight className="h-4 w-4" />
-              </Link>
-            </div>
-          </div>
-        </section>
-      </main>
-
-      <footer className="border-t border-white/10 bg-[#050816] py-8">
-        <div className="container mx-auto flex flex-col items-center justify-between gap-4 px-6 text-center sm:flex-row sm:text-left">
-          <div className="flex items-center gap-2">
-            <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-cyan-400">
-              <ShieldCheck className="h-3.5 w-3.5 text-white" />
-            </span>
-            <span className="text-sm font-medium">AI Lead Gen</span>
-          </div>
-          <p className="text-sm text-white/40">AI Lead Generation &amp; Sales Automation SaaS</p>
-          <div className="flex items-center gap-4 text-sm text-white/50">
-            <Link href="/auth/signin" className="hover:text-white">Sign in</Link>
-            <Link href="/auth/signup" className="hover:text-white">Get started</Link>
           </div>
         </div>
+      </div>
+    </div>
+  );
+}
+
+export default async function LandingPage() {
+  const activity = await getPlatformActivity();
+  const stats = activity ?? sampleActivity;
+  const metrics = [
+    { icon: Users, label: "Leads in pipeline", value: stats.total },
+    { icon: Target, label: "Qualified leads", value: stats.qualified },
+    { icon: Zap, label: "Emails tracked", value: stats.emails },
+    { icon: Clock3, label: "Awaiting approval", value: stats.pendingApprovals },
+    { icon: ChartNoAxesCombined, label: "Meetings booked", value: stats.meetings },
+  ];
+
+  return (
+    <div className={styles.landing}>
+      <a className={styles.skip} href="#main-content">Skip to content</a>
+      <header className={styles.header}>
+        <nav className={`${styles.shell} ${styles.nav}`} aria-label="Main navigation">
+          <Brand />
+          <div className={styles.navLinks}>
+            {navigation.map(([name, href]) => <a href={href} key={name}>{name}</a>)}
+          </div>
+          <div className={styles.navActions}>
+            <span className={styles.status}>{activity ? "Live activity" : "Product demo"}</span>
+            <Link href="/auth/signin" className={styles.signIn}>Sign in</Link>
+            <Link href="/auth/signup" className={styles.button}>Get started free <ArrowRight size={15} aria-hidden="true" /></Link>
+          </div>
+        </nav>
+      </header>
+
+      <main id="main-content" tabIndex={-1}>
+        <section className={styles.heroBand} aria-labelledby="hero-title">
+          <div className={`${styles.shell} ${styles.hero}`}>
+            <div className={styles.heroCopy}>
+              <p className={styles.eyebrow}><Sparkles size={15} aria-hidden="true" /> Meet your autonomous sales agent</p>
+              <h1 id="hero-title">Your next sales team <em>never sleeps.</em></h1>
+              <p className={styles.heroDescription}>Discover, capture, qualify, and engage leads with AI agents. Automate your sales pipeline and stay in control of what goes out.</p>
+              <div className={styles.heroActions}>
+                <Link href="/auth/signup" className={styles.button}>Start free trial <ArrowRight size={16} aria-hidden="true" /></Link>
+                <a href="#workflow" className={styles.outlineButton}><Play size={15} aria-hidden="true" /> View workflow demo</a>
+              </div>
+              <ul className={styles.heroChecks}>
+                {["Free first workspace", "Quick setup", "Approval controls"].map((item) => <li key={item}><Check size={15} aria-hidden="true" />{item}</li>)}
+              </ul>
+            </div>
+            <div className={styles.heroVisual}>
+              <div className={styles.orbit} aria-hidden="true" />
+              <Image className={styles.robot} src="/ai-agent-hero.png" alt="Friendly AI robot on a glowing platform" width={1448} height={1086} sizes="(max-width: 560px) 230px, (max-width: 950px) 350px, 390px" priority />
+              <ul className={styles.callouts}>
+                {callouts.map(({ icon: Icon, title, description }) => (
+                  <li key={title}>
+                    <Icon size={23} aria-hidden="true" />
+                    <div><strong>{title}</strong><span>{description}</span></div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </section>
+
+        <div className={styles.shell}>
+          <section id="integrations" className={styles.integrations} aria-label="Integrations">
+            <p>Works with your favorite tools</p>
+            <ul>
+              {integrations.map(({ name, icon: Icon, color }) => (
+                <li key={name}><Icon color={color} size={21} aria-hidden="true" /> {name}</li>
+              ))}
+            </ul>
+          </section>
+
+          <section className={styles.metricStrip} aria-label={activity ? "Platform activity" : "Sample platform activity"}>
+            {!activity && <p className={styles.sampleNote}>Sample platform activity</p>}
+            <dl>
+              {metrics.map(({ icon: Icon, label, value }) => (
+                <div key={label}>
+                  <Icon size={28} aria-hidden="true" />
+                  <dt>{label}</dt>
+                  <dd>{formatNumber.format(value)}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+
+          <section id="product" className={styles.section} aria-labelledby="product-title">
+            <div className={styles.sectionTitle}>
+              <h2 id="product-title">Everything your <em>sales team needs</em></h2>
+              <p>From lead discovery to deal conversion, all in one workspace.</p>
+            </div>
+            <div className={styles.features}>
+              {features.map(({ icon: Icon, title, description }) => (
+                <article key={title} className={styles.tile}>
+                  <span className={styles.tileIcon}><Icon size={25} aria-hidden="true" /></span>
+                  <div><h3>{title}</h3><p>{description}</p></div>
+                </article>
+              ))}
+            </div>
+          </section>
+
+          <section id="workflow" className={styles.section} aria-labelledby="workflow-title">
+            <div className={styles.sectionTitle}>
+              <h2 id="workflow-title">See how the <em>AI Sales Agent</em> works</h2>
+              <p>Follow the workflow and see how each automation mode handles the same lead.</p>
+            </div>
+            <LandingDemo />
+          </section>
+
+          <section id="dashboard-preview" className={styles.dashboardSection} aria-labelledby="dashboard-title">
+            <div className={styles.dashboardCopy}>
+              <h2 id="dashboard-title">A powerful dashboard<br /> for your <em>sales pipeline</em></h2>
+              <p>See leads, campaigns, AI agent activity, and conversions in one place.</p>
+              <ul className={styles.checkList}>
+                {["Kanban-style lead pipeline", "AI activity and automations", "Campaign performance", "Team and approval management"].map((item) => <li key={item}><Check size={15} aria-hidden="true" />{item}</li>)}
+              </ul>
+              <a className={styles.button} href="#workflow">Explore workflow demo <ArrowRight size={16} aria-hidden="true" /></a>
+            </div>
+            <DashboardPreview />
+          </section>
+
+          <section id="solutions" className={styles.section} aria-labelledby="solutions-title">
+            <div className={styles.sectionTitle}>
+              <h2 id="solutions-title">Works for <em>every kind of business</em></h2>
+              <p>Set up a pipeline around the way your team works.</p>
+            </div>
+            <div className={styles.industries}>
+              {industries.map(({ icon: Icon, title, description }) => (
+                <article key={title} className={styles.tile}><span className={styles.tileIcon}><Icon size={23} aria-hidden="true" /></span><div><h3>{title}</h3><p>{description}</p></div></article>
+              ))}
+            </div>
+          </section>
+
+          <section className={styles.security} aria-labelledby="security-title">
+            <div className={styles.tile}>
+              <span className={styles.tileIcon}><ShieldCheck size={26} aria-hidden="true" /></span>
+              <div><h2 id="security-title">Built for security and trust</h2><p>Manage access, monitor activity, and protect your data.</p></div>
+            </div>
+            <ul>
+              {security.map(({ icon: Icon, title, description }) => (
+                <li key={title}><Icon size={22} aria-hidden="true" /><div><strong>{title}</strong><span>{description}</span></div></li>
+              ))}
+            </ul>
+          </section>
+
+          <section id="pricing" className={styles.section} aria-labelledby="pricing-title">
+            <div className={styles.sectionTitle}>
+              <h2 id="pricing-title">Simple and <em>flexible pricing</em></h2>
+              <p>Plan preview. Create a free workspace to get started.</p>
+            </div>
+            <div className={styles.plans}>
+              {plans.map(({ name, description, price, perks, featured }) => (
+                <article key={name} className={`${styles.plan} ${featured ? styles.featured : ""}`}>
+                  {featured && <span className={styles.featuredLabel}>For growing teams</span>}
+                  <h3>{name}</h3>
+                  <p>{description}</p>
+                  <div className={styles.price}>{price}{price !== "Custom" && <span> / month</span>}</div>
+                  <ul className={styles.checkList}>{perks.map((perk) => <li key={perk}><Check size={15} aria-hidden="true" />{perk}</li>)}</ul>
+                  <Link href="/auth/signup" className={featured ? styles.button : styles.planButton}>{name === "Free" ? "Start free" : "Create a workspace"}</Link>
+                </article>
+              ))}
+            </div>
+          </section>
+
+          <section className={styles.section} aria-labelledby="use-cases-title">
+            <div className={styles.sectionTitle}>
+              <h2 id="use-cases-title">Built for <em>businesses like yours</em></h2>
+            </div>
+            <div className={styles.useCases}>
+              {useCases.map(({ title, industry, description }) => (
+                <article className={styles.useCase} key={title}>
+                  <Handshake size={23} aria-hidden="true" />
+                  <div><h3>{title}</h3><p>{description}</p><span>{industry}</span></div>
+                </article>
+              ))}
+            </div>
+          </section>
+
+          <section className={styles.closing} aria-labelledby="closing-title">
+            <Image src="/ai-agent-hero.png" alt="" width={1448} height={1086} sizes="165px" />
+            <div><h2 id="closing-title">Ready to build your AI-powered sales engine?</h2><p>Start with a free workspace and bring your sales pipeline together.</p></div>
+            <Link href="/auth/signup" className={styles.button}>Start free trial <ArrowRight size={16} aria-hidden="true" /></Link>
+          </section>
+        </div>
+      </main>
+
+      <footer id="resources" className={styles.footer}>
+        <div className={styles.shell}>
+          <div className={styles.footerGrid}>
+            <div><Brand /><p>AI-powered sales automation.</p></div>
+            <div><h2>Product</h2><a href="#product">Overview</a><a href="#workflow">AI Agents</a><a href="#integrations">Integrations</a><a href="#pricing">Pricing</a></div>
+            <div><h2>Solutions</h2><a href="#solutions">Industries</a><a href="#dashboard-preview">Sales pipeline</a><a href="#workflow">Approval workflow</a></div>
+            <div><h2>Resources</h2><a href="#workflow">Workflow demo</a><a href="#dashboard-preview">Dashboard preview</a><Link href="/auth/signin">Sign in</Link></div>
+            <div><h2>Start your workspace</h2><p>Set up your first sales pipeline.</p><Link href="/auth/signup" className={styles.footerStart}>Get started free <ChevronRight size={15} aria-hidden="true" /></Link></div>
+          </div>
+          <div className={styles.footerBottom}>© {new Date().getFullYear()} AI Lead Gen</div>
+        </div>
       </footer>
-      <PublicChat />
+      <PublicChat appearance="teal" />
     </div>
   );
 }

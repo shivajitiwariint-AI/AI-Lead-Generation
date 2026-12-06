@@ -67,7 +67,7 @@ function MeetingsContent() {
   }
 
   return (
-    <div className="container mx-auto px-6 py-8">
+    <div className="w-full">
       <div className="mb-6">
         <h1 className="text-3xl font-semibold tracking-tight">Meetings</h1>
         <p className="text-muted-foreground">AI-proposed and manual discovery calls. Confirm to move the lead to Meeting Scheduled.</p>

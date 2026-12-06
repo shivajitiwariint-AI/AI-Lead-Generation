@@ -14,7 +14,7 @@ export function AppShell({ children, userName, isSuperAdmin = false, enabledModu
       <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} isSuperAdmin={isSuperAdmin} enabledModules={enabledModules} />
       <div className="relative z-10 flex-1 flex flex-col min-w-0 lg:pl-64">
         <Header userName={userName} onMenuClick={() => setSidebarOpen((v) => !v)} />
-        <main className="flex-1 min-h-screen px-4 pb-8 pt-20 sm:px-6 lg:px-8">
+        <main className="workspace-content min-h-screen min-w-0 flex-1 px-[var(--page-gutter)] pb-8 pt-20 sm:pt-24">
           {children}
         </main>
       </div>

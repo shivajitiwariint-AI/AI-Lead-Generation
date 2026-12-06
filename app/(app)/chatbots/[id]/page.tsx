@@ -138,7 +138,7 @@ function ConfigureForm() {
   const origin = typeof window !== "undefined" ? window.location.origin : "https://your-domain.com";
 
   return (
-    <div className="container mx-auto px-6 py-8 max-w-3xl space-y-6">
+    <div className="mx-auto w-full max-w-3xl space-y-6">
       <Link href="/chatbots" className="inline-flex items-center text-sm text-muted-foreground hover:underline">
         <ArrowLeft className="h-4 w-4 mr-1" /> Back to chatbots
       </Link>

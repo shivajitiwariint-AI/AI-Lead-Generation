@@ -148,7 +148,7 @@ function StatCard({ label, value, icon }: { label: string; value: number; icon: 
           {icon}
         </span>
         <div>
-          <p className="text-2xl font-bold">{value}</p>
+          <p className="text-2xl font-semibold">{value}</p>
           <p className="text-sm text-muted-foreground">{label}</p>
         </div>
       </CardContent>

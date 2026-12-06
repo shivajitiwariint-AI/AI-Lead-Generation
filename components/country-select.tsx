@@ -63,29 +63,29 @@ export function CountrySelect({
         onClick={() => setOpen((value) => !value)}
         aria-haspopup="listbox"
         aria-expanded={open}
-        className="flex h-10 w-full items-center justify-between rounded-md border border-white/10 bg-white/5 px-3 py-2 text-sm text-white transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/50"
+        className="flex h-10 w-full items-center justify-between rounded-md border border-input bg-secondary/50 px-3 py-2 text-sm text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <span className="truncate text-white/70">{placeholder}</span>
+        <span className="truncate text-muted-foreground">{placeholder}</span>
         <ChevronDown
           className={cn("h-4 w-4 shrink-0 opacity-60 transition-transform", open && "rotate-180")}
         />
       </button>
 
       {open && (
-        <div className="mt-1 overflow-hidden rounded-lg border border-white/10 bg-[#0b1024] shadow-2xl">
+        <div className="mt-1 overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-xl">
           <Command shouldFilter={false} loop className="flex flex-col">
             <div className="flex items-center gap-2 border-b border-white/10 px-3">
-              <Search className="h-4 w-4 shrink-0 text-white/40" />
+              <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
               <Command.Input
                 autoFocus
                 value={query}
                 onValueChange={setQuery}
                 placeholder="Search all countries…"
-                className="h-10 w-full bg-transparent text-sm text-white placeholder:text-white/40 focus:outline-none"
+                className="h-10 w-full bg-transparent text-sm placeholder:text-muted-foreground focus:outline-none"
               />
             </div>
             <Command.List className="max-h-64 overflow-y-auto p-1">
-              <Command.Empty className="px-3 py-6 text-center text-sm text-white/50">
+              <Command.Empty className="px-3 py-6 text-center text-sm text-muted-foreground">
                 No country found.
               </Command.Empty>
               {filtered.map((country) => {
@@ -99,8 +99,8 @@ export function CountrySelect({
                       setOpen(false);
                     }}
                     className={cn(
-                      "flex cursor-pointer items-center justify-between rounded-md px-3 py-2 text-sm text-white/90 data-[selected=true]:bg-white/10 data-[selected=true]:text-white",
-                      isSelected && "text-cyan-300"
+                      "flex cursor-pointer items-center justify-between rounded-md px-3 py-2 text-sm text-popover-foreground data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground",
+                      isSelected && "text-primary"
                     )}
                   >
                     <span>{country}</span>

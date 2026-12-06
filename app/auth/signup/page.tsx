@@ -8,9 +8,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Link } from "@/components/link";
 import { useRef, useState } from "react";
-import { Mail, Lock, User, AlertCircle, Building2, ArrowLeft, Bot, Eye, EyeOff, Loader2 } from "lucide-react";
+import { Mail, Lock, User, AlertCircle, Building2, ArrowLeft, Eye, EyeOff, Loader2 } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AiBackground } from "@/components/ai-background";
+import { RobotMark } from "@/components/robot-mark";
 
 const INDUSTRIES = [
   { value: "softwareit", label: "Software & IT (ERP, CRM, SaaS, AI)" },
@@ -94,31 +95,29 @@ export default function SignUpPage() {
   };
 
   const fieldClass = (hasError?: boolean) =>
-    `border-white/10 bg-white/5 text-white placeholder:text-white/40 focus-visible:ring-cyan-400 ${
+    `border-border bg-secondary/50 text-foreground placeholder:text-muted-foreground focus-visible:ring-ring ${
       hasError ? "border-red-500/50" : ""
     }`;
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#050816] px-4 py-10">
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-background px-4 py-10">
       <AiBackground />
-      <div className="relative z-10 w-full max-w-md animate-fade-up">
+      <div className="relative z-10 w-full max-w-md motion-safe:animate-fade-up">
         <Link
           href="/"
-          className="mb-6 inline-flex items-center gap-2 text-sm text-white/60 transition-colors hover:text-white"
+          className="mb-6 inline-flex items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
         >
           <ArrowLeft className="h-4 w-4" /> Back to home
         </Link>
 
-        <div className="overflow-hidden rounded-2xl border border-white/10 bg-white/5 p-8 shadow-2xl backdrop-blur-xl">
+        <div className="access-panel">
           <div className="mb-6 text-center">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-cyan-400 shadow-lg shadow-indigo-500/30 animate-pulse-glow">
-              <Bot className="h-6 w-6 text-white" />
-            </div>
-            <h2 className="mt-6 text-2xl font-semibold tracking-tight text-white">Create account</h2>
-            <p className="mt-2 text-sm text-white/60">Set up your company workspace</p>
-            <div className="mt-3 inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-300">
+            <RobotMark className="mx-auto h-14 w-auto" />
+            <h2 className="mt-6 text-2xl font-semibold tracking-tight text-foreground">Create account</h2>
+            <p className="mt-2 text-sm text-muted-foreground">Set up your company workspace</p>
+            <div className="mt-3 inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-800 dark:text-emerald-300">
               <span className="relative flex h-2 w-2">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                <span className="absolute inline-flex h-full w-full motion-safe:animate-ping rounded-full bg-emerald-400 opacity-75" />
                 <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
               </span>
               AI agent live
@@ -127,13 +126,13 @@ export default function SignUpPage() {
 
           <form className="space-y-5" onSubmit={handleSubmit(onSubmit)}>
             {error && (
-              <div className="flex items-start gap-3 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">
+              <div className="flex items-start gap-3 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-destructive">
                 <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" />
                 <span>{error}</span>
               </div>
             )}
             <div className="space-y-2">
-              <Label htmlFor="name" className="text-white/80">Full name</Label>
+              <Label htmlFor="name" className="text-foreground">Full name</Label>
               <Input
                 id="name"
                 type="text"
@@ -141,10 +140,10 @@ export default function SignUpPage() {
                 {...register("name")}
                 className={fieldClass(!!errors.name)}
               />
-              {errors.name && <p className="text-xs text-red-300">{errors.name.message}</p>}
+              {errors.name && <p className="text-xs text-destructive">{errors.name.message}</p>}
             </div>
             <div className="space-y-2">
-              <Label htmlFor="email" className="text-white/80">Email address</Label>
+              <Label htmlFor="email" className="text-foreground">Email address</Label>
               <Input
                 id="email"
                 type="email"
@@ -152,10 +151,10 @@ export default function SignUpPage() {
                 {...register("email")}
                 className={fieldClass(!!errors.email)}
               />
-              {errors.email && <p className="text-xs text-red-300">{errors.email.message}</p>}
+              {errors.email && <p className="text-xs text-destructive">{errors.email.message}</p>}
             </div>
             <div className="space-y-2">
-              <Label htmlFor="companyName" className="text-white/80">Company name</Label>
+              <Label htmlFor="companyName" className="text-foreground">Company name</Label>
               <Input
                 id="companyName"
                 type="text"
@@ -164,11 +163,11 @@ export default function SignUpPage() {
                 className={fieldClass(!!errors.companyName)}
               />
               {errors.companyName && (
-                <p className="text-xs text-red-300">{errors.companyName.message}</p>
+                <p className="text-xs text-destructive">{errors.companyName.message}</p>
               )}
             </div>
             <div className="space-y-2">
-              <Label htmlFor="industry" className="text-white/80">Company type / industry</Label>
+              <Label htmlFor="industry" className="text-foreground">Company type / industry</Label>
               <Controller
                 name="industry"
                 control={control}
@@ -176,18 +175,18 @@ export default function SignUpPage() {
                   <Select value={field.value} onValueChange={field.onChange}>
                     <SelectTrigger
                       id="industry"
-                      className={`border-white/10 bg-white/5 text-white focus-visible:ring-cyan-400 ${
+                      className={`border-border bg-secondary/50 text-foreground focus-visible:ring-ring ${
                         errors.industry ? "border-red-500/50" : ""
                       }`}
                     >
                       <SelectValue placeholder="Select your company type" />
                     </SelectTrigger>
-                    <SelectContent className="border-white/10 bg-[#0b1024] text-white">
+                    <SelectContent className="border-border bg-popover text-foreground">
                       {INDUSTRIES.map((ind) => (
                         <SelectItem
                           key={ind.value}
                           value={ind.value}
-                          className="text-white focus:bg-white/10 focus:text-white"
+                          className="text-foreground focus:bg-accent focus:text-accent-foreground"
                         >
                           {ind.label}
                         </SelectItem>
@@ -197,14 +196,14 @@ export default function SignUpPage() {
                 )}
               />
               {errors.industry && (
-                <p className="text-xs text-red-300">{errors.industry.message}</p>
+                <p className="text-xs text-destructive">{errors.industry.message}</p>
               )}
-              <p className="text-xs text-white/40">
+              <p className="text-xs text-muted-foreground">
                 The AI uses this to know what kind of potential customers to search for.
               </p>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="password" className="text-white/80">Password</Label>
+              <Label htmlFor="password" className="text-foreground">Password</Label>
               <div className="relative">
                 <Input
                   id="password"
@@ -216,19 +215,19 @@ export default function SignUpPage() {
                 <button
                   type="button"
                   onClick={() => setShowPassword((v) => !v)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-white/50 transition-colors hover:text-white"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground transition-colors hover:text-foreground"
                   aria-label={showPassword ? "Hide password" : "Show password"}
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </div>
               {errors.password && (
-                <p className="text-xs text-red-300">{errors.password.message}</p>
+                <p className="text-xs text-destructive">{errors.password.message}</p>
               )}
             </div>
 
             <Button
-              className="w-full bg-gradient-to-r from-indigo-500 to-cyan-400 font-semibold text-white shadow-lg shadow-indigo-500/30 transition-transform hover:scale-[1.02]"
+              className="w-full font-semibold"
               type="submit"
               disabled={isLoading}
             >
@@ -242,9 +241,9 @@ export default function SignUpPage() {
               )}
             </Button>
 
-            <p className="text-center text-sm text-white/60">
+            <p className="text-center text-sm text-muted-foreground">
               Already have an account?{" "}
-              <Link href="/auth/signin" className="font-medium text-cyan-400 hover:text-cyan-300">
+              <Link href="/auth/signin" className="font-medium text-primary hover:underline">
                 Sign in
               </Link>
             </p>

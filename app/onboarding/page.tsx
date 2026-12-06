@@ -9,9 +9,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { Check, ChevronLeft, ChevronRight, Sparkles, Bot, Rocket } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Rocket } from "lucide-react";
 import { toast } from "sonner";
 import { AiBackground } from "@/components/ai-background";
+import { RobotMark } from "@/components/robot-mark";
 import { formatIndustry } from "@/lib/industry";
 import { CountrySelect } from "@/components/country-select";
 import { cn } from "@/lib/utils";
@@ -157,23 +158,21 @@ export default function OnboardingPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#050816]">
-        <div className="h-10 w-10 animate-spin rounded-full border-4 border-cyan-400 border-t-transparent" />
+      <div className="flex min-h-screen items-center justify-center bg-background">
+        <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent" />
       </div>
     );
   }
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#050816] px-4 py-10">
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-background px-4 py-10">
       <AiBackground />
-      <div className="relative z-10 w-full max-w-2xl animate-fade-up">
+      <div className="relative z-10 w-full max-w-2xl motion-safe:animate-fade-up">
         {/* Header */}
         <div className="mb-6 text-center">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-cyan-400 shadow-lg shadow-indigo-500/30 animate-pulse-glow">
-            <Sparkles className="h-6 w-6 text-white" />
-          </div>
-          <h1 className="mt-4 text-2xl font-bold text-white">Welcome to AI Lead Gen</h1>
-          <p className="mt-1 text-sm text-white/60">Let's set up your workspace in 5 quick steps</p>
+          <RobotMark className="mx-auto h-14 w-auto" />
+          <h1 className="mt-4 text-2xl font-semibold text-foreground">Welcome to AI Lead Gen</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Let's set up your workspace in 5 quick steps</p>
         </div>
 
         {/* Stepper */}
@@ -186,42 +185,42 @@ export default function OnboardingPage() {
                     i < step
                       ? "border-emerald-400 bg-emerald-400 text-black"
                       : i === step
-                        ? "border-cyan-400 bg-cyan-400/20 text-cyan-300 shadow-[0_0_12px_rgba(34,211,238,0.4)]"
-                        : "border-white/20 bg-white/5 text-white/40"
+                        ? "border-primary bg-primary/15 text-primary"
+                        : "border-white/20 bg-secondary/50 text-muted-foreground"
                   }`}
                 >
                   {i < step ? <Check className="h-4 w-4" /> : i + 1}
                 </div>
-                <span className={`mt-1 hidden text-[10px] sm:block ${i === step ? "text-white" : "text-white/40"}`}>
+                <span className={`mt-1 hidden text-[10px] sm:block ${i === step ? "text-foreground" : "text-muted-foreground"}`}>
                   {s.title}
                 </span>
               </div>
               {i < STEPS.length - 1 && (
-                <div className={`mx-2 h-0.5 flex-1 transition-colors ${i < step ? "bg-emerald-400" : "bg-white/10"}`} />
+                <div className={`mx-2 h-0.5 flex-1 transition-colors ${i < step ? "bg-emerald-400" : "bg-secondary"}`} />
               )}
             </div>
           ))}
         </div>
 
-        <Card className="border-white/10 bg-white/5 backdrop-blur-xl">
+        <Card>
           <CardHeader>
-            <CardTitle className="text-white">
+            <CardTitle className="text-foreground">
               Step {step + 1} of {STEPS.length}: {STEPS[step].title}
             </CardTitle>
-            <CardDescription className="text-white/60">{STEPS[step].desc}</CardDescription>
+            <CardDescription className="text-muted-foreground">{STEPS[step].desc}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             {step === 0 && (
               <>
                 <div className="space-y-2">
-                  <Label className="text-white/80">Company type / industry</Label>
+                  <Label className="text-foreground">Company type / industry</Label>
                   <Select value={profile.industry ?? ""} onValueChange={(v: any) => update({ industry: v })}>
-                    <SelectTrigger className="border-white/10 bg-white/5 text-white">
+                    <SelectTrigger className="border-border bg-secondary/50 text-foreground">
                       <SelectValue placeholder="Please select" />
                     </SelectTrigger>
-                    <SelectContent className="border-white/10 bg-[#0b1024] text-white">
+                    <SelectContent className="border-border bg-popover text-foreground">
                       {INDUSTRIES.map((ind) => (
-                        <SelectItem key={ind.value} value={ind.value} className="text-white focus:bg-white/10 focus:text-white">
+                        <SelectItem key={ind.value} value={ind.value} className="text-foreground focus:bg-accent focus:text-accent-foreground">
                           {ind.label}
                         </SelectItem>
                       ))}
@@ -229,22 +228,22 @@ export default function OnboardingPage() {
                   </Select>
                 </div>
                 <div className="space-y-2">
-                  <Label className="text-white/80">Website</Label>
+                  <Label className="text-foreground">Website</Label>
                   <Input
                     value={profile.website ?? ""}
                     onChange={(e: any) => update({ website: e.target.value })}
                     placeholder="https://example.com"
-                    className="border-white/10 bg-white/5 text-white placeholder:text-white/40"
+                    className="border-border bg-secondary/50 text-foreground placeholder:text-muted-foreground"
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label className="text-white/80">Company description</Label>
+                  <Label className="text-foreground">Company description</Label>
                   <Textarea
                     value={profile.description ?? ""}
                     onChange={(e: any) => update({ description: e.target.value })}
                     placeholder="What you do, who you serve, your differentiators"
                     rows={4}
-                    className="border-white/10 bg-white/5 text-white placeholder:text-white/40"
+                    className="border-border bg-secondary/50 text-foreground placeholder:text-muted-foreground"
                   />
                 </div>
               </>
@@ -253,37 +252,37 @@ export default function OnboardingPage() {
             {step === 1 && (
               <>
                 <div className="flex items-center justify-between">
-                  <p className="text-sm text-white/70">Products</p>
-                  <Button size="sm" variant="outline" className="border-white/10 bg-white/5 text-white" onClick={() => (addItem as any)("products", { name: "", description: "", keywords: [] })}>
+                  <p className="text-sm text-muted-foreground">Products</p>
+                  <Button size="sm" variant="outline" className="border-border bg-secondary/50 text-foreground" onClick={() => (addItem as any)("products", { name: "", description: "", keywords: [] })}>
                     + Add product
                   </Button>
                 </div>
                 <div className="space-y-2">
                   {(profile.products ?? []).map((p: any, i: number) => (
-                    <div key={i} className="grid gap-2 rounded-lg border border-white/10 bg-white/5 p-3 sm:grid-cols-3">
-                      <Input placeholder="Name" value={p.name} onChange={(e: any) => { const n = [...(profile.products ?? [])]; n[i] = { ...n[i], name: e.target.value }; update({ products: n }); }} className="border-white/10 bg-white/5 text-white placeholder:text-white/40" />
-                      <Input placeholder="Description" value={p.description ?? ""} onChange={(e: any) => { const n = [...(profile.products ?? [])]; n[i] = { ...n[i], description: e.target.value }; update({ products: n }); }} className="border-white/10 bg-white/5 text-white placeholder:text-white/40" />
-                      <Input placeholder="Keywords (comma)" value={(p.keywords ?? []).join(", ")} onChange={(e: any) => { const n = [...(profile.products ?? [])]; n[i] = { ...n[i], keywords: e.target.value.split(",").map((s: string) => s.trim()).filter(Boolean) }; update({ products: n }); }} className="border-white/10 bg-white/5 text-white placeholder:text-white/40" />
+                    <div key={i} className="grid gap-2 rounded-lg border border-border bg-secondary/50 p-3 sm:grid-cols-3">
+                      <Input placeholder="Name" value={p.name} onChange={(e: any) => { const n = [...(profile.products ?? [])]; n[i] = { ...n[i], name: e.target.value }; update({ products: n }); }} className="border-border bg-secondary/50 text-foreground placeholder:text-muted-foreground" />
+                      <Input placeholder="Description" value={p.description ?? ""} onChange={(e: any) => { const n = [...(profile.products ?? [])]; n[i] = { ...n[i], description: e.target.value }; update({ products: n }); }} className="border-border bg-secondary/50 text-foreground placeholder:text-muted-foreground" />
+                      <Input placeholder="Keywords (comma)" value={(p.keywords ?? []).join(", ")} onChange={(e: any) => { const n = [...(profile.products ?? [])]; n[i] = { ...n[i], keywords: e.target.value.split(",").map((s: string) => s.trim()).filter(Boolean) }; update({ products: n }); }} className="border-border bg-secondary/50 text-foreground placeholder:text-muted-foreground" />
                     </div>
                   ))}
-                  {(profile.products ?? []).length === 0 && <p className="text-xs text-white/40">No products yet. Click "Add product".</p>}
+                  {(profile.products ?? []).length === 0 && <p className="text-xs text-muted-foreground">No products yet. Click "Add product".</p>}
                 </div>
 
                 <div className="flex items-center justify-between pt-2">
-                  <p className="text-sm text-white/70">Services</p>
-                  <Button size="sm" variant="outline" className="border-white/10 bg-white/5 text-white" onClick={() => (addItem as any)("services", { name: "", description: "", keywords: [] })}>
+                  <p className="text-sm text-muted-foreground">Services</p>
+                  <Button size="sm" variant="outline" className="border-border bg-secondary/50 text-foreground" onClick={() => (addItem as any)("services", { name: "", description: "", keywords: [] })}>
                     + Add service
                   </Button>
                 </div>
                 <div className="space-y-2">
                   {(profile.services ?? []).map((s: any, i: number) => (
-                    <div key={i} className="grid gap-2 rounded-lg border border-white/10 bg-white/5 p-3 sm:grid-cols-3">
-                      <Input placeholder="Name" value={s.name} onChange={(e: any) => { const n = [...(profile.services ?? [])]; n[i] = { ...n[i], name: e.target.value }; update({ services: n }); }} className="border-white/10 bg-white/5 text-white placeholder:text-white/40" />
-                      <Input placeholder="Description" value={s.description ?? ""} onChange={(e: any) => { const n = [...(profile.services ?? [])]; n[i] = { ...n[i], description: e.target.value }; update({ services: n }); }} className="border-white/10 bg-white/5 text-white placeholder:text-white/40" />
-                      <Input placeholder="Keywords (comma)" value={(s.keywords ?? []).join(", ")} onChange={(e: any) => { const n = [...(profile.services ?? [])]; n[i] = { ...n[i], keywords: e.target.value.split(",").map((x: string) => x.trim()).filter(Boolean) }; update({ services: n }); }} className="border-white/10 bg-white/5 text-white placeholder:text-white/40" />
+                    <div key={i} className="grid gap-2 rounded-lg border border-border bg-secondary/50 p-3 sm:grid-cols-3">
+                      <Input placeholder="Name" value={s.name} onChange={(e: any) => { const n = [...(profile.services ?? [])]; n[i] = { ...n[i], name: e.target.value }; update({ services: n }); }} className="border-border bg-secondary/50 text-foreground placeholder:text-muted-foreground" />
+                      <Input placeholder="Description" value={s.description ?? ""} onChange={(e: any) => { const n = [...(profile.services ?? [])]; n[i] = { ...n[i], description: e.target.value }; update({ services: n }); }} className="border-border bg-secondary/50 text-foreground placeholder:text-muted-foreground" />
+                      <Input placeholder="Keywords (comma)" value={(s.keywords ?? []).join(", ")} onChange={(e: any) => { const n = [...(profile.services ?? [])]; n[i] = { ...n[i], keywords: e.target.value.split(",").map((x: string) => x.trim()).filter(Boolean) }; update({ services: n }); }} className="border-border bg-secondary/50 text-foreground placeholder:text-muted-foreground" />
                     </div>
                   ))}
-                  {(profile.services ?? []).length === 0 && <p className="text-xs text-white/40">No services yet. Click "Add service".</p>}
+                  {(profile.services ?? []).length === 0 && <p className="text-xs text-muted-foreground">No services yet. Click "Add service".</p>}
                 </div>
               </>
             )}
@@ -291,7 +290,7 @@ export default function OnboardingPage() {
             {step === 2 && (
               <>
                 <div className="space-y-2">
-                  <Label className="text-white/80">Target segments</Label>
+                  <Label className="text-foreground">Target segments</Label>
                   <div className="flex flex-wrap gap-2">
                     {SEGMENT_OPTIONS.map((s) => {
                       const selected = (profile.targetMarket?.segments ?? []).includes(s);
@@ -303,8 +302,8 @@ export default function OnboardingPage() {
                           className={cn(
                             "rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
                             selected
-                              ? "border-cyan-400 bg-cyan-400 text-black"
-                              : "border-white/10 bg-white/5 text-white/80 hover:bg-white/10"
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "border-border bg-secondary/50 text-foreground hover:bg-accent"
                           )}
                         >
                           {s}
@@ -323,11 +322,11 @@ export default function OnboardingPage() {
                       }
                     }}
                     placeholder="Add custom segment and press Enter"
-                    className="border-white/10 bg-white/5 text-white placeholder:text-white/40"
+                    className="border-border bg-secondary/50 text-foreground placeholder:text-muted-foreground"
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label className="text-white/80">Target locations / countries</Label>
+                  <Label className="text-foreground">Target locations / countries</Label>
                   <CountrySelect
                     selected={profile.targetMarket?.locations ?? []}
                     onSelect={(country) => addCustom("locations", country)}
@@ -339,36 +338,36 @@ export default function OnboardingPage() {
                         key={s}
                         type="button"
                         onClick={() => toggleMulti("locations", s)}
-                        className="rounded-full border border-cyan-400 bg-cyan-400 px-3 py-1 text-xs font-medium text-black"
+                        className="rounded-full border border-primary bg-primary px-3 py-1 text-xs font-medium text-primary-foreground"
                         title="Remove"
                       >
                         {s} ×
                       </button>
                     ))}
                     {(profile.targetMarket?.locations ?? []).length === 0 && (
-                      <p className="text-xs text-white/40">No countries selected yet.</p>
+                      <p className="text-xs text-muted-foreground">No countries selected yet.</p>
                     )}
                   </div>
                 </div>
                 <div className="space-y-2">
-                  <Label className="text-white/80">Ideal customer profile notes</Label>
+                  <Label className="text-foreground">Ideal customer profile notes</Label>
                   <Textarea
                     value={profile.targetMarket?.notes ?? ""}
                     onChange={(e: any) => update({ targetMarket: { ...(profile.targetMarket ?? {}), notes: e.target.value } })}
                     placeholder="Decision makers, company size, pain points…"
                     rows={3}
-                    className="border-white/10 bg-white/5 text-white placeholder:text-white/40"
+                    className="border-border bg-secondary/50 text-foreground placeholder:text-muted-foreground"
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label className="text-white/80">Properties (key → value)</Label>
+                  <Label className="text-foreground">Properties (key → value)</Label>
                   {(profile.properties ?? []).map((p: any, i: number) => (
                     <div key={i} className="flex gap-2">
-                      <Input placeholder="Key" value={p.key} onChange={(e: any) => { const n = [...(profile.properties ?? [])]; n[i] = { ...n[i], key: e.target.value }; update({ properties: n }); }} className="border-white/10 bg-white/5 text-white placeholder:text-white/40" />
-                      <Input placeholder="Value" value={p.value} onChange={(e: any) => { const n = [...(profile.properties ?? [])]; n[i] = { ...n[i], value: e.target.value }; update({ properties: n }); }} className="border-white/10 bg-white/5 text-white placeholder:text-white/40" />
+                      <Input placeholder="Key" value={p.key} onChange={(e: any) => { const n = [...(profile.properties ?? [])]; n[i] = { ...n[i], key: e.target.value }; update({ properties: n }); }} className="border-border bg-secondary/50 text-foreground placeholder:text-muted-foreground" />
+                      <Input placeholder="Value" value={p.value} onChange={(e: any) => { const n = [...(profile.properties ?? [])]; n[i] = { ...n[i], value: e.target.value }; update({ properties: n }); }} className="border-border bg-secondary/50 text-foreground placeholder:text-muted-foreground" />
                     </div>
                   ))}
-                  <Button size="sm" variant="outline" className="border-white/10 bg-white/5 text-white" onClick={() => update({ properties: [...(profile.properties ?? []), { key: "", value: "" }] })}>
+                  <Button size="sm" variant="outline" className="border-border bg-secondary/50 text-foreground" onClick={() => update({ properties: [...(profile.properties ?? []), { key: "", value: "" }] })}>
                     + Add property
                   </Button>
                 </div>
@@ -378,18 +377,18 @@ export default function OnboardingPage() {
             {step === 3 && (
               <>
                 <div className="space-y-2">
-                  <Label className="text-white/80">Operating mode</Label>
+                  <Label className="text-foreground">Operating mode</Label>
                   <Select value={mode} onValueChange={(v: any) => setMode(v)}>
-                    <SelectTrigger className="border-white/10 bg-white/5 text-white">
+                    <SelectTrigger className="border-border bg-secondary/50 text-foreground">
                       <SelectValue />
                     </SelectTrigger>
-                    <SelectContent className="border-white/10 bg-[#0b1024] text-white">
-                      <SelectItem value="FULLY_AI_AUTOMATED" className="text-white focus:bg-white/10 focus:text-white">Fully AI automated</SelectItem>
-                      <SelectItem value="AI_WITH_APPROVAL" className="text-white focus:bg-white/10 focus:text-white">AI + human approval</SelectItem>
-                      <SelectItem value="FULLY_MANUAL" className="text-white focus:bg-white/10 focus:text-white">Fully manual</SelectItem>
+                    <SelectContent className="border-border bg-popover text-foreground">
+                      <SelectItem value="FULLY_AI_AUTOMATED" className="text-foreground focus:bg-accent focus:text-accent-foreground">Fully AI automated</SelectItem>
+                      <SelectItem value="AI_WITH_APPROVAL" className="text-foreground focus:bg-accent focus:text-accent-foreground">AI + human approval</SelectItem>
+                      <SelectItem value="FULLY_MANUAL" className="text-foreground focus:bg-accent focus:text-accent-foreground">Fully manual</SelectItem>
                     </SelectContent>
                   </Select>
-                  <p className="text-xs text-white/40">
+                  <p className="text-xs text-muted-foreground">
                     {mode === "FULLY_AI_AUTOMATED"
                       ? "AI drafts and sends without approval."
                       : mode === "AI_WITH_APPROVAL"
@@ -397,49 +396,49 @@ export default function OnboardingPage() {
                         : "AI disabled; everything manual."}
                   </p>
                 </div>
-                <div className="flex items-center justify-between rounded-lg border border-white/10 bg-white/5 p-3">
+                <div className="flex items-center justify-between rounded-lg border border-border bg-secondary/50 p-3">
                   <div>
-                    <p className="text-sm font-medium text-white">Manual takeover (pause AI)</p>
-                    <p className="text-xs text-white/40">{paused ? "AI is paused." : "AI is active."}</p>
+                    <p className="text-sm font-medium text-foreground">Manual takeover (pause AI)</p>
+                    <p className="text-xs text-muted-foreground">{paused ? "AI is paused." : "AI is active."}</p>
                   </div>
                   <Switch checked={paused} onCheckedChange={setPaused} />
                 </div>
-                <div className="rounded-lg border border-white/10 bg-white/5 p-3 text-xs text-white/60">
-                  You can configure AI providers, models and usage limits later in <span className="text-cyan-400">AI Management</span> and <span className="text-cyan-400">Settings</span>.
+                <div className="rounded-lg border border-border bg-secondary/50 p-3 text-xs text-muted-foreground">
+                  You can configure AI providers, models and usage limits later in <span className="text-primary">AI Management</span> and <span className="text-primary">Settings</span>.
                 </div>
               </>
             )}
 
             {step === 4 && (
               <div className="space-y-4 text-center">
-                <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-cyan-400 shadow-lg shadow-indigo-500/30">
-                  <Rocket className="h-8 w-8 text-white" />
+                <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl brand-fill shadow-sm">
+                  <Rocket className="h-8 w-8 text-foreground" />
                 </div>
-                <h3 className="text-lg font-semibold text-white">You're all set!</h3>
-                <p className="text-sm text-white/60">
+                <h3 className="text-lg font-semibold text-foreground">You're all set!</h3>
+                <p className="text-sm text-muted-foreground">
                   Your company profile, products, target customers and AI mode are configured. The AI can now
                   research, qualify, match and draft outreach. You can refine everything later from the dashboard.
                 </p>
                 <div className="grid grid-cols-2 gap-3 text-left">
-                  <div className="rounded-lg border border-white/10 bg-white/5 p-3">
-                    <p className="text-xs text-white/40">Industry</p>
-                    <p className="text-sm font-medium text-white">{formatIndustry(profile.industry)}</p>
+                  <div className="rounded-lg border border-border bg-secondary/50 p-3">
+                    <p className="text-xs text-muted-foreground">Industry</p>
+                    <p className="text-sm font-medium text-foreground">{formatIndustry(profile.industry)}</p>
                   </div>
-                  <div className="rounded-lg border border-white/10 bg-white/5 p-3">
-                    <p className="text-xs text-white/40">Products / Services</p>
-                    <p className="text-sm font-medium text-white">
+                  <div className="rounded-lg border border-border bg-secondary/50 p-3">
+                    <p className="text-xs text-muted-foreground">Products / Services</p>
+                    <p className="text-sm font-medium text-foreground">
                       {(profile.products ?? []).length + (profile.services ?? []).length}
                     </p>
                   </div>
-                  <div className="rounded-lg border border-white/10 bg-white/5 p-3">
-                    <p className="text-xs text-white/40">Target segments</p>
-                    <p className="text-sm font-medium text-white">
+                  <div className="rounded-lg border border-border bg-secondary/50 p-3">
+                    <p className="text-xs text-muted-foreground">Target segments</p>
+                    <p className="text-sm font-medium text-foreground">
                       {(profile.targetMarket?.segments ?? []).length || "—"}
                     </p>
                   </div>
-                  <div className="rounded-lg border border-white/10 bg-white/5 p-3">
-                    <p className="text-xs text-white/40">AI mode</p>
-                    <p className="text-sm font-medium text-white">{mode.replace(/_/g, " ")}</p>
+                  <div className="rounded-lg border border-border bg-secondary/50 p-3">
+                    <p className="text-xs text-muted-foreground">AI mode</p>
+                    <p className="text-sm font-medium text-foreground">{mode.replace(/_/g, " ")}</p>
                   </div>
                 </div>
               </div>
@@ -448,18 +447,18 @@ export default function OnboardingPage() {
             <div className="flex items-center justify-between pt-4">
               <Button
                 variant="outline"
-                className="border-white/10 bg-white/5 text-white"
+                className="border-border bg-secondary/50 text-foreground"
                 onClick={() => setStep((s) => Math.max(0, s - 1))}
                 disabled={step === 0 || saving}
               >
                 <ChevronLeft className="mr-1 h-4 w-4" /> Back
               </Button>
               {step < STEPS.length - 1 ? (
-                <Button onClick={next} disabled={saving} className="bg-gradient-to-r from-indigo-500 to-cyan-400 text-white">
+                <Button onClick={next} disabled={saving}>
                   {saving ? "Saving…" : "Next"} <ChevronRight className="ml-1 h-4 w-4" />
                 </Button>
               ) : (
-                <Button onClick={finish} disabled={saving} className="bg-gradient-to-r from-indigo-500 to-cyan-400 text-white">
+                <Button onClick={finish} disabled={saving}>
                   {saving ? "Finishing…" : "Open Dashboard"} <Rocket className="ml-1 h-4 w-4" />
                 </Button>
               )}
@@ -467,7 +466,7 @@ export default function OnboardingPage() {
             {step < STEPS.length - 1 && (
               <div className="text-center">
                 <button
-                  className="text-xs text-white/40 hover:text-white/70"
+                  className="text-xs text-muted-foreground hover:text-muted-foreground"
                   onClick={() => setStep((s) => Math.min(s + 1, STEPS.length - 1))}
                 >
                   Skip this step

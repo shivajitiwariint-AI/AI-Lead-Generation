@@ -74,7 +74,7 @@ export function Header({ className, userName = "Account", onMenuClick }: HeaderP
   return (
     <header
       className={cn(
-        "fixed left-0 lg:left-64 right-0 top-0 z-30 h-16 border-b border-[hsl(var(--border))] bg-[hsl(var(--background))]/95 backdrop-blur supports-[backdrop-filter]:bg-[hsl(var(--background))]/60 flex items-center justify-between px-4 lg:px-6 shrink-0",
+        "fixed inset-x-0 top-0 z-30 flex h-16 shrink-0 items-center justify-between border-b border-border bg-background/95 px-[var(--page-gutter)] backdrop-blur lg:left-64",
         className
       )}
     >
@@ -95,7 +95,7 @@ export function Header({ className, userName = "Account", onMenuClick }: HeaderP
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              className="h-9 w-64 rounded-md border border-input bg-background pl-9 pr-3 text-sm outline-none appearance-none [&::-webkit-search-cancel-button]:appearance-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50 md:w-80"
+              className="h-9 w-64 appearance-none rounded-md border border-input bg-secondary pl-9 pr-3 text-sm outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50 md:w-80 [&::-webkit-search-cancel-button]:appearance-none"
               placeholder="Search leads by name, email, company…"
               title="Search leads by name, email or company"
               aria-label="Search leads"
@@ -121,7 +121,7 @@ export function Header({ className, userName = "Account", onMenuClick }: HeaderP
           )}
         </button>
         {open && (
-          <div className="absolute right-0 top-12 w-80 rounded-lg border border-border bg-popover p-3 shadow-lg">
+          <div className="absolute right-0 top-12 w-[min(20rem,calc(100vw-2*var(--page-gutter)))] rounded-lg border border-border bg-popover p-3 shadow-lg">
             <p className="text-xs font-semibold text-muted-foreground">AI activity</p>
             {latest ? (
               <div className="mt-2 space-y-2">
@@ -138,7 +138,7 @@ export function Header({ className, userName = "Account", onMenuClick }: HeaderP
         <Link
           href="/profile"
           title="Open your profile"
-          className="flex items-center gap-2 px-3 py-1.5 rounded-md bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 transition-colors"
+          className="flex items-center gap-2 rounded-md border border-border bg-secondary px-3 py-1.5 text-sm font-medium text-secondary-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
         >
           <UserCircle className="h-5 w-5" />
           <span className="max-w-[10ch] truncate">{userName}</span>

@@ -702,7 +702,7 @@ export default function AIAssignmentsPage() {
 
   if (loading) {
     return (
-      <div className="container mx-auto px-6 py-8">
+      <div className="w-full">
         <div className="flex items-center justify-center h-64">
           <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
         </div>
@@ -711,7 +711,7 @@ export default function AIAssignmentsPage() {
   }
 
   return (
-    <div className="container mx-auto px-6 py-8">
+    <div className="w-full">
       <div className="flex flex-col gap-6">
         {isSuperAdmin && <AISwitchCard />}
         <div className="flex flex-wrap items-end justify-between gap-4">

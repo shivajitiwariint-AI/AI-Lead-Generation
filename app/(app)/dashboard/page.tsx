@@ -188,8 +188,8 @@ async function ClientDashboard({ tenantId }: { tenantId: string }) {
         </Card>
       )}
 
-      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-        <Card className="col-span-2 lg:col-span-2">
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
+        <Card className="md:col-span-2">
           <CardHeader>
             <CardTitle>Lead Trend</CardTitle>
             <CardDescription>Leads captured over the last 30 days</CardDescription>
@@ -729,7 +729,7 @@ function StatCard({
         <CardTitle className="text-sm font-medium text-muted-foreground">{title}</CardTitle>
       </CardHeader>
       <CardContent className="pt-0">
-        <div className="text-2xl font-bold">{value}</div>
+        <div className="text-2xl font-semibold">{value}</div>
         <p
           className={`mt-1 flex items-center gap-1 text-xs font-medium ${
             trend === "up" ? "text-emerald" : trend === "down" ? "text-red" : "text-muted-foreground"

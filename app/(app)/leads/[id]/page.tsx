@@ -237,7 +237,7 @@ export default async function LeadDetailPage({ params }: { params: { id: string 
     score >= 70 ? "bg-emerald-500" : score >= 40 ? "bg-amber-500" : "bg-slate-400";
 
   return (
-    <div className="container mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
+    <div className="w-full">
       <nav className="mb-4 flex items-center gap-2 text-sm text-muted-foreground">
         <Link href="/leads" className="inline-flex items-center gap-1 hover:text-foreground">
           <ArrowLeft className="h-3.5 w-3.5" /> Leads

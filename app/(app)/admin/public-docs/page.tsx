@@ -209,7 +209,7 @@ function DocsContent() {
 export default function AdminPublicDocsPage() {
   return (
     <Suspense fallback={<div className="flex items-center justify-center h-64"><Loader2 className="h-8 w-8 animate-spin text-muted-foreground" /></div>}>
-      <div className="container mx-auto px-6 py-8">
+      <div className="w-full">
         <div className="mb-6">
           <h1 className="text-3xl font-semibold tracking-tight">Public Knowledge Base</h1>
           <p className="text-muted-foreground">

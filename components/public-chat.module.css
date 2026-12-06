@@ -1,0 +1,230 @@
+.widget {
+  --chat-background: hsl(var(--card));
+  --chat-surface: hsl(var(--secondary));
+  --chat-hover: hsl(var(--accent));
+  --chat-border: hsl(var(--border));
+  --chat-text: hsl(var(--card-foreground));
+  --chat-muted: hsl(var(--muted-foreground));
+  --chat-accent: hsl(var(--primary));
+  --chat-action: hsl(var(--primary));
+  --chat-action-hover: hsl(var(--primary-highlight));
+  --chat-action-text: hsl(var(--primary-foreground));
+  position: fixed;
+  z-index: 50;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: .65rem;
+  color: var(--chat-text);
+}
+
+.teal {
+  --chat-background: #081d26;
+  --chat-surface: #13323d;
+  --chat-hover: #194651;
+  --chat-border: #28636b;
+  --chat-text: #ecf9ff;
+  --chat-muted: #b7d3dd;
+  --chat-accent: #6dffca;
+  --chat-action: #19eea7;
+  --chat-action-hover: #6bffd1;
+  --chat-action-text: #04251d;
+}
+
+.widget :is(button, input):focus-visible {
+  outline: 2px solid var(--chat-accent);
+  outline-offset: 2px;
+}
+
+.panel {
+  display: flex;
+  width: min(23rem, calc(100vw - 2rem));
+  height: min(29rem, calc(100vh - 6rem));
+  height: min(29rem, calc(100dvh - 6rem));
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--chat-border);
+  border-radius: 1rem;
+  background: var(--chat-background);
+  box-shadow: 0 15px 50px #0f1a2640;
+}
+
+.header,
+.composer {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: .65rem;
+  padding: .75rem;
+}
+
+.header {
+  border-bottom: 1px solid var(--chat-border);
+}
+
+.header h2 {
+  font-size: .95rem;
+  font-weight: 700;
+}
+
+.header p {
+  color: var(--chat-muted);
+  font-size: .73rem;
+}
+
+.avatar,
+.close,
+.send,
+.launcher {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: .6rem;
+}
+
+.avatar {
+  width: 2.35rem;
+  height: 2.35rem;
+  background: var(--chat-surface);
+  color: var(--chat-accent);
+}
+
+.close,
+.send {
+  width: 2.55rem;
+  height: 2.55rem;
+}
+
+.close {
+  margin-left: auto;
+  color: var(--chat-muted);
+}
+
+.close:hover,
+.suggestions button:hover {
+  background: var(--chat-hover);
+}
+
+.conversation {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: .65rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: .9rem;
+}
+
+.suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem;
+}
+
+.suggestions button {
+  border: 1px solid var(--chat-border);
+  border-radius: 1.5rem;
+  background: var(--chat-surface);
+  padding: .45rem .65rem;
+  color: var(--chat-text);
+  font-size: .77rem;
+  text-align: left;
+}
+
+.message {
+  max-width: 88%;
+  align-self: flex-start;
+  border-radius: .75rem;
+  background: var(--chat-surface);
+  padding: .55rem .75rem;
+  font-size: .85rem;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.userMessage {
+  align-self: flex-end;
+  background: var(--chat-action);
+  color: var(--chat-action-text);
+}
+
+.sources,
+.pending {
+  color: var(--chat-muted);
+  font-size: .7rem;
+}
+
+.sources {
+  margin-top: .35rem;
+}
+
+.pending {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+}
+
+.composer {
+  border-top: 1px solid var(--chat-border);
+}
+
+.composer input {
+  width: 100%;
+  min-width: 0;
+  height: 2.55rem;
+  flex: 1;
+  border: 1px solid var(--chat-border);
+  border-radius: .6rem;
+  background: var(--chat-surface);
+  padding-inline: .65rem;
+  font-size: 1rem;
+}
+
+.composer input::placeholder {
+  color: var(--chat-muted);
+}
+
+.send,
+.launcher {
+  background: var(--chat-action);
+  color: var(--chat-action-text);
+}
+
+.send:disabled {
+  opacity: .5;
+}
+
+.send:enabled:hover,
+.launcher:hover {
+  background: var(--chat-action-hover);
+}
+
+.launcher {
+  min-width: 3rem;
+  min-height: 3rem;
+  gap: .5rem;
+  border-radius: 2rem;
+  padding-inline: .9rem;
+  font-size: .83rem;
+  font-weight: 700;
+  box-shadow: 0 8px 24px #1c29274a;
+}
+
+.teal :is(.header h2, .launcher) {
+  font-weight: 600;
+}
+
+@media (max-width: 580px) {
+  .launcher {
+    padding-inline: 0;
+  }
+
+  .launcher span {
+    display: none;
+  }
+}

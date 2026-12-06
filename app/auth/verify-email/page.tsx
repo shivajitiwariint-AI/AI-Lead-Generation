@@ -51,23 +51,23 @@ function VerifyEmailForm() {
   };
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#050816] px-4">
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-background px-4">
       <AiBackground />
-      <div className="relative z-10 w-full max-w-md animate-fade-up">
+      <div className="relative z-10 w-full max-w-md motion-safe:animate-fade-up">
         <Link
           href="/"
-          className="mb-6 inline-flex items-center gap-2 text-sm text-white/60 transition-colors hover:text-white"
+          className="mb-6 inline-flex items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
         >
           <ArrowLeft className="h-4 w-4" /> Back to home
         </Link>
 
-        <div className="overflow-hidden rounded-2xl border border-white/10 bg-white/5 p-8 shadow-2xl backdrop-blur-xl">
+        <div className="access-panel">
           <div className="mb-6 text-center">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-cyan-400 shadow-lg shadow-indigo-500/30">
-              <Mail className="h-6 w-6 text-white" />
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl brand-fill shadow-sm">
+              <Mail className="h-6 w-6 text-primary-foreground" />
             </div>
-            <h2 className="mt-6 text-2xl font-semibold tracking-tight text-white">Verify your email</h2>
-            <p className="mt-2 text-sm text-white/60">
+            <h2 className="mt-6 text-2xl font-semibold tracking-tight text-foreground">Verify your email</h2>
+            <p className="mt-2 text-sm text-muted-foreground">
               Enter the verification code we emailed you to activate your account
             </p>
           </div>
@@ -75,29 +75,29 @@ function VerifyEmailForm() {
           {success ? (
             <div className="flex flex-col items-center gap-3 py-4 text-center">
               <CheckCircle2 className="h-10 w-10 text-emerald-400" />
-              <p className="text-white">Email verified! Redirecting to sign in…</p>
+              <p className="text-foreground">Email verified! Redirecting to sign in…</p>
             </div>
           ) : (
             <form className="space-y-5" onSubmit={verify}>
               {error && (
-                <div className="flex items-start gap-3 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">
+                <div className="flex items-start gap-3 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-destructive">
                   <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" />
                   <span>{error}</span>
                 </div>
               )}
               <div className="space-y-2">
-                <Label htmlFor="email" className="text-white/80">Email address</Label>
+                <Label htmlFor="email" className="text-foreground">Email address</Label>
                 <Input
                   id="email"
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="name@company.com"
-                  className="border-white/10 bg-white/5 text-white placeholder:text-white/40 focus-visible:ring-cyan-400"
+                  className="border-border bg-secondary/50 text-foreground placeholder:text-muted-foreground focus-visible:ring-ring"
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="code" className="text-white/80">Verification code</Label>
+                <Label htmlFor="code" className="text-foreground">Verification code</Label>
                 <Input
                   id="code"
                   type="text"
@@ -105,11 +105,11 @@ function VerifyEmailForm() {
                   onChange={(e) => setCode(e.target.value)}
                   placeholder="6-digit code"
                   maxLength={10}
-                  className="border-white/10 bg-white/5 text-center text-lg tracking-widest text-white placeholder:text-white/40 focus-visible:ring-cyan-400"
+                  className="border-border bg-secondary/50 text-center text-lg tracking-widest text-foreground placeholder:text-muted-foreground focus-visible:ring-ring"
                 />
               </div>
               <Button
-                className="w-full bg-gradient-to-r from-indigo-500 to-cyan-400 font-semibold text-white shadow-lg shadow-indigo-500/30 transition-transform hover:scale-[1.02]"
+                className="w-full font-semibold"
                 type="submit"
                 disabled={loading || !email || !code}
               >
@@ -122,9 +122,9 @@ function VerifyEmailForm() {
                   "Verify email"
                 )}
               </Button>
-              <p className="text-center text-sm text-white/60">
+              <p className="text-center text-sm text-muted-foreground">
                 Already verified?{" "}
-                <Link href="/auth/signin" className="font-medium text-cyan-400 hover:text-cyan-300">
+                <Link href="/auth/signin" className="font-medium text-primary hover:underline">
                   Sign in
                 </Link>
               </p>
@@ -140,8 +140,8 @@ export default function VerifyEmailPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-[#050816]">
-          <div className="h-10 w-10 animate-spin rounded-full border-4 border-cyan-400 border-t-transparent" />
+        <div className="flex min-h-screen items-center justify-center bg-background">
+          <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent" />
         </div>
       }
     >

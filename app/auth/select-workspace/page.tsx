@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { AiBackground } from "@/components/ai-background";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Building2, Check } from "lucide-react";
 import { useSession } from "next-auth/react";
@@ -14,8 +15,8 @@ export default function SelectWorkspacePage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-[#050816]">
-          <div className="h-10 w-10 animate-spin rounded-full border-4 border-cyan-400 border-t-transparent" />
+        <div className="flex min-h-screen items-center justify-center bg-background">
+          <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent" />
         </div>
       }
     >
@@ -70,25 +71,23 @@ function SelectWorkspaceContent() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#050816]">
-        <div className="h-10 w-10 animate-spin rounded-full border-4 border-cyan-400 border-t-transparent" />
+      <div className="flex min-h-screen items-center justify-center bg-background">
+        <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent" />
       </div>
     );
   }
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#050816] px-4">
-      <div className="pointer-events-none absolute inset-0">
-        <div className="absolute -top-40 left-1/2 h-[500px] w-[500px] -translate-x-1/2 rounded-full bg-indigo-600/30 blur-[120px] animate-float" />
-      </div>
-      <div className="relative w-full max-w-lg animate-fade-up">
-        <Card className="border-white/10 bg-white/5 backdrop-blur-xl">
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-background px-4">
+      <AiBackground />
+      <div className="relative w-full max-w-lg motion-safe:animate-fade-up">
+        <Card>
           <CardHeader className="text-center">
-            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-cyan-400 shadow-lg">
-              <Building2 className="h-6 w-6 text-white" />
+            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl brand-fill shadow-sm">
+              <Building2 className="h-6 w-6 text-primary-foreground" />
             </div>
-            <CardTitle className="text-white">Select your workspace</CardTitle>
-            <CardDescription className="text-white/60">
+            <CardTitle className="text-foreground">Select your workspace</CardTitle>
+            <CardDescription className="text-muted-foreground">
               You belong to multiple companies. Choose which one to work in.
             </CardDescription>
           </CardHeader>
@@ -99,19 +98,19 @@ function SelectWorkspaceContent() {
                 onClick={() => setSelected(w.tenantId)}
                 className={`flex w-full items-center justify-between rounded-xl border p-4 text-left transition-all ${
                   selected === w.tenantId
-                    ? "border-cyan-400 bg-cyan-400/10 shadow-[0_0_12px_rgba(34,211,238,0.2)]"
-                    : "border-white/10 bg-white/5 hover:border-white/20 hover:bg-white/[0.08]"
+                    ? "border-primary bg-primary/10"
+                    : "border-border bg-secondary/50 hover:border-primary/40 hover:bg-accent"
                 }`}
               >
                 <div>
-                  <p className="font-medium text-white">{w.name}</p>
-                  <p className="text-xs text-white/50">{w.slug} · {w.status}</p>
+                  <p className="font-medium text-foreground">{w.name}</p>
+                  <p className="text-xs text-muted-foreground">{w.slug} · {w.status}</p>
                 </div>
-                {selected === w.tenantId && <Check className="h-5 w-5 text-cyan-400" />}
+                {selected === w.tenantId && <Check className="h-5 w-5 text-primary" />}
               </button>
             ))}
             <Button
-              className="w-full bg-gradient-to-r from-indigo-500 to-cyan-400 font-semibold text-white"
+              className="w-full font-semibold"
               onClick={() => selected && choose(selected)}
               disabled={!selected || saving}
             >

@@ -152,7 +152,7 @@ export default function ConversationsPage() {
 
   if (loading) {
     return (
-      <div className="container mx-auto px-6 py-8">
+      <div className="w-full">
         <div className="flex items-center justify-center h-64">
           <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
         </div>
@@ -161,7 +161,7 @@ export default function ConversationsPage() {
   }
 
   return (
-    <div className="container mx-auto px-6 py-8">
+    <div className="w-full">
       <div className="flex items-center gap-2 text-sm text-muted-foreground mb-6">
         <Link href="/dashboard" className="text-primary hover:underline">
           Dashboard

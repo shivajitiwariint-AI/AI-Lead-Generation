@@ -84,7 +84,7 @@ export default function LeadsPage() {
   return (
     <Suspense
       fallback={
-        <div className="container mx-auto px-6 py-8">
+        <div className="w-full">
           <div className="flex items-center justify-center h-64">
             <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
           </div>
@@ -364,7 +364,7 @@ function LeadsContent() {
 
   if (initialLoading) {
     return (
-      <div className="container mx-auto px-6 py-8">
+      <div className="w-full">
         <div className="flex items-center justify-center h-64">
           <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
         </div>
@@ -373,7 +373,7 @@ function LeadsContent() {
   }
 
   return (
-    <div className="container mx-auto px-6 py-8">
+    <div className="w-full">
       {lastAiResult && (
         <Card className="mb-6 border-primary/30 bg-primary/5">
           <CardContent className="pt-6">

@@ -52,7 +52,7 @@ export default function PipelinePage() {
 
   if (loading) {
     return (
-      <div className="container mx-auto px-6 py-8">
+      <div className="w-full">
         <div className="mb-6 space-y-2">
           <div className="h-8 w-40 animate-pulse rounded bg-muted" />
           <div className="h-4 w-72 animate-pulse rounded bg-muted" />
@@ -67,7 +67,7 @@ export default function PipelinePage() {
   }
 
   return (
-    <div className="container mx-auto px-6 py-8">
+    <div className="w-full">
       <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-3xl font-semibold tracking-tight">Pipeline</h1>

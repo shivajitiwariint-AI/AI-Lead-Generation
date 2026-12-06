@@ -10,7 +10,7 @@ import {
   Mail,
 } from "lucide-react";
 
-const COLORS = ["#4F46E5", "#0F766E", "#D97706", "#DC2626", "#15803D"];
+const COLORS = [1, 2, 3, 4, 5].map((index) => `hsl(var(--chart-${index}))`);
 
 export default function ReportsPage() {
   const [report, setReport] = useState<any>(null);
@@ -38,7 +38,7 @@ export default function ReportsPage() {
 
   if (loading) {
     return (
-      <div className="container mx-auto px-6 py-8">
+      <div className="w-full">
         <div className="flex items-center justify-center h-64">
           <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
         </div>
@@ -47,7 +47,7 @@ export default function ReportsPage() {
   }
 
   return (
-    <div className="container mx-auto px-6 py-8">
+    <div className="w-full">
       <div className="mb-6">
         <h1 className="text-3xl font-semibold tracking-tight">Reports & Analytics</h1>
         <p className="text-muted-foreground">
@@ -137,7 +137,7 @@ export default function ReportsPage() {
         </Card>
       </div>
 
-      <div className="mt-6 card p-6">
+      <Card className="mt-6 p-6">
         <h3 className="text-sm font-semibold mb-4">Metric Definitions</h3>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           {[
@@ -152,7 +152,7 @@ export default function ReportsPage() {
             </div>
           ))}
         </div>
-      </div>
+      </Card>
     </div>
   );
 }
@@ -175,7 +175,7 @@ function StatCard({
         <Icon className={`h-4 w-4 ${color}`} />
       </CardHeader>
       <CardContent>
-        <div className="text-2xl font-bold">{value}</div>
+        <div className="text-2xl font-semibold">{value}</div>
       </CardContent>
     </Card>
   );
