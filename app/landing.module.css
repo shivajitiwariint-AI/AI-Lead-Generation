@@ -819,7 +819,8 @@
 @media (max-width: 700px) {
   .landing [id] { scroll-margin-top: 7.25rem; }
   .hero { grid-template-columns: minmax(0, 1fr); gap: .7rem; padding-block: 1.6rem .65rem; }
-  .navLinks { justify-content: space-between; column-gap: .36rem; }
+  .navLinks { flex-wrap: nowrap; justify-content: flex-start; gap: .25rem 1rem; overflow-x: auto; scrollbar-width: none; }
+  .navLinks::-webkit-scrollbar { display: none; }
   .hero h1 { font-size: clamp(2.05rem, 7.8vw, 3rem); }
   .heroDescription { max-width: 39ch; }
   .heroVisual { height: clamp(11.5rem, 47vw, 16rem); }
@@ -844,24 +845,39 @@
   .industries { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .industries .tile { grid-column: span 2; }
   .industries .tile:nth-last-child(-n + 2) { grid-column: span 3; }
+  .dashSidebar { display: none; }
+  .dashBody { grid-template-columns: minmax(0, 1fr); }
+  .plan .checkList li { align-items: flex-start; }
+  .plan .checkList svg { margin-top: .12rem; }
   .security ul { display: flex; flex-wrap: wrap; gap: .55rem .15rem; }
   .security li { justify-content: flex-start; }
   .useCases { grid-template-columns: minmax(0, 1fr); gap: .4rem; }
-  .closing { flex-wrap: wrap; padding-left: 6.25rem; }
+  .closing { flex-direction: column; justify-content: center; gap: .65rem; padding: 1.25rem 1rem; text-align: center; }
+  .closing img { position: static; width: 7rem; height: auto; }
+  .closing div { max-width: 26rem; }
   .footerGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .footerGrid > div:first-child { grid-column: 1 / -1; }
   .footerGrid > div:last-child { grid-column: span 2; }
 }
 
+@media (max-width: 560px) {
+  .demoDetails { grid-template-columns: minmax(0, 1fr); }
+  .dashMetrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dashPanels { grid-template-columns: minmax(0, 1fr); }
+}
+
 @media (max-width: 365px) {
-  .navLinks { display: grid; grid-template-columns: repeat(3, max-content); column-gap: .55rem; }
-  .nav .button { padding-inline: .38rem; }
+  .nav { gap: .35rem .5rem; }
+  .brand { gap: .4rem; font-size: .95rem; }
+  .brand :global(.robot-mark) { height: 1.5rem; }
+  .navActions { gap: .5rem; }
+  .nav .button { padding: .32rem .5rem; font-size: .68rem; }
   .nav .button svg { display: none; }
+  .signIn { font-size: .74rem; }
   .heroChecks { column-gap: .42rem; }
   .callouts li { width: 5.6rem; padding: .34rem; }
   .callouts svg, .metricStrip svg { display: none; }
-  .dashSidebar { display: none; }
-  .dashBody { grid-template-columns: minmax(0, 1fr); }
+  .plans { grid-template-columns: minmax(0, 1fr); }
   .plan { padding-inline: .55rem; }
 }
 
