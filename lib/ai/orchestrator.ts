@@ -416,7 +416,7 @@ export async function runWorkflow(opts: RunOptions): Promise<WorkflowResult> {
   }
 
   const summary = steps
-    .filter((s) => s.status === "ok" || s.status === "failed")
+    .filter((s) => s.step !== "load_context" && (s.status === "ok" || s.status === "failed"))
     .map((s) => `${s.step}: ${s.detail ?? s.status}`)
     .join(" | ");
 

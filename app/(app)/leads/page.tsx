@@ -38,6 +38,12 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import {
+  workflowStepLabel,
+  visibleWorkflowSteps,
+  isNothingDone,
+  nothingToDoHint,
+} from "@/lib/workflow-steps";
 import { LeadOwnerAssign, type Member } from "@/components/lead-owner-assign";
 
 const STATUS_OPTIONS = [
@@ -255,6 +261,8 @@ function LeadsContent() {
         toast.error(data.summary || "AI workflow failed");
       } else if (detail) {
         toast.success(`AI finished — ${detail}`);
+      } else if (isNothingDone(data.status, data.metrics, data.steps)) {
+        toast.info(`Nothing for the AI to do yet — ${nothingToDoHint(data.steps, total)}`);
       } else if (data.summary) {
         toast.success(data.summary);
       } else {
@@ -350,6 +358,9 @@ function LeadsContent() {
   };
 
   const aiDetail = formatMetrics(lastAiResult?.metrics);
+  const aiNothingDone = isNothingDone(lastAiResult?.status, lastAiResult?.metrics, lastAiResult?.steps);
+  const aiVisibleSteps = aiNothingDone ? [] : visibleWorkflowSteps(lastAiResult?.steps);
+  const aiHint = aiNothingDone ? nothingToDoHint(lastAiResult?.steps, total) : "";
   const hasFilters = Boolean(search || statusFilter || sourceFilter);
   const rangeStart = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const rangeEnd = Math.min(page * pageSize, total);
@@ -381,8 +392,9 @@ function LeadsContent() {
               <div className="flex items-center gap-2">
                 <Sparkles className="h-4 w-4 text-primary" />
                 <span className="text-sm font-semibold">
-                  AI {lastAiResult.status === "completed" ? "finished" : lastAiResult.status}
-                  {aiDetail ? ` — ${aiDetail}` : ""}
+                  {aiNothingDone
+                    ? "Nothing for AI to do yet"
+                    : `AI ${lastAiResult.status === "completed" ? "finished" : lastAiResult.status}${aiDetail ? ` — ${aiDetail}` : ""}`}
                 </span>
               </div>
               <div className="flex gap-2">
@@ -394,9 +406,11 @@ function LeadsContent() {
                 </Button>
               </div>
             </div>
-            {lastAiResult.steps.length > 0 && (
+            {aiNothingDone ? (
+              <p className="mt-3 text-xs text-muted-foreground">{aiHint}</p>
+            ) : aiVisibleSteps.length > 0 ? (
               <ul className="mt-3 space-y-1 text-xs text-muted-foreground">
-                {lastAiResult.steps.map((s, i) => (
+                {aiVisibleSteps.map((s, i) => (
                   <li key={i} className="flex gap-2">
                     <span
                       className={
@@ -409,12 +423,14 @@ function LeadsContent() {
                     >
                       {s.status === "ok" ? "✓" : s.status === "failed" ? "✗" : "–"}
                     </span>
-                    <span className="font-medium">{s.step}</span>
+                    <span className="font-medium">{workflowStepLabel(s.step)}</span>
                     <span>{s.detail}</span>
                   </li>
                 ))}
               </ul>
-            )}
+            ) : lastAiResult.summary ? (
+              <p className="mt-3 text-xs text-muted-foreground">{lastAiResult.summary}</p>
+            ) : null}
           </CardContent>
         </Card>
       )}

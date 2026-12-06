@@ -10,6 +10,12 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Play, Pause, RefreshCw, Bot, User, Shield, Activity as ActivityIcon } from "lucide-react";
 import { toast } from "sonner";
+import {
+  workflowStepLabel,
+  visibleWorkflowSteps,
+  isNothingDone,
+  nothingToDoHint,
+} from "@/lib/workflow-steps";
 
 interface AuditEntry {
   id: string;
@@ -170,6 +176,8 @@ export default function ActivityPage() {
         toast.error(data.summary || "Workflow failed");
       } else if (parts.length) {
         toast.success(`AI finished — ${parts.join(" · ")}`);
+      } else if (isNothingDone(data.status, m, data.steps)) {
+        toast.info(`Nothing for the AI to do yet — ${nothingToDoHint(data.steps)}`);
       } else if (data.summary) {
         toast.success(`Workflow completed: ${data.summary.slice(0, 160)}`);
       } else {
@@ -188,6 +196,9 @@ export default function ActivityPage() {
   const actorIcon = (t: string) =>
     t === "ai" ? <Bot className="h-4 w-4 text-primary" /> : t === "system" ? <Shield className="h-4 w-4" /> : <User className="h-4 w-4" />;
 
+  const lastRunNothingDone = isNothingDone(lastRun?.status, lastRun?.metrics, lastRun?.steps);
+  const lastRunSteps = visibleWorkflowSteps(lastRun?.steps);
+
   return (
     <div className="space-y-6">
       {lastRun && (
@@ -195,28 +206,32 @@ export default function ActivityPage() {
           <CardContent className="pt-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <span className="text-sm font-semibold">
-                AI {lastRun.status === "completed" ? "finished" : lastRun.status}
-                {lastRun.metrics?.leadsCreated ? ` — ${lastRun.metrics.leadsCreated} lead(s) created` : ""}
-                {lastRun.metrics?.leadsQualified ? `, ${lastRun.metrics.leadsQualified} qualified` : ""}
-                {lastRun.metrics?.emailsSent ? `, ${lastRun.metrics.emailsSent} email(s) sent` : ""}
+                {lastRunNothingDone
+                  ? "AI ran — nothing to do yet"
+                  : `AI ${lastRun.status === "completed" ? "finished" : lastRun.status}`}
+                {lastRunNothingDone ? "" : lastRun.metrics?.leadsCreated ? ` — ${lastRun.metrics.leadsCreated} lead(s) created` : ""}
+                {lastRunNothingDone ? "" : lastRun.metrics?.leadsQualified ? `, ${lastRun.metrics.leadsQualified} qualified` : ""}
+                {lastRunNothingDone ? "" : lastRun.metrics?.emailsSent ? `, ${lastRun.metrics.emailsSent} email(s) sent` : ""}
               </span>
               <Button size="sm" variant="outline" onClick={() => setLastRun(null)}>
                 Dismiss
               </Button>
             </div>
-            {Array.isArray(lastRun.steps) && lastRun.steps.length > 0 && (
+            {lastRunNothingDone ? (
+              <p className="mt-3 text-xs text-muted-foreground">{nothingToDoHint(lastRun.steps)}</p>
+            ) : lastRunSteps.length > 0 ? (
               <ul className="mt-3 space-y-1 text-xs text-muted-foreground">
-                {lastRun.steps.map((s: any, i: number) => (
+                {lastRunSteps.map((s: any, i: number) => (
                   <li key={i} className="flex gap-2">
                     <span className={s.status === "ok" ? "text-emerald-600" : s.status === "failed" ? "text-destructive" : ""}>
                       {s.status === "ok" ? "✓" : s.status === "failed" ? "✗" : "–"}
                     </span>
-                    <span className="font-medium">{s.step}</span>
+                    <span className="font-medium">{workflowStepLabel(s.step)}</span>
                     <span>{s.detail}</span>
                   </li>
                 ))}
               </ul>
-            )}
+            ) : null}
           </CardContent>
         </Card>
       )}
@@ -401,9 +416,9 @@ export default function ActivityPage() {
                     </span>
                   </div>
                   {r.summary && <p className="mt-2 text-xs text-muted-foreground">{r.summary}</p>}
-                  {Array.isArray(r.steps) && r.steps.length > 0 && (
+                  {Array.isArray(r.steps) && visibleWorkflowSteps(r.steps).length > 0 && (
                     <ul className="mt-2 space-y-1 text-xs">
-                      {r.steps.map((s: any, i: number) => (
+                      {visibleWorkflowSteps(r.steps).map((s: any, i: number) => (
                         <li key={i} className="flex gap-2">
                           <span
                             className={
@@ -416,7 +431,7 @@ export default function ActivityPage() {
                           >
                             {s.status === "ok" ? "✓" : s.status === "failed" ? "✗" : "–"}
                           </span>
-                          <span className="font-medium">{s.step}</span>
+                          <span className="font-medium">{workflowStepLabel(s.step)}</span>
                           <span className="text-muted-foreground">{s.detail}</span>
                         </li>
                       ))}
