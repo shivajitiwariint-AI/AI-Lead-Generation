@@ -14,7 +14,7 @@ Evidence is in the named files/tests; nothing is marked DONE on UI presence alon
 | 7 | Intelligent resumable onboarding | PARTIAL | Existing onboarding wizard works; the 9-step resumable V2 flow is not complete. |
 | 8 | Company website intelligence | PARTIAL | Profile/website data and analysis exist; bounded crawl, diff-and-approve, SSRF hardening for tenant-supplied URLs not complete. |
 | 9 | Product and service catalogue | PARTIAL | 15 Medhavya offerings with normalizer; readiness states, demo/docs links and approval workflow incomplete. |
-| 10 | ICP engine | PARTIAL | Per-product `targetCustomer`/`problemSolved`/`industry`/`features` used by matching and qualification. Standalone reusable ICP profiles missing. |
+| 10 | ICP engine | PARTIAL | Per-product ICP signals used by matching and qualification (preserved). Standalone reusable profiles added: `IdealCustomerProfile`/`ICPProduct`, deterministic query generation, tenant-scoped CRUD/preview/clone APIs, management UI and search/campaign integration (`icpIds` recorded per run). Migration prepared, not applied; live DB test pending owner approval. See `docs/ICP_ENGINE_IMPLEMENTATION_REPORT.md`. |
 | 11 | Dynamic industry strategy engine | PARTIAL | `lib/ai/discovery-strategy.ts` + `lib/ai/industry-store.ts` resolve platform → template → company; product/ICP and campaign overrides incomplete. |
 | 12 | Industry-specific discovery strategies | PARTIAL | Distinct defaults for all ten industries, tested for isolation; adapters per industry are limited. |
 | 13 | Advanced discovery modes | PARTIAL | 15 modes defined and validated; source availability per mode is limited (requirement/tender sources blocked). |

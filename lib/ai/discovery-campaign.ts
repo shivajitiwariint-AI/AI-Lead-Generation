@@ -25,6 +25,7 @@ export function campaignSearch(
     objective: input.objective || campaign.objective?.slice(0, 100) || undefined,
     location: input.location || locations[0] || "",
     keywords: Array.from(new Set([...input.keywords, ...settings.keywords])),
+    icpIds: Array.from(new Set([...(input.icpIds ?? []), ...settings.icpIds])).slice(0, 5),
     limit: Math.min(input.limit, settings.dailyDiscoveryLimit),
   });
 }

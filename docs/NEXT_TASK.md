@@ -73,3 +73,24 @@ Next queued items:
 - Medhavya acceptance review: the five discovered businesses are software peers, not qualified buyers; accepted genuine opportunities = 0.
 - Pending: deploy this round's lock fixes (owner approval), authenticated verification (owner credentials), approved mailbox, authorized requirement sources, standalone ICP profiles.
 
+
+## After the concurrency release (2026-12-14)
+
+- Released 1e2a703 (tag elease-2026-12-14) as dpl_HEz3bL7EHZRTBDoPyo9dnSCeNhF2; rollback target dpl_2GzqSKJgnwcUnnzffiAtDsspqQJH.
+- Next independent slice: standalone multiple ICP profiles (model + migration + CRUD API + assignment integration into query generation and campaigns) on top of the existing per-product ICP signals.
+- Then: dynamic lead-field forms, live requirement sources, authenticated E2E verification.
+
+
+## ICP engine (2026-12-14)
+
+- Standalone multi-ICP profiles implemented: model + migration (prepared), pure query engine, tenant-scoped APIs, UI, search and campaign integration. 339 tests pass; build passes.
+- NOT applied/deployed: migration `20261214220000_icp_profiles` needs owner approval; Medhavya draft profiles via `scripts/setup-medhavya-icps.js --execute` after migration; profiles must be approved before use.
+- Remaining: campaign detail UI for ICP selection, live ICP-driven search verification after migration, AI-assisted ICP recommendation.
+
+
+## ICP verification (2026-12-14)
+
+- Migration verified on scratch TiDB (fresh init + empty schema diff); ICP workflow integration tests 8/8 pass; 343 unit tests; build passes.
+- Research and Campaign ICP selection controls added to the UI.
+- Ready for owner-approved migration + deployment. See `docs/ICP_PRE_DEPLOYMENT_VERIFICATION.md`.
+

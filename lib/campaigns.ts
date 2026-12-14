@@ -14,6 +14,8 @@ export interface CampaignSettings {
   industries: string[];
   keywords: string[];
   countries: string[];
+  /** Approved ICP profiles this campaign searches with. */
+  icpIds: string[];
   dailyDiscoveryLimit: number;
   dailyCommunicationLimit: number;
   snapshotLimit: number;
@@ -26,6 +28,7 @@ export const DEFAULT_CAMPAIGN_SETTINGS: CampaignSettings = {
   industries: [],
   keywords: [],
   countries: [],
+  icpIds: [],
   dailyDiscoveryLimit: 20,
   dailyCommunicationLimit: 10,
   snapshotLimit: 200,
@@ -66,6 +69,7 @@ export function normalizeCampaignSettings(raw: unknown): CampaignSettings {
     industries: cleanList(r.industries),
     keywords: cleanList(r.keywords),
     countries: cleanList(r.countries),
+    icpIds: cleanList(r.icpIds, 5),
     dailyDiscoveryLimit: cleanLimit(r.dailyDiscoveryLimit, DEFAULT_CAMPAIGN_SETTINGS.dailyDiscoveryLimit, 1, 100),
     dailyCommunicationLimit: cleanLimit(
       r.dailyCommunicationLimit,

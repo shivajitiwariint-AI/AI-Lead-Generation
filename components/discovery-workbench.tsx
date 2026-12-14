@@ -31,6 +31,7 @@ const blank: Search = {
   exclude: [],
   limit: 5,
   minimum: 35,
+  icpIds: [],
 };
 type Run = {
   id: string;
@@ -111,6 +112,7 @@ export function DiscoveryWorkbench() {
   const [tab, setTab] = useState("Profile");
   const [busy, setBusy] = useState(false);
   const [products, setProducts] = useState<string[]>([]);
+  const [approvedIcps, setApprovedIcps] = useState<Array<{ id: string; name: string; status: string }>>([]);
   const [search, setSearch] = useState<Search>(blank);
   const [queries, setQueries] = useState<string[]>([]);
   const [planName, setPlanName] = useState("");
@@ -135,6 +137,16 @@ export function DiscoveryWorkbench() {
   useEffect(() => {
     load(undefined,true).catch(() => setError(true));
   }, [load]);
+  // Approved ICP profiles available to this workspace (selection is optional).
+  useEffect(() => {
+    fetch("/api/v1/icps", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        const rows = Array.isArray(json?.data) ? json.data : [];
+        setApprovedIcps(rows.filter((icp: { status?: string }) => icp.status === "approved"));
+      })
+      .catch(() => setApprovedIcps([]));
+  }, []);
   async function submit(action: string, params: Record<string, unknown>, after?: () => void) {
     if (busy) return;
     setBusy(true);
@@ -581,6 +593,41 @@ export function DiscoveryWorkbench() {
                 selected={search.products}
                 onChange={(products) => update({ products })}
               />
+              <div className="space-y-1.5">
+                <p className="text-sm font-medium">Ideal Customer Profiles</p>
+                {approvedIcps.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">
+                    No approved ICP profiles. Approve one on the ICP Profiles page.
+                  </p>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {approvedIcps.map((icp) => (
+                      <label
+                        key={icp.id}
+                        className="flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-xs"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={(search.icpIds ?? []).includes(icp.id)}
+                          onChange={(event) => {
+                            const current = search.icpIds ?? [];
+                            update({
+                              icpIds: event.target.checked
+                                ? [...current, icp.id].slice(0, 5)
+                                : current.filter((id) => id !== icp.id),
+                            });
+                          }}
+                        />
+                        {icp.name}
+                      </label>
+                    ))}
+                  </div>
+                )}
+                <p className="text-[11px] text-muted-foreground">
+                  Approved profiles fill buyer, location, keywords and products where you left them
+                  empty. The exact profile version is recorded on the search run.
+                </p>
+              </div>
               <div className="grid gap-3 md:grid-cols-3">
                 <label>
                   Evidence source

@@ -158,6 +158,8 @@ export const searchInput = z.object({
   sources: sourceList.optional(),
   objective: term.optional(),
   campaignId: z.string().min(1).max(36).optional(),
+  // Approved standalone ICP profiles merged into this search (the version is recorded on the run).
+  icpIds: z.array(z.string().min(1).max(36)).max(5).optional(),
   from: z.string().date().optional(),
   to: z.string().date().optional(),
 });

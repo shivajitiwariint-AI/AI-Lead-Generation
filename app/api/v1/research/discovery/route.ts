@@ -24,6 +24,7 @@ import {
   type Strategy,
 } from "@/lib/ai/discovery-strategy";
 import { searchEvidence } from "@/lib/ai/evidence-search";
+import { applyIcpsToSearch } from "@/lib/icp";
 
 export const dynamic = "force-dynamic";
 const id = z.string().min(1).max(36);
@@ -430,6 +431,41 @@ export async function POST(req: Request) {
     }
     let search = body.search;
     let campaignVersion: string | undefined;
+    // Approved standalone ICPs merge into the real search plan. Existing
+    // explicit values win; the ICP version is carried into the run criteria.
+    if (search.icpIds?.length) {
+      const requested = Array.from(new Set(search.icpIds));
+      const [rows, links] = await Promise.all([
+        prisma.idealCustomerProfile.findMany({
+          where: { tenantId, id: { in: requested }, status: "approved" },
+          select: {
+            id: true, version: true, targetIndustries: true, locations: true,
+            positiveKeywords: true, negativeKeywords: true,
+          },
+        }),
+        prisma.iCPProduct.findMany({
+          where: { tenantId, icpId: { in: requested } },
+          select: { icpId: true, productName: true },
+        }),
+      ]);
+      if (rows.length !== requested.length) return fail("Only approved ICP profiles can be used.", 403);
+      const merged = applyIcpsToSearch(
+        rows.map((row) => ({
+          id: row.id,
+          version: row.version,
+          targetIndustries: Array.isArray(row.targetIndustries) ? row.targetIndustries.map(String) : [],
+          locations: Array.isArray(row.locations) ? (row.locations as any[]) : [],
+          positiveKeywords: Array.isArray(row.positiveKeywords) ? row.positiveKeywords.map(String) : [],
+          negativeKeywords: Array.isArray(row.negativeKeywords) ? row.negativeKeywords.map(String) : [],
+          products: links
+            .filter((link) => link.icpId === row.id)
+            .map((link) => link.productName)
+            .filter((product) => profile.products.includes(product)),
+        })),
+        search
+      );
+      search = merged as unknown as typeof search;
+    }
     if (search.campaignId) {
       const blocked = authorizeTenant(ctx, { module: "campaigns", permission: "campaigns:read" });
       if (blocked) return blocked;

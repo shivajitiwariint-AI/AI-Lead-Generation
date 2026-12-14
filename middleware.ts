@@ -109,6 +109,8 @@ export const config = {
     "/pipeline/:path*",
     "/revenue",
     "/revenue/:path*",
+    "/icps",
+    "/icps/:path*",
     "/conversations",
     "/conversations/:path*",
     "/meetings",

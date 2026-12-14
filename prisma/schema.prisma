@@ -626,6 +626,59 @@ model LocalWorker {
   @@index([lastHeartbeatAt])
 }
 
+// Standalone reusable Ideal Customer Profiles (ICP). These complement -
+// never replace - the per-product ICP signals in the offer catalogue.
+model IdealCustomerProfile {
+  id                 String    @id @default(uuid()) @db.Char(36)
+  tenantId           String    @db.Char(36)
+  name               String    @db.VarChar(150)
+  description        String?   @db.Text
+  // The selling company's industry snapshot (for isolation/reporting only).
+  sellerIndustry     String?   @db.VarChar(100)
+  // The TARGET CUSTOMER industries - independent of the seller industry.
+  targetIndustries   Json
+  subIndustries      Json?
+  businessModel      String?   @db.VarChar(50)
+  companySize        String?   @db.VarChar(50)
+  locations          Json?
+  problems           Json?
+  requirements       Json?
+  intentSignals      Json?
+  positiveKeywords   Json?
+  negativeKeywords   Json?
+  excludedIndustries Json?
+  sources            Json?
+  minEvidence        Int       @default(0)
+  qualification      Json?
+  scoreThreshold     Int       @default(40)
+  contactEligibility Json?
+  // draft | approved | archived
+  status             String    @default("draft") @db.VarChar(20)
+  version            Int       @default(1)
+  createdBy          String?   @db.Char(36)
+  approvedBy         String?   @db.Char(36)
+  approvedAt         DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@unique([tenantId, name])
+  @@index([tenantId, status])
+  @@index([tenantId, updatedAt])
+}
+
+// Many-to-many product <-> ICP associations (product names from the catalogue).
+model ICPProduct {
+  id          String   @id @default(uuid()) @db.Char(36)
+  tenantId    String   @db.Char(36)
+  icpId       String   @db.Char(36)
+  productName String   @db.VarChar(200)
+  createdAt   DateTime @default(now())
+
+  @@unique([icpId, productName])
+  @@index([tenantId])
+  @@index([productName])
+}
+
 // Desired run state for the local worker, set from the Super Admin UI.
 // A supervisor process on the owner's machine enforces it; the cloud app
 // never starts or stops local processes directly.

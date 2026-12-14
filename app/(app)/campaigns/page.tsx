@@ -38,7 +38,9 @@ export default function CampaignsPage() {
     countries: "",
     dailyDiscoveryLimit: "20",
     dailyCommunicationLimit: "10",
+    icpIds: [] as string[],
   });
+  const [approvedIcps, setApprovedIcps] = useState<Array<{ id: string; name: string }>>([]);
 
   const splitCsv = (v: string) => v.split(",").map((s) => s.trim()).filter(Boolean);
 
@@ -58,6 +60,21 @@ export default function CampaignsPage() {
   useEffect(() => {
     fetchCampaigns();
   }, [fetchCampaigns]);
+
+  // Approved ICP profiles usable by campaigns (selection is optional).
+  useEffect(() => {
+    fetch("/api/v1/icps", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        const rows = Array.isArray(json?.data) ? json.data : [];
+        setApprovedIcps(
+          rows
+            .filter((icp: { status?: string }) => icp.status === "approved")
+            .map((icp: { id: string; name: string }) => ({ id: icp.id, name: icp.name }))
+        );
+      })
+      .catch(() => setApprovedIcps([]));
+  }, []);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -81,12 +98,13 @@ export default function CampaignsPage() {
             countries: splitCsv(newCampaign.countries),
             dailyDiscoveryLimit: Number(newCampaign.dailyDiscoveryLimit) || 20,
             dailyCommunicationLimit: Number(newCampaign.dailyCommunicationLimit) || 10,
+            icpIds: newCampaign.icpIds,
           },
         }),
       });
       if (res.ok) {
         setShowForm(false);
-        setNewCampaign({ name: "", objective: "", status: "draft", category: "", targetAudience: "", productName: "", industries: "", keywords: "", countries: "", dailyDiscoveryLimit: "20", dailyCommunicationLimit: "10" });
+        setNewCampaign({ name: "", objective: "", status: "draft", category: "", targetAudience: "", productName: "", industries: "", keywords: "", countries: "", dailyDiscoveryLimit: "20", dailyCommunicationLimit: "10", icpIds: [] });
         await fetchCampaigns();
       }
     } finally {
@@ -242,6 +260,38 @@ export default function CampaignsPage() {
                   value={newCampaign.keywords}
                   onChange={(e) => setNewCampaign({ ...newCampaign, keywords: e.target.value })}
                 />
+              </div>
+              <div className="space-y-2">
+                <Label>Approved ICP profiles (optional)</Label>
+                {approvedIcps.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">
+                    No approved ICP profiles. Approve one on the ICP Profiles page to use it here.
+                  </p>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {approvedIcps.map((icp) => (
+                      <label key={icp.id} className="flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-xs">
+                        <input
+                          type="checkbox"
+                          checked={newCampaign.icpIds.includes(icp.id)}
+                          onChange={(e) =>
+                            setNewCampaign((prev) => ({
+                              ...prev,
+                              icpIds: e.target.checked
+                                ? [...prev.icpIds, icp.id].slice(0, 5)
+                                : prev.icpIds.filter((id) => id !== icp.id),
+                            }))
+                          }
+                        />
+                        {icp.name}
+                      </label>
+                    ))}
+                  </div>
+                )}
+                <p className="text-[11px] text-muted-foreground">
+                  The campaign uses these profiles when enqueuing discovery; campaign product and location
+                  restrictions still apply.
+                </p>
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">

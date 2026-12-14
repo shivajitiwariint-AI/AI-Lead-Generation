@@ -52,6 +52,7 @@ const navGroups: { title: string; items: NavItem[] }[] = [
       { title: "Campaigns", href: "/campaigns", icon: Target },
       { title: "Pipeline", href: "/pipeline", icon: ChartPie },
       { title: "Revenue", href: "/revenue", icon: IndianRupee },
+      { title: "ICP Profiles", href: "/icps", icon: Target },
       { title: "Conversations", href: "/conversations", icon: HelpCircle },
       { title: "Meetings", href: "/meetings", icon: CalendarCheck },
       { title: "Follow-ups", href: "/follow-ups", icon: Clock },
