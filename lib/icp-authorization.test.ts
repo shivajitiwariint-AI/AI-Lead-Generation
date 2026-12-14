@@ -16,7 +16,7 @@ function ctx(overrides: Partial<AuthContext> = {}): AuthContext {
     tenantId: "tenant-a",
     tenantSlug: "tenant-a",
     tenantStatus: "ACTIVE",
-    enabledModules: ["company", "leads"],
+    enabledModules: ["company", "leads", "icps"],
     operatingMode: "AI_WITH_APPROVAL",
     automationPaused: false,
     tenantAiEnabled: true,
@@ -35,9 +35,9 @@ function ctx(overrides: Partial<AuthContext> = {}): AuthContext {
   };
 }
 
-const ICP_READ = { module: "company" as const, permission: ["settings:read", "settings:write"] };
+const ICP_READ = { module: "icps" as const, permission: ["settings:read", "settings:write"] };
 const ICP_WRITE = {
-  module: "company" as const,
+  module: "icps" as const,
   permission: "settings:write",
   activeSubscription: true,
 };
@@ -65,6 +65,13 @@ describe("ICP authorization", () => {
   });
 
   it("keeps module and subscription restrictions enforced", () => {
+    // Company enabled but the dedicated ICP module disabled -> no bypass.
+    expect(
+      authorizeTenant(
+        ctx({ permissions: ["settings:write"], enabledModules: ["company", "leads"] }),
+        ICP_READ
+      )
+    ).toMatchObject({ status: 403 });
     expect(
       authorizeTenant(ctx({ permissions: ["settings:write"], enabledModules: ["leads"] }), ICP_READ)
     ).toMatchObject({ status: 403 });

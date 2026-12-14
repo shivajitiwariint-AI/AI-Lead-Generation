@@ -16,7 +16,7 @@ export async function POST(_req: NextRequest, { params }: { params: { id: string
     );
   }
   const denied = authorizeTenant(ctx, {
-    module: "company",
+    module: "icps",
     permission: "settings:write",
     activeSubscription: true,
   });

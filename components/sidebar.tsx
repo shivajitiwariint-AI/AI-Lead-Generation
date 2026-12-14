@@ -137,7 +137,7 @@ export function Sidebar({ className, open = false, onClose, isSuperAdmin = false
   const ALWAYS_VISIBLE = new Set(["/dashboard", "/profile"]);
   // Revenue is a pipeline view; tenants with pipeline access can read lead
   // deal values without needing the separate reports module.
-  const MODULE_ALIASES: Record<string, string> = { revenue: "pipeline", icps: "company" };
+  const MODULE_ALIASES: Record<string, string> = { revenue: "pipeline" };
   const moduleAllowed = (href: string) => {
     if (ALWAYS_VISIBLE.has(href)) return true;
     const segment = href.replace(/^\//, "").split("/")[0];

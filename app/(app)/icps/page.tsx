@@ -104,6 +104,7 @@ export default function IcpsPage() {
   const [previewing, setPreviewing] = useState(false);
   const [preview, setPreview] = useState<{ queries: Array<{ query: string; rationale: string }>; summary: string } | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [accessDenied, setAccessDenied] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -111,6 +112,12 @@ export default function IcpsPage() {
       setLoadError(null);
       const res = await fetch("/api/v1/icps", { cache: "no-store" });
       const json = await res.json().catch(() => null);
+      if (res.status === 403) {
+        // The dedicated ICP module (or RBAC) denies access: never show an empty list or the form.
+        setAccessDenied(json?.error?.message || "ICP Profiles is not enabled for this company.");
+        return;
+      }
+      setAccessDenied(null);
       if (!res.ok) throw new Error(json?.error?.message || "Could not load ICP profiles");
       setIcps(Array.isArray(json?.data) ? json.data : []);
       setCatalogue(Array.isArray(json?.catalogueProducts) ? json.catalogueProducts : []);
@@ -232,6 +239,26 @@ export default function IcpsPage() {
         ? prev[field].filter((item) => item !== value)
         : [...prev[field], value],
     }));
+
+  if (accessDenied) {
+    return (
+      <div className="w-full space-y-4">
+        <h1 className="text-3xl font-semibold tracking-tight">Ideal Customer Profiles</h1>
+        <Card>
+          <CardContent className="py-10 text-center">
+            <p className="text-sm font-medium text-destructive">ICP Profiles access restricted</p>
+            <p className="mx-auto mt-1 max-w-md text-xs text-muted-foreground">{accessDenied}</p>
+            <p className="mx-auto mt-2 max-w-md text-[11px] text-muted-foreground">
+              Ask your administrator to enable the ICP Profiles module and check your role permissions.
+            </p>
+            <Button className="mt-3" size="sm" variant="outline" onClick={load}>
+              Retry
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
 
   return (
     <div className="w-full space-y-6">

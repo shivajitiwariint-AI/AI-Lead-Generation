@@ -34,26 +34,10 @@ import { toast } from "sonner";
 import { canonicalIndustry, formatIndustry } from "@/lib/industry";
 import { humanizeCode, titleCaseWords } from "@/lib/humanize";
 import { DEFAULT_ENABLED_MODULES } from "@/lib/module-access";
+import { REGISTERED_MODULES } from "@/lib/module-registry";
 
-const MODULES = [
-  { key: "leads", label: "Leads" },
-  { key: "pipeline", label: "Pipeline" },
-  { key: "campaigns", label: "Campaigns" },
-  { key: "conversations", label: "Conversations" },
-  { key: "chatbots", label: "Chatbots" },
-  { key: "knowledge-base", label: "Knowledge Base" },
-  { key: "follow-ups", label: "Follow-ups" },
-  { key: "reports", label: "Reports" },
-  { key: "integrations", label: "Integrations" },
-  { key: "team", label: "Team" },
-  { key: "ai", label: "AI Management" },
-  { key: "scoring-profiles", label: "Scoring Profiles" },
-  { key: "company", label: "Company" },
-  { key: "research", label: "Research" },
-  { key: "emails", label: "Emails" },
-  { key: "activity", label: "Activity" },
-  { key: "settings", label: "Settings" },
-];
+// The module list comes from the shared registry (lib/module-registry.ts).
+const MODULES = REGISTERED_MODULES;
 
 interface CompanyDetail {
   company: any;

@@ -25,6 +25,7 @@ import {
 } from "@/lib/ai/discovery-strategy";
 import { searchEvidence } from "@/lib/ai/evidence-search";
 import { applyIcpsToSearch } from "@/lib/icp";
+import { isModuleAllowedForTenant } from "@/lib/module-access";
 
 export const dynamic = "force-dynamic";
 const id = z.string().min(1).max(36);
@@ -434,6 +435,10 @@ export async function POST(req: Request) {
     // Approved standalone ICPs merge into the real search plan. Existing
     // explicit values win; the ICP version is carried into the run criteria.
     if (search.icpIds?.length) {
+      // The dedicated ICP module is authoritative - no Company-module fallback.
+      if (!isModuleAllowedForTenant(ctx.enabledModules, "icps")) {
+        return fail("ICP Profiles module is not enabled for this company.", 403);
+      }
       const requested = Array.from(new Set(search.icpIds));
       const [rows, links] = await Promise.all([
         prisma.idealCustomerProfile.findMany({

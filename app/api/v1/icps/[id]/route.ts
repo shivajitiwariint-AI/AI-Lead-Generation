@@ -22,7 +22,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
   const ctx = await getAuthContext();
   const unauthenticated = contextError(ctx);
   if (unauthenticated) return unauthenticated;
-  const denied = authorizeTenant(ctx, { module: "company", permission: ["settings:read", "settings:write"] });
+  const denied = authorizeTenant(ctx, { module: "icps", permission: ["settings:read", "settings:write"] });
   if (denied) return denied;
 
   const icp = await getIcp(ctx.tenantId!, params.id);
@@ -38,7 +38,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   const unauthenticated = contextError(ctx);
   if (unauthenticated) return unauthenticated;
   const denied = authorizeTenant(ctx, {
-    module: "company",
+    module: "icps",
     permission: "settings:write",
     activeSubscription: true,
   });
@@ -92,7 +92,7 @@ export async function DELETE(_req: NextRequest, { params }: { params: { id: stri
   const unauthenticated = contextError(ctx);
   if (unauthenticated) return unauthenticated;
   const denied = authorizeTenant(ctx, {
-    module: "company",
+    module: "icps",
     permission: "settings:write",
     activeSubscription: true,
   });
