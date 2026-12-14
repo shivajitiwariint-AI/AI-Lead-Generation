@@ -72,3 +72,23 @@ then.
 - Authorized requirement/tender sources for genuine requirement discovery.
 - Paid AI inference remains disabled (INR 0 additional budget).
 
+
+## Authorized requirement-source discovery (2026-12-15)
+
+Investigation of publicly available RFP/tender/RFQ sources (no requests were made to them):
+
+| Source | Access finding | Status |
+|---|---|---|
+| Central Public Procurement Portal (eprocure.gov.in) | No documented public API for this use; automated collection needs written authorization | BLOCKED |
+| GeM (gem.gov.in) | Public opportunity pages, no open API documented; seller/buyer account terms apply | BLOCKED |
+| State government procurement portals | Varies by state; some publish feeds, each needs its own terms review | BLOCKED |
+| Official organization procurement pages | Public pages but no blanket reuse permission | BLOCKED |
+| Corporate procurement notices / RFQs | Mostly HTML; require site-specific permission | BLOCKED |
+| RSS / XML / JSON requirement feeds | Supported by the evidence import design when a feed is authorized | READY when provided |
+| First-party enquiries | Existing inbound webhook/chatbot paths | AVAILABLE |
+| Manual research / CSV import | Discovery workbench evidence + CSV import | AVAILABLE |
+
+**Owner action required:** provide one or more authorized feed URLs (RSS/XML/JSON) or written permission for a specific source, with its commercial-use and retention terms. Until then, requirement discovery stays on manual/CSV/first-party evidence and no scraping is performed.
+
+Zero-cost policy: no Google Places, Apollo or Hunter request was made for this investigation.
+
