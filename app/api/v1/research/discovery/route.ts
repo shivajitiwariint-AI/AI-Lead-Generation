@@ -506,9 +506,27 @@ export async function POST(req: Request) {
   } catch (error) {
     if (error instanceof PlanLimitError) return fail("Plan capacity reached.", 403);
     if (
-      error instanceof z.ZodError ||
-      (error instanceof Error && /strategy|approved offering|date range/.test(error.message))
+      error instanceof z.ZodError
     ) {
+      // Field-level, actionable errors instead of a generic message.
+      const fields = error.issues.slice(0, 8).map((issue) => ({
+        path: issue.path.join(".") || "form",
+        message: issue.message,
+      }));
+      return NextResponse.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message:
+              "Check these fields: " +
+              fields.map((field) => `${field.path} (${field.message})`).join("; "),
+            fields,
+          },
+        },
+        { status: 400 }
+      );
+    }
+    if (error instanceof Error && /strategy|approved offering|date range/.test(error.message)) {
       return fail("Check the approved profile, evidence and search options.");
     }
     return fail("Discovery could not complete. Check saved history before retrying.", 500);

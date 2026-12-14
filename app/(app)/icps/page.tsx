@@ -300,20 +300,20 @@ export default function IcpsPage() {
                 >
                   <button className="w-full text-left" onClick={() => { setForm(toForm(icp)); setPreview(null); }}>
                     <span className="flex items-center justify-between gap-2">
-                      <span className="truncate font-medium">{icp.name}</span>
+                      <span className="break-words font-medium" title={icp.name}>{icp.name}</span>
                       <Badge variant={icp.status === "approved" ? "default" : "secondary"} className="shrink-0">
                         {icp.status} · v{icp.version}
                       </Badge>
                     </span>
                     <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-                      {icp.targetIndustries.map((industry) => formatIndustry(industry)).join(", ")}
+                      {icp.targetIndustries.map((industry) => formatIndustry(industry)).join(", ")} · {icp.products.length} product(s)
                     </span>
                   </button>
                   <div className="mt-1.5 flex justify-end gap-1">
-                    <Button size="sm" variant="ghost" className="h-6 w-6 p-0" onClick={() => clone(icp)} title="Clone">
+                    <Button size="sm" variant="ghost" className="h-6 w-6 p-0" onClick={() => clone(icp)} title="Clone profile" aria-label={`Clone ${icp.name}`}>
                       <Copy className="h-3 w-3" />
                     </Button>
-                    <Button size="sm" variant="ghost" className="h-6 w-6 p-0 text-muted-foreground hover:text-destructive" onClick={() => archive(icp)} title="Archive">
+                    <Button size="sm" variant="ghost" className="h-6 w-6 p-0 text-muted-foreground hover:text-destructive" onClick={() => archive(icp)} title="Archive profile" aria-label={`Archive ${icp.name}`}>
                       <Archive className="h-3 w-3" />
                     </Button>
                   </div>
@@ -332,66 +332,85 @@ export default function IcpsPage() {
             <CardContent className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
-                  <Label htmlFor="icp-name">Name</Label>
+                  <Label className="mb-1.5 block text-sm font-semibold text-foreground" htmlFor="icp-name">Name</Label>
                   <Input id="icp-name" value={form.name} maxLength={150} onChange={(e) => setForm({ ...form, name: e.target.value })} />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="icp-threshold">Minimum qualification score: <output htmlFor="icp-threshold" className="font-semibold text-foreground">{form.scoreThreshold}</output></Label>
-                  <Input id="icp-threshold" type="range" min={0} max={100} value={form.scoreThreshold} onChange={(e) => setForm({ ...form, scoreThreshold: Number(e.target.value) })} />
+                  <div className="flex items-center justify-between gap-2">
+                    <Label className="mb-0 block text-sm font-semibold text-foreground" htmlFor="icp-threshold">Minimum qualification score</Label>
+                    <output htmlFor="icp-threshold" aria-live="polite" className="rounded-md bg-primary/10 px-2 py-0.5 text-sm font-bold text-primary">{form.scoreThreshold}/100</output>
+                  </div>
+                  <Input id="icp-threshold" type="range" min={0} max={100} step={5} value={form.scoreThreshold} aria-valuetext={form.scoreThreshold + " out of 100"} onChange={(e) => setForm({ ...form, scoreThreshold: Number(e.target.value) })} />
+                  <div className="flex justify-between text-[10px] text-muted-foreground" aria-hidden="true"><span>0 · permissive</span><span>50</span><span>100 · strict</span></div>
+                  <p className="text-[11px] text-muted-foreground">Prospects scoring below this threshold are rejected. Higher values mean fewer, stronger matches.</p>
                 </div>
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="icp-description">Description</Label>
+                <Label className="mb-1.5 block text-sm font-semibold text-foreground" htmlFor="icp-description">Description</Label>
                 <Textarea id="icp-description" rows={2} maxLength={3000} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
               </div>
 
               <div className="space-y-2">
-                <Label id="target-industries-label">Target customer industries (buyer side)</Label>
+                <h3 className="border-b border-border pb-1 text-xs font-bold uppercase tracking-wider text-primary">Target customer industries</h3>
+                <p className="text-[11px] text-muted-foreground">These are your customers&apos; industries - not your own company industry.</p>
                 <div role="group" aria-labelledby="target-industries-label" className="flex flex-wrap gap-1.5">
                   {INDUSTRY_OPTIONS.map((option) => (
-                    <button
+                    <label
                       key={option.value}
-                      type="button"
-                      onClick={() => toggle("targetIndustries", option.value)}
-                      className={`rounded-full border px-2.5 py-1 text-xs ${form.targetIndustries.includes(option.value) ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground"}`}
+                      className={`cursor-pointer select-none rounded-full border px-2.5 py-1 text-xs transition-colors ${form.targetIndustries.includes(option.value) ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground hover:bg-muted/40"}`}
                     >
+                      <input
+                        type="checkbox"
+                        className="sr-only"
+                        checked={form.targetIndustries.includes(option.value)}
+                        onChange={() => toggle("targetIndustries", option.value)}
+                      />
                       {option.label}
-                    </button>
+                    </label>
                   ))}
                 </div>
               </div>
 
               <div className="space-y-2">
-                <Label id="excluded-industries-label">Excluded industries</Label>
+                <h3 className="border-b border-border pb-1 text-xs font-bold uppercase tracking-wider text-muted-foreground">Excluded industries</h3>
+                <p className="text-[11px] text-muted-foreground">A target industry cannot also be excluded.</p>
                 <div role="group" aria-labelledby="excluded-industries-label" className="flex flex-wrap gap-1.5">
                   {INDUSTRY_OPTIONS.filter((option) => !form.targetIndustries.includes(option.value)).map((option) => (
-                    <button
+                    <label
                       key={option.value}
-                      type="button"
-                      onClick={() => toggle("excludedIndustries", option.value)}
-                      className={`rounded-full border px-2.5 py-1 text-xs ${form.excludedIndustries.includes(option.value) ? "border-destructive/50 bg-destructive/10 text-destructive" : "border-border text-muted-foreground"}`}
+                      className={`cursor-pointer select-none rounded-full border px-2.5 py-1 text-xs transition-colors ${form.excludedIndustries.includes(option.value) ? "border-destructive/50 bg-destructive/10 text-destructive" : "border-border text-muted-foreground hover:bg-muted/40"}`}
                     >
+                      <input
+                        type="checkbox"
+                        className="sr-only"
+                        checked={form.excludedIndustries.includes(option.value)}
+                        onChange={() => toggle("excludedIndustries", option.value)}
+                      />
                       {option.label}
-                    </button>
+                    </label>
                   ))}
                 </div>
               </div>
 
               <div className="space-y-2">
-                <Label id="associated-products-label">Associated products and services</Label>
+                <Label className="mb-1.5 block text-sm font-semibold text-foreground" id="associated-products-label">Associated products and services</Label>
                 {catalogue.length === 0 ? (
                   <p className="text-xs text-muted-foreground">Add products on the Company page first.</p>
                 ) : (
                   <div role="group" aria-labelledby="associated-products-label" className="flex flex-wrap gap-1.5">
                     {catalogue.map((product) => (
-                      <button
+                      <label
                         key={product}
-                        type="button"
-                        onClick={() => toggle("products", product)}
-                        className={`rounded-full border px-2.5 py-1 text-xs ${form.products.includes(product) ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground"}`}
+                        className={`cursor-pointer select-none rounded-full border px-2.5 py-1 text-xs transition-colors ${form.products.includes(product) ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground hover:bg-muted/40"}`}
                       >
+                        <input
+                          type="checkbox"
+                          className="sr-only"
+                          checked={form.products.includes(product)}
+                          onChange={() => toggle("products", product)}
+                        />
                         {product}
-                      </button>
+                      </label>
                     ))}
                   </div>
                 )}
@@ -399,23 +418,23 @@ export default function IcpsPage() {
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
-                  <Label htmlFor="icp-locations">Locations (comma separated)</Label>
+                  <Label className="mb-1.5 block text-sm font-semibold text-foreground" htmlFor="icp-locations">Locations (comma separated)</Label>
                   <Input id="icp-locations" placeholder="Noida, Delhi" value={form.locations} onChange={(e) => setForm({ ...form, locations: e.target.value })} />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="icp-problems">Customer problems (comma separated)</Label>
+                  <Label className="mb-1.5 block text-sm font-semibold text-foreground" htmlFor="icp-problems">Customer problems (comma separated)</Label>
                   <Input id="icp-problems" value={form.problems} onChange={(e) => setForm({ ...form, problems: e.target.value })} />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="icp-positive">Positive keywords</Label>
+                  <Label className="mb-1.5 block text-sm font-semibold text-foreground" htmlFor="icp-positive">Positive keywords</Label>
                   <Input id="icp-positive" value={form.positiveKeywords} onChange={(e) => setForm({ ...form, positiveKeywords: e.target.value })} />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="icp-negative">Negative keywords</Label>
+                  <Label className="mb-1.5 block text-sm font-semibold text-foreground" htmlFor="icp-negative">Negative keywords</Label>
                   <Input id="icp-negative" placeholder="job vacancy, internship" value={form.negativeKeywords} onChange={(e) => setForm({ ...form, negativeKeywords: e.target.value })} />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="icp-intent">Buying intent signals</Label>
+                  <Label className="mb-1.5 block text-sm font-semibold text-foreground" htmlFor="icp-intent">Buying intent signals</Label>
                   <Input id="icp-intent" placeholder="request for quotation, implementation required" value={form.intentSignals} onChange={(e) => setForm({ ...form, intentSignals: e.target.value })} />
                   <p className="text-[11px] text-muted-foreground">Comma-separated phrases that indicate a real buying signal.</p>
                 </div>

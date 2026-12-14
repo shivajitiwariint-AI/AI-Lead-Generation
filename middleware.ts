@@ -92,7 +92,12 @@ export default withAuth(
     },
     callbacks: {
       authorized: ({ token, req }) => {
-        if (isPublicPath(req.nextUrl.pathname)) return true;
+        const pathname = req.nextUrl.pathname;
+        if (isPublicPath(pathname)) return true;
+        // API routes authenticate inside the middleware body and return a JSON
+        // 401. Letting withAuth pre-authorize them avoids converting a rejected
+        // POST into an HTML sign-in redirect (which surfaces as a 405).
+        if (pathname.startsWith("/api/") && !pathname.startsWith("/api/auth/")) return true;
         return !!token;
       },
     },

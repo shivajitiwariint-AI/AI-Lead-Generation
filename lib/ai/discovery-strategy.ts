@@ -130,7 +130,8 @@ export function industryDefaults(): Template[] {
 export const profileInput = z.object({
   industry: templateSchema.shape.industry,
   scheduled: z.boolean().optional(),
-  objective: term.optional(),
+  // Objectives are full sentences, not short labels: 300 chars is the real limit.
+  objective: z.string().trim().min(1).max(300).optional(),
   sources: sourceList.optional(),
   minimum: weight.optional(),
   requireExplicit: z.boolean().optional(),
@@ -423,12 +424,54 @@ export function evaluateEvidence(row: Evidence, profile: Strategy, input: Search
                               : score < plan.qualification.minimum
                                 ? "minimum score"
                                 : null;
+  const reasons: string[] = [];
+  const missing: string[] = [];
+  const topRank = rankings[0];
+  if (topRank?.matches?.length) {
+    reasons.push(
+      `Matched product "${topRank.product}" on: ${topRank.matches.slice(0, 4).join(", ")}`
+    );
+  } else {
+    reasons.push("No approved product keyword matched the evidence");
+  }
+  reasons.push(icp ? "Buyer industry matches the approved profile" : "Buyer industry does not match the approved profile");
+  reasons.push(location ? "Location matches the approved profile" : "Location does not match the approved profile");
+  if (row.withdrawn) reasons.push("Source is marked cancelled or withdrawn");
+  else if (expired) reasons.push(`Requirement expired on ${row.deadline}`);
+  else if (explicit) {
+    reasons.push(
+      row.deadline
+        ? `Explicit buyer demand with closing date ${row.deadline}`
+        : "Explicit buyer demand; no closing date found"
+    );
+  } else if (row.explicit) {
+    reasons.push("Demand language present but source type cannot establish confirmed demand");
+  } else {
+    reasons.push("Potential prospect only - no confirmed buyer requirement");
+  }
+  if (row.published) reasons.push(fresh ? "Requirement published within 90 days" : "Requirement is older than 90 days");
+  if (row.deadline && !expired) reasons.push("Within the closing date");
+  if (row.contactChannel) reasons.push(`Permitted channel recorded: ${row.contactChannel}`);
+  if (row.eligibility) reasons.push(`Eligibility noted: ${row.eligibility}`);
+  if (row.withdrawn && row.explicit) reasons.push("Cancellation overrides the original demand signal");
+  const excluded = plan.exclude.filter((t) => contains(text, t));
+  if (excluded.length) reasons.push(`Excluded keyword found: ${excluded.slice(0, 3).join(", ")}`);
+  if (!row.published) missing.push("Published date");
+  if (!row.deadline) missing.push("Closing date");
+  if (!row.budget) missing.push("Published budget");
+  if (!row.eligibility) missing.push("Eligibility");
+  if (!row.contactChannel) missing.push("Permitted channel");
+  if (!row.quantity) missing.push("Quantity");
+  if (!topRank?.matches?.length) missing.push("Product keyword evidence");
+
   return {
     classification,
     score,
     breakdown,
     rankings,
     reject,
+    reasons,
+    missing,
     contactEligible: false,
     nextAction:
       "Review the original notice, status, eligibility and authorized channel before any contact.",

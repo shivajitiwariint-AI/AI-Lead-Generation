@@ -1,0 +1,2 @@
+company,industry,location,url,title,evidence,kind,explicit,published,deadline,withdrawn
+CSV Buyer Ltd,Manufacturing & B2B,Pune,https://csv-buyer.example/rfp/1,ERP procurement notice,CSV Buyer Ltd requests an ERP quotation for its factory.,request,true,2026-12-02,2026-12-27,false

@@ -119,3 +119,7 @@ requirement discovery can be verified and completed.
 
 Production acceptance mode: the release is frozen at `dpl_4PtaKKSmLhMSp2pZRcWakiuKoXqu`. No features, production data changes, deployments, paid API calls or customer communications will be made. The 343 automated tests and 13 TiDB integration tests remain the accepted baseline. Work resumes only for a genuine defect or missing requirement reported during the owner's acceptance testing, or when the owner provides the authorized mailbox/session.
 
+
+## UI acceptance findings (2026-12-14)
+
+See `docs/PRODUCTION_UI_ACCEPTANCE_REPORT.md`. ICP menu is hidden because the `icps` module is not enabled and is missing from the Super Admin module list; Campaigns is hidden because the `campaigns` module is not enabled for Medhavya; the zero-lead Leads page reflects genuine data (no Medhavya leads) and discovery failures, not a UI defect.

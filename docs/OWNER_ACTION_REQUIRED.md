@@ -84,11 +84,11 @@ Investigation of publicly available RFP/tender/RFQ sources (no requests were mad
 | State government procurement portals | Varies by state; some publish feeds, each needs its own terms review | BLOCKED |
 | Official organization procurement pages | Public pages but no blanket reuse permission | BLOCKED |
 | Corporate procurement notices / RFQs | Mostly HTML; require site-specific permission | BLOCKED |
-| RSS / XML / JSON requirement feeds | Supported by the evidence import design when a feed is authorized | READY when provided |
+| RSS / XML / JSON requirement feeds | Implemented end-to-end and verified with an isolated fixture; a real feed still needs authorization | READY when provided |
 | First-party enquiries | Existing inbound webhook/chatbot paths | AVAILABLE |
 | Manual research / CSV import | Discovery workbench evidence + CSV import | AVAILABLE |
 
-**Owner action required:** provide one or more authorized feed URLs (RSS/XML/JSON) or written permission for a specific source, with its commercial-use and retention terms. Until then, requirement discovery stays on manual/CSV/first-party evidence and no scraping is performed.
+**Owner action required:** provide one or more authorized feed URLs (RSS/XML/JSON) or written permission for a specific source, with its commercial-use and retention terms. Until then, requirement discovery stays on manual/CSV/first-party evidence and no scraping is performed. The feed path is described in `docs/AUTOMATED_REQUIREMENT_DISCOVERY_REPORT.md`; no live third-party feed was fetched during validation.
 
 Zero-cost policy: no Google Places, Apollo or Hunter request was made for this investigation.
 

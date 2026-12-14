@@ -93,7 +93,7 @@ export default function Industries() {
                 setItem(t);
               }}
             >
-              {t.name} · v{t.version}
+              {t.name}
               {!t.enabled && " · Off"}
             </Button>
           ))}

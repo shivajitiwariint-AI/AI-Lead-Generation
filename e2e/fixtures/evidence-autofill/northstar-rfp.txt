@@ -1,0 +1,12 @@
+Organization: Northstar Precision Works Pvt Ltd
+Buyer industry: Manufacturing & B2B
+Location: Noida, Uttar Pradesh
+Published: 2026-12-01
+Closing date: 20-12-2026
+Budget: INR 18,00,000
+Quantity: 2 units
+Eligibility: MSME registered bidders
+Contact: procurement@northstar.example
+Integration requirements: SAP and Tally integration
+
+Northstar Precision Works invites proposals for ERP implementation and inventory management.

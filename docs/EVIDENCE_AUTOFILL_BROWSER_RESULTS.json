@@ -1,0 +1,90 @@
+{
+  "base": "http://127.0.0.1:3002",
+  "ranAt": "2026-12-14T16:51:18.255Z",
+  "steps": [
+    {
+      "name": "Approve free-only discovery profile for fictional tenant",
+      "status": "passed"
+    },
+    {
+      "name": "Open Evidence tab with Auto-Fill above the evidence form",
+      "status": "passed"
+    },
+    {
+      "name": "Approved ICP preview derives configuration without changing the ICP",
+      "status": "passed"
+    },
+    {
+      "name": "Paste, extract and preserve a manually entered value",
+      "status": "passed"
+    },
+    {
+      "name": "Apply extracted values without overwriting manual data",
+      "status": "passed"
+    },
+    {
+      "name": "Explicit replacement overwrites the manual value",
+      "status": "passed"
+    },
+    {
+      "name": "Changing source text invalidates a stale extraction",
+      "status": "passed"
+    },
+    {
+      "name": "Conflicting closing dates require a manual decision",
+      "status": "passed"
+    },
+    {
+      "name": "Local Ollama toggle falls back transparently when the worker is offline",
+      "status": "passed"
+    },
+    {
+      "name": "Upload and extract TXT document",
+      "status": "passed"
+    },
+    {
+      "name": "Upload and extract PDF document",
+      "status": "passed"
+    },
+    {
+      "name": "Upload and extract DOCX document",
+      "status": "passed"
+    },
+    {
+      "name": "URL import blocks private/local hosts (SSRF)",
+      "status": "passed"
+    },
+    {
+      "name": "Requirement feed import blocks private hosts (SSRF)",
+      "status": "passed"
+    },
+    {
+      "name": "Authorized feed lists entries and extracts a selected requirement",
+      "status": "passed"
+    },
+    {
+      "name": "CSV import writes a reviewed fictional record",
+      "status": "passed"
+    },
+    {
+      "name": "Add reviewed evidence keeps source authorization manual",
+      "status": "passed"
+    },
+    {
+      "name": "Execute Evidence Search with the approved ICP and show qualification reasons",
+      "status": "passed"
+    },
+    {
+      "name": "Duplicate handling after accepting into CRM",
+      "status": "passed"
+    },
+    {
+      "name": "Cross-tenant ICP id is not usable by this workspace",
+      "status": "passed"
+    },
+    {
+      "name": "Unauthenticated extraction is rejected",
+      "status": "passed"
+    }
+  ]
+}

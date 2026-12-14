@@ -28,6 +28,7 @@ export function searchEvidence(
     }
   }
   const rejected: Record<string, number> = {};
+  const duplicates: Array<{ id: string; company: string; reason: string }> = [];
   const reject = (reason: string) => {
     rejected[reason] = (rejected[reason] ?? 0) + 1;
   };
@@ -49,6 +50,11 @@ export function searchEvidence(
     const url = item.existingLead?item.url:canonicalUrl(item.url);
     if ((!item.existingLead && names.has(key)) || batch.has(key) || urls.has(url)) {
       reject("duplicate");
+      duplicates.push({
+        id: item.id,
+        company: item.company,
+        reason: item.existingLead || names.has(key) ? "Already in CRM or this search" : "Duplicate source URL",
+      });
       return false;
     }
     batch.add(key);
@@ -65,6 +71,7 @@ export function searchEvidence(
       mode: input.mode,
       candidates: ranked.length,
       rejected,
+      duplicates,
       qualified: matches.length,
       maxAccepted: plan.maxAccepted,
       truncated: records.length > plan.maxCandidates,
