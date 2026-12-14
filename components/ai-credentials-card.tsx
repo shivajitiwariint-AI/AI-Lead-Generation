@@ -1,5 +1,6 @@
 "use client";
 
+import { appAlert, appConfirm, appPrompt } from "@/components/app-dialogs";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,6 +10,11 @@ import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { KeyRound, RefreshCw, Save, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import {
+  IntegrationStatusBadge,
+  IntegrationTestDetails,
+  type ConnectionStatus,
+} from "@/components/integration-status";
 
 interface Scope {
   id: string;
@@ -39,10 +45,25 @@ interface KeyStatus {
   updatedAt: string | null;
 }
 
+interface TestResultRow {
+  tenantId: string;
+  targetType: string;
+  targetId: string;
+  providerId: string | null;
+  status: string;
+  success: boolean;
+  httpStatus: number | null;
+  error: string | null;
+  latencyMs: number | null;
+  modelKey: string | null;
+  testedAt: string;
+}
+
 interface Matrix {
   scopes: Scope[];
   providers: Provider[];
   statuses: KeyStatus[];
+  testResults?: TestResultRow[];
 }
 
 const KEY_LABELS: Record<string, { label: string; placeholder: string }> = {
@@ -81,6 +102,7 @@ export function AiCredentialsCard() {
         scopes: data.scopes ?? [],
         providers: data.providers ?? [],
         statuses: data.statuses ?? [],
+        testResults: data.testResults ?? [],
       });
     } catch (e: any) {
       toast.error(e.message || "Could not load LLM keys");
@@ -141,8 +163,34 @@ export function AiCredentialsCard() {
     }
   };
 
-  const remove = async (provider: Provider) => {
-    if (!confirm(`Remove the ${provider.displayName} key for this workspace?`)) return;
+  const test = async (provider: Provider) => {
+    setBusy(provider.id);
+    try {
+      const res = await fetch("/api/v1/ai-credentials/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ providerId: provider.id }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error?.message || "Connection test failed");
+      const outcome = data?.data;
+      if (outcome?.status === "CONNECTED") {
+        toast.success(`${provider.displayName} connected (live response)`);
+      } else {
+        toast.message(
+          `${provider.displayName}: ${String(outcome?.status ?? "failed").toLowerCase().replace(/_/g, " ")}`,
+          { description: outcome?.error ?? undefined }
+        );
+      }
+      await load();
+    } catch (e: any) {
+      toast.error(e.message || "Connection test failed");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const remove = async (provider: Provider) => {    if (!await appConfirm(`Remove the ${provider.displayName} key for this workspace?`)) return;
     setBusy(provider.id);
     try {
       const params = new URLSearchParams({ providerId: provider.id });
@@ -165,6 +213,16 @@ export function AiCredentialsCard() {
         const ownKey = Boolean(status && !status.inherited && status.configured && status.source !== "environment");
         const isBusy = busy === provider.id;
         const label = KEY_LABELS[provider.providerKey] ?? { label: "API key", placeholder: "Paste credential" };
+        const testResult = matrix.testResults?.find(
+          (row) => row.targetId === provider.id && row.tenantId === scopeId
+        );
+        const displayStatus: ConnectionStatus = !status?.configured
+          ? "NOT_CONFIGURED"
+          : !status.enabled
+            ? "DISABLED"
+            : testResult
+              ? (testResult.status as ConnectionStatus)
+              : "CONFIGURED";
 
         return (
           <Card key={provider.id}>
@@ -181,9 +239,10 @@ export function AiCredentialsCard() {
                     </CardDescription>
                   </div>
                 </div>
-                <Badge variant={status?.configured && status.enabled ? "default" : "outline"}>
-                  {statusLabel(status)}
-                </Badge>
+                <div className="flex flex-wrap items-center justify-end gap-1.5">
+                  <Badge variant="outline">{statusLabel(status)}</Badge>
+                  <IntegrationStatusBadge status={displayStatus} />
+                </div>
               </div>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -226,6 +285,16 @@ export function AiCredentialsCard() {
                   )}
                   <Button
                     size="sm"
+                    variant="outline"
+                    onClick={() => test(provider)}
+                    disabled={isBusy || !status?.configured}
+                    title="Test the effective key for this workspace (one minimal real request)"
+                  >
+                    <RefreshCw className={isBusy ? "mr-1 h-3.5 w-3.5 animate-spin" : "mr-1 h-3.5 w-3.5"} />
+                    Test
+                  </Button>
+                  <Button
+                    size="sm"
                     onClick={() => save(provider)}
                     disabled={isBusy || !(inputs[provider.id] || "").trim()}
                   >
@@ -233,6 +302,22 @@ export function AiCredentialsCard() {
                   </Button>
                 </div>
               </div>
+
+              <IntegrationTestDetails
+                result={
+                  testResult
+                    ? {
+                        status: testResult.status,
+                        httpStatus: testResult.httpStatus,
+                        message: testResult.error ?? "Live provider response received.",
+                        latencyMs: testResult.latencyMs ?? undefined,
+                        testedAt: testResult.testedAt,
+                      }
+                    : null
+                }
+                lastTestAt={testResult?.testedAt ?? null}
+                lastSuccessAt={testResult?.success ? testResult.testedAt : null}
+              />
             </CardContent>
           </Card>
         );

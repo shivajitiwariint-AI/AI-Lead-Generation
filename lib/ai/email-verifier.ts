@@ -1,4 +1,5 @@
 import { resolveDataSource } from "@/lib/data-sources";
+import { meteredDataSourceCall } from "@/lib/data-source-usage";
 
 /**
  * Disposable / free email domains that should not be treated as verified business
@@ -107,7 +108,8 @@ function localChecks(email: string): {
  *  otherwise falls back to local checks only. */
 export async function verifyEmail(
   email: string | null | undefined,
-  tenantId?: string | null
+  tenantId?: string | null,
+  external = true
 ): Promise<EmailVerificationResult> {
   if (!email) {
     return {
@@ -166,15 +168,16 @@ export async function verifyEmail(
 
   // Use a dedicated verifier key if one is configured. Otherwise reuse the
   // normal Hunter.io key so admins only have to paste it once.
-  const [dedicated, hunter] = await Promise.all([
+  const [dedicated, hunter] = !external ? [null,null] : await Promise.all([
     resolveDataSource("email_verifier", tenantId ?? null).catch(() => null),
     resolveDataSource("hunter", tenantId ?? null).catch(() => null),
   ]);
   const source = [dedicated, hunter].find((s) => s?.secret && s.enabled) ?? null;
-  if (source?.secret) {
+  if (source?.secret && (await meteredDataSourceCall(tenantId ?? null, "hunter"))) {
     try {
       const params = new URLSearchParams({ email, api_key: source.secret });
       const res = await fetch(`https://api.hunter.io/v2/email-verifier?${params}`, {
+        redirect:"error",
         signal: AbortSignal.timeout(10000),
       });
       if (res.ok) {

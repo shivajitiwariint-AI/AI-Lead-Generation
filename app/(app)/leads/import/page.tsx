@@ -1,5 +1,6 @@
 "use client";
 
+import { appAlert, appConfirm, appPrompt } from "@/components/app-dialogs";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -39,10 +40,10 @@ export default function ImportPage() {
         setResult(data);
       } else {
         const error = await res.json();
-        alert(error.error?.message || "Import failed");
+        await appAlert(error.error?.message || "Import failed");
       }
     } catch {
-      alert("Something went wrong");
+      await appAlert("Something went wrong");
     } finally {
       setUploading(false);
     }
@@ -51,7 +52,7 @@ export default function ImportPage() {
   return (
     <div className="w-full">
       <div className="flex items-center gap-2 text-sm text-muted-foreground mb-6">
-        <Link href="/leads" className="text-primary hover:underline">
+        <Link href="/leads" className="text-primary ">
           <ArrowLeft className="h-4 w-4 mr-1" /> Leads
         </Link>
         <span className="mx-2">/</span>
@@ -120,7 +121,7 @@ export default function ImportPage() {
           )}
 
           <div className="flex items-center justify-between">
-            <Link href="/leads" className="text-sm text-muted-foreground hover:underline">
+            <Link href="/leads" className="text-sm text-muted-foreground ">
               Cancel
             </Link>
             <Button

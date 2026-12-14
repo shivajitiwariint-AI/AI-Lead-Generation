@@ -56,7 +56,7 @@ function FollowupForm() {
 
   return (
     <div className="mx-auto w-full max-w-xl">
-      <Link href={`/leads/${id}`} className="mb-6 inline-flex items-center text-sm text-muted-foreground hover:underline">
+      <Link href={`/leads/${id}`} className="mb-6 inline-flex items-center text-sm text-muted-foreground ">
         <ArrowLeft className="h-4 w-4 mr-1" /> Back to lead
       </Link>
       <Card>

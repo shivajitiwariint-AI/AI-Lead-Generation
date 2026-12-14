@@ -1,10 +1,14 @@
+import { canonicalIndustry } from "@/lib/industry";
 export const dynamic = "force-dynamic";
 
+import { logger } from "@/lib/logger";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import bcrypt from "bcryptjs";
 import { DEFAULT_ENABLED_MODULES } from "@/lib/module-access";
+import { PlanLimitError, assertWorkspaceCapacity } from "@/lib/plan-limits";
+import { perpetualPeriodEnd } from "@/lib/subscription-policy";
 
 const verifySchema = z.object({
   email: z.string().email(),
@@ -69,7 +73,7 @@ export async function POST(req: NextRequest) {
     }
 
     const companyName = payload?.companyName || "My Company";
-    const industry = payload?.industry || null;
+    const industry = canonicalIndustry(payload?.industry) || null;
 
     // Slug
     const slug = companyName
@@ -81,7 +85,26 @@ export async function POST(req: NextRequest) {
     const existingTenant = await prisma.tenant.findUnique({ where: { slug } });
     const finalSlug = existingTenant ? `${slug}-${Date.now().toString(36)}` : slug;
 
-    const plan = await prisma.plan.findFirst({ where: { name: "Starter" } });
+    // Subscription S3: new companies always start on the Free plan with an
+    // ACTIVE perpetual subscription. Paid plans activate only via verified
+    // payment or Super Admin assignment — never from client input here.
+    const plan = await prisma.plan.findFirst({ where: { slug: "free", active: true } });
+
+    // Workspace restriction: an existing user may own only so many
+    // workspaces under the Free plan (new-flow users own none yet).
+    if (!payload?.password && legacyUser?.id) {
+      try {
+        await assertWorkspaceCapacity(legacyUser.id);
+      } catch (err: any) {
+        if (err instanceof PlanLimitError) {
+          return NextResponse.json(
+            { error: { code: err.code, message: err.message } },
+            { status: err.status }
+          );
+        }
+        throw err;
+      }
+    }
 
     // Create user (new flow) + tenant/company/role/membership in transaction
     await prisma.$transaction(async (tx: any) => {
@@ -120,6 +143,21 @@ export async function POST(req: NextRequest) {
           onboardingCompleted: false,
         },
       });
+
+      if (plan) {
+        const now = new Date();
+        await tx.subscription.create({
+          data: {
+            tenantId: tenant.id,
+            planId: plan.id,
+            status: "ACTIVE",
+            currentPeriodStart: now,
+            currentPeriodEnd: perpetualPeriodEnd(now),
+            cancelAtPeriodEnd: false,
+            billingCycle: "none",
+          },
+        });
+      }
 
       let ownerRole = await tx.role.findFirst({
         where: { tenantId: tenant.id, type: "COMPANY_OWNER" },
@@ -178,7 +216,7 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
-    console.error("Verify email error:", error);
+    logger.error("Verify email error:", error);
     return NextResponse.json(
       { error: { code: "SERVER_ERROR", message: "Verification failed" } },
       { status: 500 }

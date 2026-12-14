@@ -2,6 +2,7 @@ import { cache } from "react";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { isInternalExempt } from "@/lib/subscription-policy";
 
 export type UserRole =
   | "SUPER_ADMIN"
@@ -19,6 +20,15 @@ export interface AuthContext {
   tenantSlug: string | null;
   tenantStatus: string | null;
   enabledModules: string[] | null;
+  operatingMode: string | null;
+  automationPaused: boolean;
+  tenantAiEnabled: boolean;
+  subscriptionStatus: string | null;
+  subscriptionPeriodEnd: Date | null;
+  subscriptionCancelAtPeriodEnd: boolean;
+  subscriptionInternal: boolean;
+  planSlug: string | null;
+  planPriceMonthly: number | null;
   role: UserRole | null;
   roleType: string | null;
   permissions: string[];
@@ -44,6 +54,15 @@ export const getAuthContext = cache(async (): Promise<AuthContext> => {
       tenantSlug: null,
       tenantStatus: null,
       enabledModules: null,
+      operatingMode: null,
+      automationPaused: false,
+      tenantAiEnabled: true,
+      subscriptionStatus: null,
+      subscriptionPeriodEnd: null,
+      subscriptionCancelAtPeriodEnd: false,
+      subscriptionInternal: false,
+      planSlug: null,
+      planPriceMonthly: null,
       role: null,
       roleType: null,
       permissions: [],
@@ -71,6 +90,15 @@ export const getAuthContext = cache(async (): Promise<AuthContext> => {
       tenantSlug: null,
       tenantStatus: null,
       enabledModules: null,
+      operatingMode: null,
+      automationPaused: false,
+      tenantAiEnabled: true,
+      subscriptionStatus: null,
+      subscriptionPeriodEnd: null,
+      subscriptionCancelAtPeriodEnd: false,
+      subscriptionInternal: false,
+      planSlug: null,
+      planPriceMonthly: null,
       role: null,
       roleType: null,
       permissions: [],
@@ -85,12 +113,30 @@ export const getAuthContext = cache(async (): Promise<AuthContext> => {
     (sessionTenantId && tenantUsers.find((m) => m.tenantId === sessionTenantId)) ||
     tenantUsers[0];
 
-  // These three lookups are independent — run them in parallel.
-  const [tenant, role, rolePermissions] = await Promise.all([
+  // These lookups are independent — run them in parallel.
+  const [tenant, role, rolePermissions, subscription] = await Promise.all([
     prisma.tenant.findUnique({ where: { id: membership.tenantId } }),
     prisma.role.findUnique({ where: { id: membership.roleId } }),
     prisma.rolePermission.findMany({ where: { roleId: membership.roleId } }),
+    prisma.subscription.findFirst({
+      where: { tenantId: membership.tenantId },
+      orderBy: { createdAt: "desc" },
+      select: {
+        status: true,
+        currentPeriodEnd: true,
+        cancelAtPeriodEnd: true,
+        entitlementsOverride: true,
+        planId: true,
+      },
+    }),
   ]);
+  const effectivePlanId = subscription?.planId ?? tenant?.planId ?? null;
+  const plan = effectivePlanId
+    ? await prisma.plan.findUnique({
+        where: { id: effectivePlanId },
+        select: { slug: true, priceMonthly: true },
+      })
+    : null;
 
   const permissionIds = rolePermissions.map((rp) => rp.permissionId);
   const permissions =
@@ -111,6 +157,15 @@ export const getAuthContext = cache(async (): Promise<AuthContext> => {
     tenantSlug: tenant?.slug ?? null,
     tenantStatus: tenant?.status ?? null,
     enabledModules: (tenant?.enabledModules as string[] | null) ?? null,
+    operatingMode: tenant?.operatingMode ?? null,
+    automationPaused: tenant?.automationPaused ?? false,
+    tenantAiEnabled: tenant?.aiEnabled !== false,
+    subscriptionStatus: subscription?.status ?? null,
+    subscriptionPeriodEnd: subscription?.currentPeriodEnd ?? null,
+    subscriptionCancelAtPeriodEnd: subscription?.cancelAtPeriodEnd ?? false,
+    subscriptionInternal: isInternalExempt(subscription),
+    planSlug: plan?.slug ?? null,
+    planPriceMonthly: plan?.priceMonthly ?? null,
     role: roleType,
     roleType: role?.name ?? null,
     permissions: permissions.map((p) => p.key),

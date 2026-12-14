@@ -1,5 +1,6 @@
 "use client";
 
+import { appAlert, appConfirm, appPrompt } from "@/components/app-dialogs";
 import { useState, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,6 +19,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
+import { CompanyAIModelsCard } from "@/components/company-ai-models-card";
 import { AISwitchCard } from "@/components/ai-switch-card";
 import { cn } from "@/lib/utils";
 
@@ -45,6 +47,34 @@ const CAPABILITY_LABELS: Record<string, string> = {
 };
 
 export default function AIModelsPage() {
+  const [companies, setCompanies] = useState<{id: string; name: string}[]>([]);
+  const [scope, setScope] = useState("platform");
+  useEffect(() => {
+    fetch("/api/v1/admin/companies", { cache: "no-store" })
+      .then(res => res.ok ? res.json() : null)
+      .then(data => {
+        if (!Array.isArray(data?.data)) throw new Error();
+        setCompanies(data.data);
+      })
+      .catch(() => toast.error("Company list unavailable. Only global settings are shown."));
+  }, []);
+  return <div className="space-y-4">
+    <Label className="block max-w-md space-y-2">
+      <span>Model availability for</span>
+      <select value={scope} onChange={e => setScope(e.target.value)}
+        className="block h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
+        <option value="platform">Global (all companies)</option>
+        {companies.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+      </select>
+    </Label>
+    <a className="inline-block text-sm text-primary underline" href={`/ai-assignments?tenantId=${encodeURIComponent(scope)}`}>
+      Assign models to modules for this scope
+    </a>
+    {scope === "platform" ? <GlobalModels /> : <CompanyAIModelsCard key={scope} tenantId={scope} />}
+  </div>;
+}
+
+function GlobalModels() {
   const [models, setModels] = useState<AIModel[]>([]);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
@@ -67,8 +97,8 @@ export default function AIModelsPage() {
     setLoading(true);
     try {
       const [modelsRes, providersRes] = await Promise.all([
-        fetch("/api/v1/admin/ai/models", { headers: { "X-Tenant-Id": "default-tenant-id" } }),
-        fetch("/api/v1/admin/ai/providers", { headers: { "X-Tenant-Id": "default-tenant-id" } }),
+        fetch("/api/v1/admin/ai/models", { cache: "no-store" }),
+        fetch("/api/v1/admin/ai/providers", { cache: "no-store" }),
       ]);
       if (modelsRes.ok) {
         const data = await modelsRes.json();
@@ -124,7 +154,7 @@ export default function AIModelsPage() {
   };
 
   const bulkToggle = async (enabled: boolean) => {
-    if (!confirm(enabled ? "Enable ALL AI models?" : "Disable ALL AI models? (stops live model calls; local engine only)")) return;
+    if (!await appConfirm(enabled ? "Enable ALL AI models?" : "Disable ALL AI models? (stops live model calls; local engine only)")) return;
     try {
       const res = await fetch("/api/v1/admin/ai/models", {
         method: "PUT",
@@ -144,7 +174,7 @@ export default function AIModelsPage() {
     setTestingModelId(model.id);
     try {
       const res = await fetch(`/api/v1/admin/ai/models/${model.id}/test`, {
-        method: "POST",
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tenantId: null }),
       });
       const d = await res.json().catch(() => null);
       if (!res.ok) {
@@ -160,13 +190,13 @@ export default function AIModelsPage() {
         ...prev,
         [model.id]: {
           success: !!d.success,
-          latency: d.latency ?? 0,
+          latency: d.latencyMs ?? d.latency ?? 0,
           error: d.error,
           text: d.text,
         },
       }));
       if (d.success) {
-        toast.success(`${model.displayName} responded in ${d.latency} ms`);
+        toast.success(`${model.displayName} responded in ${d.latencyMs ?? d.latency ?? "?"} ms`);
       } else {
         toast.error(`${model.displayName}: ${d.error || "Test failed"}`);
       }
@@ -185,7 +215,7 @@ export default function AIModelsPage() {
     }
   };
 
-  if (loading) {
+  if (loading && models.length === 0) {
     return (
       <div className="w-full">
         <div className="flex items-center justify-center h-64">
@@ -202,7 +232,7 @@ export default function AIModelsPage() {
         <div>
           <h1 className="text-3xl font-semibold tracking-tight">AI Models</h1>
           <p className="text-muted-foreground">
-            Configure model IDs and capabilities for each provider.
+            These settings and tests use the global scope. Choose a company above to manage its model availability.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -429,7 +459,7 @@ export default function AIModelsPage() {
       {models.length === 0 && (
         <div className="mt-6">
           <p className="text-sm text-muted-foreground">
-            First add a provider on the <a href="/ai-providers" className="text-primary hover:underline">AI Providers</a> page, then add models here.
+            First add a provider on the <a href="/ai-providers" className="text-primary ">AI Providers</a> page, then add models here.
           </p>
         </div>
       )}

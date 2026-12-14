@@ -206,8 +206,8 @@ function SignInForm() {
             </Button>
 
             <p className="text-center text-sm text-muted-foreground">
-              Don't have an account?{" "}
-              <Link href="/auth/signup" className="font-medium text-primary hover:underline">
+              Don&apos;t have an account?{" "}
+              <Link href="/auth/signup" className="font-medium text-primary ">
                 Sign up
               </Link>
             </p>

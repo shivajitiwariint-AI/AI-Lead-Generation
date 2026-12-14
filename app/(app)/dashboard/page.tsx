@@ -526,7 +526,7 @@ async function SuperAdminDashboard() {
             </div>
             <Link
               href="/audit-logs"
-              className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
+              className="inline-flex items-center gap-1 text-sm font-medium text-primary "
             >
               View all <ArrowRight className="h-3 w-3" />
             </Link>
@@ -572,7 +572,7 @@ async function SuperAdminDashboard() {
           </div>
           <Link
             href="/admin/companies"
-            className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
+            className="inline-flex items-center gap-1 text-sm font-medium text-primary "
           >
             Manage all <ArrowRight className="h-3 w-3" />
           </Link>
@@ -607,7 +607,7 @@ async function SuperAdminDashboard() {
                         <td className="py-3 pr-4">
                           <Link
                             href={`/admin/companies/${c.id}`}
-                            className="font-medium hover:underline"
+                            className="font-medium "
                           >
                             {c.name}
                           </Link>

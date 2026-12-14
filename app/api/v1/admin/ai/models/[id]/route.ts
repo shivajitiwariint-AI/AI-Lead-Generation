@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireSuperAdmin } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
+import { invalidateAiTests } from "@/lib/ai-testing";
 
 const patchSchema = z.object({ enabled: z.boolean() });
 
@@ -27,6 +28,8 @@ export async function PATCH(
       where: { id: params.id },
       data: { enabled },
     });
+    // Toggling a model invalidates its stored connectivity proof.
+    await invalidateAiTests({ modelId: params.id });
 
     return NextResponse.json(model);
   } catch (error: any) {

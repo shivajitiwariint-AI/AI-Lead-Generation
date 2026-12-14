@@ -1,0 +1,49 @@
+{
+  "home": 200,
+  "cards": [
+    {
+      "plan": "Free",
+      "price": "₹0",
+      "signup": true
+    },
+    {
+      "plan": "Starter",
+      "price": "₹1,499",
+      "signup": true
+    },
+    {
+      "plan": "Professional",
+      "price": "₹4,999",
+      "signup": true
+    },
+    {
+      "plan": "Enterprise",
+      "price": "Custom",
+      "signup": true
+    }
+  ],
+  "mobileOverflow": false,
+  "/api/health": {
+    "code": 200,
+    "ok": true,
+    "version": "ce3f5c4"
+  },
+  "/api/ready": {
+    "code": 200,
+    "ok": true,
+    "db": "ok",
+    "ms": 9
+  },
+  "/dashboard": {
+    "code": 307,
+    "toSignIn": true
+  },
+  "/api/v1/admin/companies": {
+    "code": 307,
+    "toSignIn": true
+  },
+  "/api/v1/company-profile": {
+    "code": 307,
+    "toSignIn": true
+  }
+}

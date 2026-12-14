@@ -1,3 +1,4 @@
+import { canonicalIndustry } from "@/lib/industry";
 export interface SoftwareOutreachConfig {
   enabled: boolean;
   services: string[];
@@ -66,8 +67,7 @@ function asArray(v: any, fb: string[]) {
 export function getSoftwareConfig(profile: any): SoftwareOutreachConfig {
   const target = (profile?.targetMarket ?? {}) as Record<string, any>;
   const raw = (target.software ?? {}) as Record<string, any>;
-  const industry = String(profile?.industry ?? "").toLowerCase();
-  const auto = industry.includes("software") || industry.includes("it") || industry.includes("agency");
+  const auto = canonicalIndustry(profile?.industry) === "softwareit";
   if (!Object.keys(raw).length) return { ...SOFTWARE_DEFAULTS, enabled: auto };
   return {
     enabled: raw.enabled === undefined ? auto : !!raw.enabled,

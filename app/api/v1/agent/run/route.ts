@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthContext } from "@/lib/auth-helpers";
+import { authorizeTenant } from "@/lib/api-guard";
 import { prisma } from "@/lib/prisma";
 import { runWorkflow } from "@/lib/ai/orchestrator";
 import { drainJobs } from "@/lib/jobs/worker";
@@ -15,6 +16,8 @@ export async function GET(req: NextRequest) {
       { status: 401 }
     );
   }
+  const denied = authorizeTenant(ctx, { module: "leads", permission: "leads:read" });
+  if (denied) return denied;
   const { searchParams } = new URL(req.url);
   const limit = Math.min(50, Number(searchParams.get("limit") ?? 20));
   const runs = await prisma.agentRun.findMany({
@@ -42,6 +45,16 @@ export async function POST(req: NextRequest) {
       { status: 401 }
     );
   }
+  // AI workflow run: leads module, write permission, and AI mode / kill
+  // switches. Paused automation blocks new runs here as well as in the
+  // orchestrator (defence in depth).
+  const denied = authorizeTenant(ctx, {
+    module: "leads",
+    permission: "leads:write",
+    aiAction: true,
+    blockWhenPaused: true,
+  });
+  if (denied) return denied;
 
   // Tenant + user dual limit (shared via Redis when REDIS_URL set)
   const rl = await checkSharedRateLimit(
@@ -65,6 +78,7 @@ export async function POST(req: NextRequest) {
       actorId: ctx.userId,
       leadId,
       limits: { maxLeads: body.maxLeads ? Number(body.maxLeads) : 10 },
+      dryRun: body.dryRun === true,
     });
     await drainJobs({ tenantId: ctx.tenantId, limit: 10 }).catch(() => {});
     return NextResponse.json(result);

@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getAuthContext } from "@/lib/auth-helpers";
+import { authorizeTenant } from "@/lib/api-guard";
 import { prisma } from "@/lib/prisma";
 import {
   saveSocialSignal,
@@ -52,6 +53,8 @@ export async function GET(req: NextRequest) {
       { status: 401 }
     );
   }
+  const denied = authorizeTenant(ctx, { module: "leads", permission: "leads:read" });
+  if (denied) return denied;
 
   const { searchParams } = new URL(req.url);
   const requestedTenant = searchParams.get("tenantId");
@@ -112,6 +115,8 @@ export async function POST(req: NextRequest) {
       { status: 401 }
     );
   }
+  const denied = authorizeTenant(ctx, { module: "leads", permission: "leads:write" });
+  if (denied) return denied;
 
   try {
     const data = createSchema.parse(await req.json());

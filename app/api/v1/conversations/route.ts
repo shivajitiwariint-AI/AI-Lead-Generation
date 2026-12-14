@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthContext } from "@/lib/auth-helpers";
+import { authorizeTenant } from "@/lib/api-guard";
 import { prisma } from "@/lib/prisma";
 
 function shape(rows: any[]) {
@@ -20,6 +21,9 @@ export async function GET() {
       { status: 401 }
     );
   }
+
+  const denied = authorizeTenant(ctx, { module: "conversations", permission: "messages:read" });
+  if (denied) return denied;
 
   const rows = await prisma.conversation.findMany({
     where: { tenantId: ctx.tenantId! },
@@ -61,6 +65,8 @@ export async function POST(req: NextRequest) {
       { status: 401 }
     );
   }
+  const denied = authorizeTenant(ctx, { module: "conversations", permission: "messages:send" });
+  if (denied) return denied;
   const body = await req.json().catch(() => ({}));
   const leadId = typeof body?.leadId === "string" ? body.leadId : null;
   if (leadId) {

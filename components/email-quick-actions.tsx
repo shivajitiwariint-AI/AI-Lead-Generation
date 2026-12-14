@@ -1,5 +1,6 @@
 "use client";
 
+import { appAlert, appConfirm, appPrompt } from "@/components/app-dialogs";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -200,7 +201,7 @@ export function EmailQuickActions({
   };
 
   const reject = async () => {
-    if (!confirm("Reject this draft? It will not be sent.")) return;
+    if (!await appConfirm("Reject this draft? It will not be sent.")) return;
     setBusy("reject");
     try {
       const res = await fetch(`/api/v1/emails/${messageId}/reject`, {
@@ -244,7 +245,7 @@ export function EmailQuickActions({
 
   const send = async () => {
     if (
-      !confirm(
+      !await appConfirm(
         `Send this email${toAddress ? ` to ${toAddress}` : ""}?\n\nSubject: ${subject}\n\nMake sure any edits are saved first.`
       )
     ) {
@@ -405,7 +406,7 @@ export function EmailQuickActions({
           {status === "simulated" && (
             <Link
               href="/settings"
-              className="mt-1 inline-block text-xs font-medium underline underline-offset-2"
+              className="mt-1 inline-block text-xs font-medium  "
             >
               Open email settings
             </Link>
@@ -581,7 +582,7 @@ export function EmailQuickActions({
                       href={a.url}
                       target="_blank"
                       rel="noreferrer"
-                      className="max-w-[180px] truncate text-xs text-primary hover:underline"
+                      className="max-w-[180px] truncate text-xs text-primary "
                     >
                       {a.url}
                     </a>

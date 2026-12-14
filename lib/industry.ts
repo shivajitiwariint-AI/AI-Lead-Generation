@@ -36,12 +36,21 @@ export const INDUSTRY_OPTIONS: { value: string; label: string }[] = [
   { value: "custom", label: "Other / Custom" },
 ];
 
+/** Keep stored legacy values intact. Unknown custom codes never inherit a built-in strategy. */
+export function canonicalIndustry(value?: string | null): string {
+  const key = (value ?? "").normalize("NFKC").trim().toLowerCase();
+  const compact = key.replace(/[\s_&/-]+/g, "");
+  if (compact === "othercustom" || compact === "other") return "custom";
+  return INDUSTRY_OPTIONS.find(option => option.value === compact)?.value ?? key;
+}
+
 export function formatIndustry(value?: string | null): string {
   if (!value) return "—";
   const clean = value.trim();
   if (!clean) return "—";
   // Try direct lookup first (covers both clean and legacy underscore keys).
-  if (INDUSTRY_LABELS[clean]) return INDUSTRY_LABELS[clean];
+  const selected = INDUSTRY_OPTIONS.find(o => o.value === canonicalIndustry(clean));
+  if (selected) return selected.label;
   // Fall back to underscore removal + Title Case.
   return clean.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }

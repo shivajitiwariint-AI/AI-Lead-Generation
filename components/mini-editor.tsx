@@ -1,5 +1,6 @@
 "use client";
 
+import { appAlert, appConfirm, appPrompt } from "@/components/app-dialogs";
 import { useRef, useState } from "react";
 import { Bold, Italic, Link2, List, Underline } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
@@ -47,10 +48,10 @@ export function MiniEditor({
     requestAnimationFrame(() => ta.focus());
   };
 
-  const insertLink = () => {
+  const insertLink = async () => {
     const ta = ref.current;
     if (!ta || disabled) return;
-    const url = window.prompt("Paste the link URL (https://…)");
+    const url = await appPrompt("Paste the link URL (https://…)");
     if (!url) return;
     const start = ta.selectionStart;
     const end = ta.selectionEnd;

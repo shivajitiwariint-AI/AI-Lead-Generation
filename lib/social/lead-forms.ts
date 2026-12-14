@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from "crypto";
 import { prisma } from "@/lib/prisma";
 import { decryptSecret } from "@/lib/encryption";
 import { recordAudit, recordLeadActivity } from "@/lib/activity";
+import { assertPlanCapacity, withTenantCapacityLock } from "@/lib/plan-limits";
 
 /**
  * Official lead-form webhooks only (Meta Lead Ads, LinkedIn Lead Gen Forms).
@@ -309,6 +310,7 @@ export async function createLeadFromFormSubmission(
         // This contact was supplied by a signed first-party form, even if an
         // earlier research record already existed for the same email/phone.
         verified: true,
+        verificationStatus: "verified",
         ...(consent && !existing.consentMarketing
           ? {
               consentMarketing: true,
@@ -319,26 +321,32 @@ export async function createLeadFromFormSubmission(
       },
     });
   } else {
-    const lead = await prisma.lead.create({
-      data: {
-        tenantId: submission.tenantId,
-        name: String(name || email || phone).slice(0, 200),
-        email,
-        phone: phone ? String(phone).slice(0, 50) : null,
-        company: company ? String(company).slice(0, 200) : null,
-        website: website && /^https?:\/\//i.test(website) ? String(website).slice(0, 500) : null,
-        industry: null,
-        location: null,
-        requirement: jobTitle ? `Job title: ${jobTitle}` : null,
-        status: "new",
-        score: 0,
-        // A lead form is a first-party submission, not a scraped/guessed contact.
-        verified: true,
-        consentMarketing: consent,
-        consentCapturedAt: consent ? capturedAt : null,
-        consentMethod: consent ? consentMethod : null,
-        controlMode: "ai",
-      },
+    const lead = await withTenantCapacityLock(submission.tenantId, async (tx) => {
+      await assertPlanCapacity(tx, submission.tenantId, "maxLeads");
+      return tx.lead.create({
+        data: {
+          tenantId: submission.tenantId,
+          name: String(name || email || phone).slice(0, 200),
+          email,
+          phone: phone ? String(phone).slice(0, 50) : null,
+          company: company ? String(company).slice(0, 200) : null,
+          website: website && /^https?:\/\//i.test(website) ? String(website).slice(0, 500) : null,
+          industry: null,
+          location: null,
+          requirement: jobTitle ? `Job title: ${jobTitle}` : null,
+          status: "new",
+          score: 0,
+          // A lead form is a first-party submission, not a scraped/guessed contact.
+          verified: true,
+          dataOrigin: "inbound_enquiry",
+          verificationStatus: "verified",
+          discoveryType: "inbound_enquiries",
+          consentMarketing: consent,
+          consentCapturedAt: consent ? capturedAt : null,
+          consentMethod: consent ? consentMethod : null,
+          controlMode: "ai",
+        },
+      });
     });
     leadId = lead.id;
     created = true;

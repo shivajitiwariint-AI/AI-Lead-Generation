@@ -1,5 +1,6 @@
 "use client";
 
+import { appAlert, appConfirm, appPrompt } from "@/components/app-dialogs";
 import { useState, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -98,7 +99,7 @@ export default function KnowledgeBasePage() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm("Delete this document and its indexed chunks?")) return;
+    if (!await appConfirm("Delete this document and its indexed chunks?")) return;
     try {
       const res = await fetch(`/api/v1/knowledge-documents/${id}`, { method: "DELETE" });
       if (!res.ok) throw new Error("Delete failed");

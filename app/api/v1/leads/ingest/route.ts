@@ -1,10 +1,13 @@
 export const dynamic = "force-dynamic";
 
+import { logger } from "@/lib/logger";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { recordAudit } from "@/lib/activity";
 import { getAuthContext } from "@/lib/auth-helpers";
+import { authorizeTenant } from "@/lib/api-guard";
+import { PlanLimitError, assertPlanCapacity, withTenantCapacityLock } from "@/lib/plan-limits";
 import { checkRateLimit } from "@/lib/rate-limit";
 
 const ingestSchema = z.object({
@@ -18,6 +21,7 @@ const ingestSchema = z.object({
   company: z.object({
     name: z.string().optional().nullable(),
     website: z.string().url().optional().nullable(),
+    location:z.string().trim().max(100).optional(), industry:z.string().trim().max(100).optional(),
   }).optional(),
   requirement: z.string().optional().nullable(),
   consent: z.object({
@@ -35,7 +39,7 @@ export async function POST(req: NextRequest) {
     const apiToken = req.headers.get("x-api-token") ?? req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
     const expected = (process.env.INGEST_API_KEY ?? "").trim();
     const tokenOk = expected.length >= 16 && apiToken === expected;
-    if (!ctx.isAuthenticated && !tokenOk) {
+    if ((ctx.isAuthenticated && !ctx.tenantId) || (!ctx.isAuthenticated && !tokenOk)) {
       return NextResponse.json(
         { error: { code: "UNAUTHENTICATED", message: "Session or X-API-TOKEN required" } },
         { status: 401 }
@@ -66,13 +70,26 @@ export async function POST(req: NextRequest) {
 
     const tenantExists = await prisma.tenant.findUnique({
       where: { id: tenantId },
-      select: { id: true },
+      select: { id: true, status: true },
     });
     if (!tenantExists) {
       return NextResponse.json(
         { error: { code: "TENANT_NOT_FOUND", message: "Unknown workspace" } },
         { status: 404 }
       );
+    }
+    if (tenantExists.status !== "ACTIVE" && tenantExists.status !== "TRIAL") {
+      return NextResponse.json(
+        { error: { code: "FORBIDDEN", message: "This company is suspended or inactive" } },
+        { status: 403 }
+      );
+    }
+    // Session callers are held to the same module/permission rules as the
+    // leads API. Token-only callers are authorized by the shared ingest
+    // token plus the tenant status check above.
+    if (ctx.isAuthenticated && ctx.tenantId) {
+      const denied = authorizeTenant(ctx, { module: "leads", permission: "leads:write", activeSubscription:true });
+      if (denied) return denied;
     }
 
     let existingLead = null;
@@ -107,19 +124,26 @@ export async function POST(req: NextRequest) {
         },
       });
     } else {
-      lead = await prisma.lead.create({
-        data: {
-          tenantId,
-          name: data.contact.name,
-          email: data.contact.email ?? null,
-          phone: data.contact.phone ?? null,
-          company: data.company?.name ?? null,
-          website: data.company?.website ?? null,
-          requirement: data.requirement ?? null,
-          status: "new",
-          sourceId: null,
-          ownerId: null,
-        },
+      lead = await withTenantCapacityLock(tenantId, async (tx) => {
+        await assertPlanCapacity(tx, tenantId, "maxLeads");
+        return tx.lead.create({
+          data: {
+            tenantId,
+            name: data.contact.name,
+            email: data.contact.email ?? null,
+            phone: data.contact.phone ?? null,
+            company: data.company?.name ?? null,
+            location:data.company?.location,industry:data.company?.industry,
+            website: data.company?.website ?? null,
+            requirement: data.requirement ?? null,
+            status: "new",
+            sourceId: null,
+            ownerId: null,
+            dataOrigin: "webhook",
+            verificationStatus: "unverified",
+            discoveryType: "inbound_enquiries",
+          },
+        });
       });
     }
 
@@ -129,7 +153,7 @@ export async function POST(req: NextRequest) {
         leadId: lead.id,
         sourceType: data.source,
         externalId: data.externalId ?? null,
-        attribution: JSON.stringify({ source: data.source }),
+        attribution: JSON.stringify({ source: data.source, dataOrigin: "webhook" }),
       },
     });
 
@@ -174,13 +198,19 @@ export async function POST(req: NextRequest) {
       isDuplicate: !!existingLead,
     }, { status: 201 });
   } catch (error: any) {
+    if (error instanceof PlanLimitError) {
+      return NextResponse.json(
+        { error: { code: error.code, message: error.message } },
+        { status: error.status }
+      );
+    }
     if (error.name === "ZodError") {
       return NextResponse.json(
         { error: { code: "VALIDATION_ERROR", message: error.message } },
         { status: 400 }
       );
     }
-    console.error("Ingest lead error:", error);
+    logger.error("Ingest lead error:", error);
     return NextResponse.json(
       { error: { code: "SERVER_ERROR", message: "Failed to ingest lead" } },
       { status: 500 }

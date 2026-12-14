@@ -1,8 +1,10 @@
 export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { getAuthContext } from "@/lib/auth-helpers";
+import { authorizeTenant } from "@/lib/api-guard";
 import { prisma } from "@/lib/prisma";
 import { encryptSecret } from "@/lib/encryption";
 import { getDataSourceDefinition, listDataSourceStatus, resolveDataSource } from "@/lib/data-sources";
@@ -44,6 +46,8 @@ export async function GET(req: NextRequest, { params }: { params: { key: string 
   if (!ctx.isAuthenticated) {
     return NextResponse.json({ error: { code: "UNAUTHENTICATED", message: "Sign in required" } }, { status: 401 });
   }
+  const denied = authorizeTenant(ctx, { module: "integrations", permission: "integrations:read" });
+  if (denied) return denied;
   if (!getDataSourceDefinition(params.key)) {
     return NextResponse.json({ error: { code: "NOT_FOUND", message: "Unknown data source" } }, { status: 404 });
   }
@@ -60,6 +64,8 @@ export async function POST(req: NextRequest, { params }: { params: { key: string
   const ctx = await getAuthContext();
   if (!canManage(ctx)) return forbidden();
   if (!ctx.tenantId) return forbidden();
+  const denied = authorizeTenant(ctx, { module: "integrations" });
+  if (denied) return denied;
 
   const rl = await checkSharedRateLimit(
     [`data-source-save:tenant:${ctx.tenantId}`, `data-source-save:user:${ctx.userId}`],
@@ -102,6 +108,10 @@ export async function POST(req: NextRequest, { params }: { params: { key: string
         keyVersion: (existing?.keyVersion ?? 0) + 1,
         lastFour,
         enabled: data.enabled ?? true,
+        // A rotated key invalidates the previous connectivity proof.
+        lastTestStatus: null,
+        lastTestAt: null,
+        lastTestResult: Prisma.DbNull,
         updatedAt: new Date(),
       },
     });
@@ -130,6 +140,8 @@ export async function PATCH(req: NextRequest, { params }: { params: { key: strin
   const ctx = await getAuthContext();
   if (!canManage(ctx)) return forbidden();
   if (!ctx.tenantId) return forbidden();
+  const denied = authorizeTenant(ctx, { module: "integrations" });
+  if (denied) return denied;
 
   const rl = await checkSharedRateLimit(
     [`data-source-toggle:tenant:${ctx.tenantId}`, `data-source-toggle:user:${ctx.userId}`],
@@ -158,7 +170,14 @@ export async function PATCH(req: NextRequest, { params }: { params: { key: strin
     }
     await prisma.dataSourceCredential.update({
       where: { id: existing.id },
-      data: { enabled: data.enabled, updatedAt: new Date() },
+      data: {
+        enabled: data.enabled,
+        // Disabling/altering a key invalidates the previous connectivity proof.
+        lastTestStatus: null,
+        lastTestAt: null,
+        lastTestResult: Prisma.DbNull,
+        updatedAt: new Date(),
+      },
     });
     await recordAudit({
       tenantId: ctx.tenantId,
@@ -183,6 +202,8 @@ export async function DELETE(req: NextRequest, { params }: { params: { key: stri
   const ctx = await getAuthContext();
   if (!canManage(ctx)) return forbidden();
   if (!ctx.tenantId) return forbidden();
+  const denied = authorizeTenant(ctx, { module: "integrations" });
+  if (denied) return denied;
 
   const rl = await checkSharedRateLimit(
     [`data-source-remove:tenant:${ctx.tenantId}`, `data-source-remove:user:${ctx.userId}`],

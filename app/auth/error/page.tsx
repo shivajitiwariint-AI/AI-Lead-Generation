@@ -14,7 +14,7 @@ export default function ErrorPage() {
           There was an error authenticating. Please try again.
         </p>
         <div className="mt-8">
-          <Link href="/auth/signin" className="text-primary font-medium hover:underline">
+          <Link href="/auth/signin" className="text-primary font-medium ">
             Sign in again
           </Link>
         </div>

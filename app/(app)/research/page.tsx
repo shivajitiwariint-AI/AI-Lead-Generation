@@ -1,5 +1,6 @@
 "use client";
 
+import { DiscoveryWorkbench } from "@/components/discovery-workbench";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,7 +13,7 @@ import { SearchScheduleCard } from "@/components/search-schedule-card";
 import { RealEstateCard } from "@/components/real-estate-card";
 import { SoftwareOutreachCard } from "@/components/software-outreach-card";
 import { toast } from "sonner";
-import { formatIndustry } from "@/lib/industry";
+import { canonicalIndustry, formatIndustry } from "@/lib/industry";
 
 interface Source {
   id: string;
@@ -31,6 +32,7 @@ interface Run {
   error?: string | null;
   createdAt: string;
   sourceId?: string | null;
+  criteria?: {diagnostics?: Record<string,unknown>};
 }
 
 const INDUSTRY_OPTIONS = [
@@ -48,6 +50,7 @@ export default function ResearchPage() {
   const [newSource, setNewSource] = useState({ name: "", sourceType: "search", url: "" });
   const [discover, setDiscover] = useState({
     description: "",
+    discoveryType: "potential_businesses",
     industry: "",
     location: "",
     companySize: "",
@@ -75,19 +78,21 @@ export default function ResearchPage() {
     load().finally(() => setLoading(false));
   }, []);
 
+  const [provider,setProvider]=useState("");
   const addSource = async () => {
     if (!newSource.name.trim()) return;
+    if(newSource.sourceType==="api" && (!provider || !window.confirm("Authorize "+provider+" for live research in this company? Live searches may use paid credits. Free-only restrictions still apply."))) return;
     const res = await fetch("/api/v1/research/sources", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(newSource),
+      body: JSON.stringify({...newSource,config:newSource.sourceType==="api"?{provider,allowLive:true}:undefined}),
     });
     if (res.ok) {
       toast.success("Source added");
       setNewSource({ name: "", sourceType: "search", url: "" });
       load();
     } else {
-      toast.error("Could not add source");
+      toast.error((await res.json()).error?.message??"Could not add source");
     }
   };
 
@@ -105,6 +110,7 @@ export default function ResearchPage() {
           sourceId: discover.sourceId || undefined,
           query: discover.description.trim(),
           criteria: {
+            discoveryType: discover.discoveryType,
             ...(discover.industry ? { industry: discover.industry } : {}),
             ...(discover.location.trim() ? { location: discover.location.trim() } : {}),
             ...(discover.companySize && discover.companySize !== "Any size" ? { companySize: discover.companySize } : {}),
@@ -115,19 +121,16 @@ export default function ResearchPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error?.message || "Run failed");
       const result = data.result ?? {};
-      if (result.liveErrors && result.liveErrors.length) {
-        const placesError = result.liveErrors.some((e: string) => e.includes("Google Places"));
-        setLiveDiscoveryError(
-          placesError
-            ? "Google Places API (New) is not enabled on your Google Cloud project. Enable it at https://console.cloud.google.com/apis/library/places.googleapis.com — then live discovery will find real businesses instead of mock candidates."
-            : result.liveErrors.join(" · ")
-        );
-        toast.error(`Live discovery failed: ${result.liveErrors.join(" · ")}`);
+      if (result.error || result.liveErrors?.length) {
+        const reason = result.error || result.liveErrors.join(" · ");
+        setLiveDiscoveryError(reason);
+        if (result.status === "no_matches" || result.status === "partial_success") toast.message(reason);
+        else toast.error(reason);
       } else {
         setLiveDiscoveryError(null);
         toast.success(`Discovered ${result.foundCount ?? 0}, created ${result.createdCount ?? 0} lead(s)`);
       }
-      setDiscover({ description: "", industry: "", location: "", companySize: "", maxResults: "5", sourceId: "" });
+      setDiscover({ description: "", discoveryType: "potential_businesses", industry: "", location: "", companySize: "", maxResults: "5", sourceId: "" });
       load();
     } catch (e: any) {
       toast.error(e.message || "Research run failed");
@@ -136,7 +139,7 @@ export default function ResearchPage() {
     }
   };
 
-  if (loading) {
+  if (loading && sources.length === 0 && runs.length === 0) {
     return (
       <div className="flex items-center justify-center h-64">
         <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
@@ -152,11 +155,12 @@ export default function ResearchPage() {
           Discover potential customers using approved sources. Only approved sources are used; every run is audited.
         </p>
       </div>
+      <DiscoveryWorkbench />
       {liveDiscoveryError && (
         <Card className="border-amber-200 bg-amber-50 dark:border-amber-900/30 dark:bg-amber-900/10">
           <CardHeader className="flex flex-row items-center justify-between gap-3 pb-2">
             <AlertTriangle className="h-5 w-5 text-amber-600 dark:text-amber-400" />
-            <span className="text-sm font-semibold text-amber-800 dark:text-amber-200">Live discovery needs setup</span>
+            <span className="text-sm font-semibold text-amber-800 dark:text-amber-200">Search diagnostics</span>
           </CardHeader>
           <CardContent>
             <p className="text-sm text-amber-700 dark:text-amber-300">{liveDiscoveryError}</p>
@@ -169,20 +173,20 @@ export default function ResearchPage() {
           <CardTitle className="flex items-center gap-2 text-base">
             <Database className="h-4 w-4 text-primary" /> Real data sources
           </CardTitle>
-          <CardDescription>Official APIs are used before any AI-generated candidates.</CardDescription>
+          <CardDescription>Connected credentials do not guarantee search permission. Review calls and billing before using live search.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-2">
           <div className="flex flex-wrap gap-2">
             {liveSources.map((s) => (
-              <Badge key={s.key} variant={s.configured && s.enabled ? "default" : "outline"}>
-                {s.label} · {s.configured ? (s.enabled ? "Connected" : "Disabled") : "Not configured"}
+              <Badge key={s.key} variant={s.connectionStatus==="CONNECTED" && s.enabled ? "default" : "outline"}>
+                {s.label} · {s.configured ? (s.enabled ? (s.connectionStatus==="CONNECTED" ? (s.key==="google_places"?"IDs verified":"Test passed") : s.connectionStatus??"Configured") : "Disabled") : "Not configured"}
               </Badge>
             ))}
           </div>
           <p className="text-xs text-muted-foreground">
             {liveSources.some((s) => s.configured && s.enabled)
-              ? "Discovered businesses are checked for website problems, enriched with Apollo/Hunter when available, and saved as unverified leads with no marketing consent."
-              : "No live keys configured yet — discovery falls back to AI-generated candidates. A platform admin can add keys on the Data Sources page."}
+              ? "Only owner-approved APIs may run. Discovery does not grant contact consent."
+              : "No enabled live keys are visible. Use reviewed evidence or contact your administrator."}
           </p>
         </CardContent>
       </Card>
@@ -223,6 +227,9 @@ export default function ResearchPage() {
                 onChange={(e: any) => setNewSource({ ...newSource, url: e.target.value })}
                 className="flex-1"
               />
+              {newSource.sourceType==="api" && <select className="bg-background" aria-label="Authorized provider" value={provider} onChange={e=>setProvider(e.target.value)}>
+                <option value="">Owner · select provider</option>
+                {["google_places","youtube","x","reddit","apollo","hunter"].map(p=><option key={p}>{p}</option>)}</select>}
               <Button onClick={addSource}>
                 <Plus className="h-4 w-4" />
               </Button>
@@ -268,6 +275,23 @@ export default function ResearchPage() {
                 onChange={(e: any) => setDiscover({ ...discover, description: e.target.value })}
                 placeholder="e.g. SaaS founders in India with 10–100 employees who struggle with lead follow-ups"
               />
+            </div>
+            <div className="space-y-2">
+              <Label>Discovery type</Label>
+              <Select value={discover.discoveryType} onValueChange={(v: any) => setDiscover({ ...discover, discoveryType: v })}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="potential_businesses">Potential businesses</SelectItem>
+                  <SelectItem value="project_requirements">Active project requirements</SelectItem>
+                  <SelectItem value="outsourcing_partnerships">Outsourcing partnerships</SelectItem>
+                  <SelectItem value="govt_procurement">Government procurement (needs tender source)</SelectItem>
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                Only permitted, configured live sources are used. Types without a connected source return an honest &quot;not configured&quot; result.
+              </p>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-2">
@@ -326,13 +350,14 @@ export default function ResearchPage() {
             </div>
             <div className="space-y-2">
               <Label>Approved source</Label>
-              <Select value={discover.sourceId} onValueChange={(v: any) => setDiscover({ ...discover, sourceId: v })}>
+              <Select value={discover.sourceId} onValueChange={(v: any) => setDiscover({ ...discover, sourceId: v==="all"?"":v })}>
                 <SelectTrigger>
-                  <SelectValue placeholder="Any approved source" />
+                  <SelectValue placeholder="All approved APIs" />
                 </SelectTrigger>
                 <SelectContent>
+                  <SelectItem value="all">All approved APIs</SelectItem>
                   {sources
-                    .filter((s) => s.approved)
+                    .filter((s) => s.approved && s.sourceType==="api")
                     .map((s) => (
                       <SelectItem key={s.id} value={s.id}>
                         {s.name}
@@ -341,7 +366,7 @@ export default function ResearchPage() {
                     ))}
                 </SelectContent>
               </Select>
-              <p className="text-xs text-muted-foreground">Only sources approved for your workspace are used.</p>
+              <p className="text-xs text-muted-foreground">Live search requires an owner-approved API. Add manual records in Evidence search.</p>
             </div>
             <Button onClick={runResearch} disabled={running} className="w-full">
               <Play className="mr-2 h-4 w-4" /> {running ? "Researching…" : "Discover customers"}
@@ -352,11 +377,9 @@ export default function ResearchPage() {
 
       <SearchScheduleCard />
       {(() => {
-        const ind = (profile?.industry ?? "").toLowerCase();
-        const isRE = /real/.test(ind);
-        const isSW = /(software|it|agency|technology|development)/.test(ind);
-        const showRE = isRE || (!isRE && !isSW);
-        const showSW = isSW || (!isRE && !isSW);
+        const ind = canonicalIndustry(profile?.industry);
+        const showRE = ind === "realestate";
+        const showSW = ind === "softwareit";
         return (
           <>
             {showRE && <RealEstateCard />}
@@ -390,7 +413,7 @@ export default function ResearchPage() {
                           : "secondary"
                     }
                   >
-                    {r.status}
+                    {r.status === "completed" && r.error ? "Review source error" : r.status.replace(/_/g," ")}
                   </Badge>
                   <span className="text-sm font-medium">
                     {r.query || "Untitled run"}
@@ -404,6 +427,13 @@ export default function ResearchPage() {
                 <span>Found: {r.foundCount}</span>
                 <span>Created: {r.createdCount}</span>
               </div>
+              {r.status==="pending" && <Button variant="outline" size="sm" onClick={async()=>{
+                const res=await fetch("/api/v1/research/runs",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"cancel",id:r.id})});
+                if(!res.ok) toast.error("Cannot cancel this run. Check its status and your permissions.");
+                await load();
+              }}>Cancel pending run</Button>}
+              {r.criteria?.diagnostics && <details className="mt-2 text-sm"><summary>Search diagnostics</summary>
+                <pre className="whitespace-pre-wrap break-words">{JSON.stringify(r.criteria.diagnostics,null,2)}</pre></details>}
               {r.error && <p className="mt-2 text-xs text-destructive">{r.error}</p>}
               {Array.isArray(r.results) && r.results.length > 0 && (
                 <details className="mt-2">
@@ -413,7 +443,7 @@ export default function ResearchPage() {
                   <ul className="mt-2 space-y-1 text-xs">
                     {r.results.map((c: any, i: number) => (
                       <li key={i} className="rounded bg-muted/50 px-2 py-1">
-                        <span className="font-medium">{c.name}</span> — {c.company} ({c.email})
+                        <span className="font-medium">{c.name ?? c.company}</span> — {c.title ?? c.company} {c.email ?? ""}
                       </li>
                     ))}
                   </ul>

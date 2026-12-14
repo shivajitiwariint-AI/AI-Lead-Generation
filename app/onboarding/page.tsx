@@ -13,7 +13,7 @@ import { Check, ChevronLeft, ChevronRight, Rocket } from "lucide-react";
 import { toast } from "sonner";
 import { AiBackground } from "@/components/ai-background";
 import { RobotMark } from "@/components/robot-mark";
-import { formatIndustry } from "@/lib/industry";
+import { canonicalIndustry, formatIndustry } from "@/lib/industry";
 import { CountrySelect } from "@/components/country-select";
 import { cn } from "@/lib/utils";
 import { humanizeCode } from "@/lib/humanize";
@@ -63,7 +63,9 @@ export default function OnboardingPage() {
             router.replace("/dashboard");
             return;
           }
-          setProfile(data ?? {});
+          setProfile({...data,industry:canonicalIndustry(data?.industry)});
+          const resume=data?.targetMarket?.onboardingStep;
+          if(!data?.onboardingCompleted && Number.isInteger(resume) && resume>=0 && resume<STEPS.length) setStep(resume);
           setMode((await fetch("/api/v1/agent/takeover").then((r) => r.json()).catch(() => ({})))?.operatingMode ?? "AI_WITH_APPROVAL");
           setPaused((await fetch("/api/v1/agent/takeover").then((r) => r.json()).catch(() => ({})))?.automationPaused ?? false);
         }
@@ -71,7 +73,7 @@ export default function OnboardingPage() {
         setLoading(false);
       }
     })();
-  }, []);
+  }, [router]);
 
   const update = (patch: any) => setProfile((p: any) => ({ ...p, ...patch }));
 
@@ -114,13 +116,16 @@ export default function OnboardingPage() {
 
   const saveMode = async (m: string, p: boolean) => {
     try {
-      await fetch("/api/v1/agent/takeover", {
+      const res=await fetch("/api/v1/agent/takeover", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ operatingMode: m, automationPaused: p }),
+        body: JSON.stringify({ tenantId:profile.tenantId, operatingMode: m, automationPaused: p }),
       });
+      if(!res.ok) throw new Error();
+      return true;
     } catch {
-      /* ignore */
+      toast.error("Could not save the operating mode.");
+      return false;
     }
   };
 
@@ -130,26 +135,25 @@ export default function OnboardingPage() {
     update({ [key]: (profile[key] ?? []).filter((_: any, idx: number) => idx !== i) });
 
   const next = async () => {
-    let ok = true;
-    if (step === 0) ok = await saveProfile();
-    else if (step === 1) ok = await saveProfile();
-    else if (step === 2) ok = await saveProfile();
-    else if (step === 3) {
-      await saveMode(mode, paused);
-      ok = true;
-    }
-    if (ok) setStep((s) => Math.min(s + 1, STEPS.length - 1));
+    if(saving) return;
+    setSaving(true);
+    try {
+      if(step===3 && !await saveMode(mode,paused)) return;
+      const nextStep=Math.min(step+1,STEPS.length-1);
+      const saved=await saveProfile({targetMarket:{...profile.targetMarket,onboardingStep:nextStep}});
+      if(saved) setStep(nextStep);
+    } finally {setSaving(false);}
   };
 
   const finish = async () => {
     setSaving(true);
     try {
-      const ok = await saveProfile({ onboardingCompleted: true });
+      if (!await saveMode(mode,paused)) return;
+      const ok = await saveProfile({ onboardingCompleted: true, targetMarket:{...profile.targetMarket,onboardingStep:0} });
       if (!ok) {
         toast.error("Couldn't save onboarding. Please try again.");
         return;
       }
-      await saveMode(mode, paused);
       toast.success("You're all set! Redirecting to your dashboard…");
       setTimeout(() => router.replace("/dashboard"), 600);
     } finally {
@@ -173,7 +177,7 @@ export default function OnboardingPage() {
         <div className="mb-6 text-center">
           <RobotMark className="mx-auto h-14 w-auto" />
           <h1 className="mt-4 text-2xl font-semibold text-foreground">Welcome to AI Lead Gen</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Let's set up your workspace in 5 quick steps</p>
+          <p className="mt-1 text-sm text-muted-foreground">Let&apos;s set up your workspace in 5 quick steps</p>
         </div>
 
         {/* Stepper */}
@@ -266,7 +270,7 @@ export default function OnboardingPage() {
                       <Input placeholder="Keywords (comma)" value={(p.keywords ?? []).join(", ")} onChange={(e: any) => { const n = [...(profile.products ?? [])]; n[i] = { ...n[i], keywords: e.target.value.split(",").map((s: string) => s.trim()).filter(Boolean) }; update({ products: n }); }} className="border-border bg-secondary/50 text-foreground placeholder:text-muted-foreground" />
                     </div>
                   ))}
-                  {(profile.products ?? []).length === 0 && <p className="text-xs text-muted-foreground">No products yet. Click "Add product".</p>}
+                  {(profile.products ?? []).length === 0 && <p className="text-xs text-muted-foreground">No products yet. Click &quot;Add product&quot;.</p>}
                 </div>
 
                 <div className="flex items-center justify-between pt-2">
@@ -283,7 +287,7 @@ export default function OnboardingPage() {
                       <Input placeholder="Keywords (comma)" value={(s.keywords ?? []).join(", ")} onChange={(e: any) => { const n = [...(profile.services ?? [])]; n[i] = { ...n[i], keywords: e.target.value.split(",").map((x: string) => x.trim()).filter(Boolean) }; update({ services: n }); }} className="border-border bg-secondary/50 text-foreground placeholder:text-muted-foreground" />
                     </div>
                   ))}
-                  {(profile.services ?? []).length === 0 && <p className="text-xs text-muted-foreground">No services yet. Click "Add service".</p>}
+                  {(profile.services ?? []).length === 0 && <p className="text-xs text-muted-foreground">No services yet. Click &quot;Add service&quot;.</p>}
                 </div>
               </>
             )}
@@ -415,7 +419,7 @@ export default function OnboardingPage() {
                 <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl brand-fill shadow-sm">
                   <Rocket className="h-8 w-8 text-foreground" />
                 </div>
-                <h3 className="text-lg font-semibold text-foreground">You're all set!</h3>
+                <h3 className="text-lg font-semibold text-foreground">You&apos;re all set!</h3>
                 <p className="text-sm text-muted-foreground">
                   Your company profile, products, target customers and AI mode are configured. The AI can now
                   research, qualify, match and draft outreach. You can refine everything later from the dashboard.
@@ -468,10 +472,12 @@ export default function OnboardingPage() {
               <div className="text-center">
                 <button
                   className="text-xs text-muted-foreground hover:text-muted-foreground"
-                  onClick={() => setStep((s) => Math.min(s + 1, STEPS.length - 1))}
+                  disabled={saving}
+                  onClick={async()=>{if(step===3 && !await saveMode(mode,paused))return; if(await saveProfile({targetMarket:{...profile.targetMarket,onboardingStep:step}})) router.push("/dashboard");}}
                 >
-                  Skip this step
+                  Save and continue later
                 </button>
+                <button className="ml-4 text-xs text-muted-foreground" disabled={saving} onClick={()=>setStep(s=>Math.min(STEPS.length-1,s+1))}>Skip this step</button>
               </div>
             )}
           </CardContent>

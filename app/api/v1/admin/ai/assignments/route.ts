@@ -5,25 +5,34 @@ import { z } from "zod";
 import { requireSuperAdmin } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 
-const assignmentSchema = z.object({
-  assignments: z.array(
-    z.object({
-      moduleKey: z.string(),
-      modelId: z.string(),
-      fallbackModelId: z.string().optional().nullable(),
-      tenantId: z.string().optional().nullable(),
-    })
-  ),
-});
+import { MODULE_KEYS, effectiveAssignment } from "@/lib/ai/assignments";
+import { InvalidAssignment, saveAssignments, scopeSchema, validAssignmentScope } from "@/lib/ai/assignment-store";
 
-export async function GET() {
+function failure(error: unknown) {
+  if (error instanceof z.ZodError || error instanceof SyntaxError || error instanceof InvalidAssignment) {
+    const message = error instanceof InvalidAssignment ? error.message : "Check the assignment, scope and bulk selection.";
+    return NextResponse.json({ error: { code: "VALIDATION_ERROR", message } }, { status: 400 });
+  }
+  if (error instanceof Error && /Forbidden|Unauthorized/.test(error.message)) {
+    return NextResponse.json({ error: { code: "FORBIDDEN", message: "Super admin access required" } }, { status: 403 });
+  }
+  return NextResponse.json({ error: { code: "SERVER_ERROR", message: "Could not process assignments." } }, { status: 500 });
+}
+
+export async function GET(req: NextRequest) {
   try {
-    const ctx = await requireSuperAdmin();
-
-    const assignments = await prisma.aIModuleAssignment.findMany({
-      orderBy: [{ moduleKey: "asc" }],
+    await requireSuperAdmin();
+    const requested = req.nextUrl.searchParams.get("tenantId");
+    const scope = scopeSchema.parse(requested);
+    if (scope && !await validAssignmentScope(scope)) throw new InvalidAssignment("Company not found.");
+    const rows = await prisma.aIModuleAssignment.findMany({
+      where: scope ? { OR: [{ tenantId: scope }, { tenantId: "platform" }, { tenantId: null }] } : {},
+      orderBy: [{ moduleKey: "asc" }, { updatedAt: "desc" }, { id: "asc" }],
     });
-
+    const assignments = scope ? MODULE_KEYS.flatMap(key => {
+      const row = effectiveAssignment(rows, key, scope);
+      return row ? [row] : [];
+    }) : rows;
     // Fetch model and provider details separately
     const assignmentsWithDetails = await Promise.all(
       assignments.map(async (assignment) => {
@@ -78,68 +87,34 @@ export async function GET() {
       })
     );
 
-    return NextResponse.json(assignmentsWithDetails);
-  } catch (error: any) {
-    if (error.message === "Forbidden: insufficient role") {
-      return NextResponse.json(
-        { error: { code: "FORBIDDEN", message: "Super admin access required" } },
-        { status: 403 }
-      );
-    }
-    return NextResponse.json(
-      { error: { code: "SERVER_ERROR", message: error.message } },
-      { status: 500 }
-    );
+    return NextResponse.json(assignmentsWithDetails, { headers: { "Cache-Control": "no-store" } });
+  } catch (error) {
+    return failure(error);
   }
 }
 
 export async function PUT(req: NextRequest) {
   try {
     await requireSuperAdmin();
-    const body = await req.json();
-    const data = assignmentSchema.parse(body);
+    return NextResponse.json(await saveAssignments(await req.json()));
+  } catch (error) {
+    return failure(error);
+  }
+}
 
-    const results = [];
-    for (const a of data.assignments) {
-      const result = await prisma.aIModuleAssignment.upsert({
-        where: {
-          tenantId_moduleKey: {
-            tenantId: a.tenantId ?? "platform",
-            moduleKey: a.moduleKey,
-          },
-        },
-        update: {
-          modelId: a.modelId,
-          fallbackModelId: a.fallbackModelId ?? null,
-          updatedAt: new Date(),
-        },
-        create: {
-          tenantId: a.tenantId ?? "platform",
-          moduleKey: a.moduleKey,
-          modelId: a.modelId,
-          fallbackModelId: a.fallbackModelId ?? null,
-        },
-      });
-      results.push(result);
+export async function DELETE(req: NextRequest) {
+  try {
+    await requireSuperAdmin();
+    const { tenantId, moduleKey } = z.object({
+      tenantId: z.string().trim().min(1).max(36),
+      moduleKey: z.enum(MODULE_KEYS),
+    }).parse(await req.json());
+    if (tenantId === "platform" || !await validAssignmentScope(tenantId)) {
+      throw new InvalidAssignment("Select a company override.");
     }
-
-    return NextResponse.json(results);
-  } catch (error: any) {
-    if (error.name === "ZodError") {
-      return NextResponse.json(
-        { error: { code: "VALIDATION_ERROR", message: error.message } },
-        { status: 400 }
-      );
-    }
-    if (error.message === "Forbidden: insufficient role") {
-      return NextResponse.json(
-        { error: { code: "FORBIDDEN", message: "Super admin access required" } },
-        { status: 403 }
-      );
-    }
-    return NextResponse.json(
-      { error: { code: "SERVER_ERROR", message: error.message } },
-      { status: 500 }
-    );
+    const result = await prisma.aIModuleAssignment.deleteMany({ where: { tenantId, moduleKey } });
+    return NextResponse.json(result);
+  } catch (error) {
+    return failure(error);
   }
 }

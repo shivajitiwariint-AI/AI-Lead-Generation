@@ -1,11 +1,15 @@
+import { canonicalIndustry } from "@/lib/industry";
 export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getAuthContext } from "@/lib/auth-helpers";
+import { authorizeTenant } from "@/lib/api-guard";
 import { prisma } from "@/lib/prisma";
 import { recordAudit } from "@/lib/activity";
 import { checkSharedRateLimit } from "@/lib/rate-limit";
+import { normalizeCatalogue } from "@/lib/offers-catalogue";
+import type { Prisma } from "@prisma/client";
 
 const profileSchema = z.object({
   industry: z.string().max(100).optional().nullable(),
@@ -27,6 +31,8 @@ export async function GET(req: NextRequest) {
       { status: 401 }
     );
   }
+  const denied = authorizeTenant(ctx, { module: "company" });
+  if (denied) return denied;
   const profile = await prisma.companyProfile.findUnique({
     where: { tenantId: ctx.tenantId },
   });
@@ -47,6 +53,8 @@ export async function PUT(req: NextRequest) {
       { status: 403 }
     );
   }
+  const denied = authorizeTenant(ctx, { module: "company", permission: "settings:write", activeSubscription:true });
+  if (denied) return denied;
 
   const rl = await checkSharedRateLimit(
     [`company-profile-save:tenant:${ctx.tenantId}`, `company-profile-save:user:${ctx.userId}`],
@@ -62,6 +70,7 @@ export async function PUT(req: NextRequest) {
 
   try {
     const body = await req.json();
+    if(body?.tenantId && body.tenantId!==ctx.tenantId) return NextResponse.json({error:{message:"Workspace changed. Reload this page."}},{status:409});
     const data = profileSchema.parse(body);
 
     // Never wipe per-country search schedules when onboarding saves targetMarket.
@@ -78,29 +87,48 @@ export async function PUT(req: NextRequest) {
     }
     if (nextTarget) data.targetMarket = nextTarget;
 
+    // Master Phase 4: normalize catalogue entries on save (validated URLs,
+    // trimmed/length-capped strings, no invented prices). Entries without
+    // a name are dropped; undefined fields keep existing values untouched.
+    const normalizedProducts: Prisma.InputJsonValue | undefined =
+      data.products !== undefined && data.products !== null
+        ? (normalizeCatalogue(data.products) as unknown as Prisma.InputJsonValue)
+        : undefined;
+    const normalizedServices: Prisma.InputJsonValue | undefined =
+      data.services !== undefined && data.services !== null
+        ? (normalizeCatalogue(data.services) as unknown as Prisma.InputJsonValue)
+        : undefined;
+
     const profile = await prisma.companyProfile.upsert({
       where: { tenantId: ctx.tenantId },
       create: {
         tenantId: ctx.tenantId,
-        industry: data.industry ?? null,
+        industry: canonicalIndustry(data.industry) || null,
         website: data.website ?? null,
         description: data.description ?? null,
-        products: data.products ?? undefined,
-        services: data.services ?? undefined,
+        products: normalizedProducts ?? undefined,
+        services: normalizedServices ?? undefined,
         properties: data.properties ?? undefined,
         salesObjectives: data.salesObjectives ?? undefined,
         targetMarket: data.targetMarket ?? undefined,
         onboardingCompleted: data.onboardingCompleted ?? false,
       },
       update: {
-        industry: data.industry ?? null,
-        website: data.website ?? null,
-        description: data.description ?? null,
-        products: data.products ?? undefined,
-        services: data.services ?? undefined,
-        properties: data.properties ?? undefined,
-        salesObjectives: data.salesObjectives ?? undefined,
-        targetMarket: data.targetMarket ?? undefined,
+        // Partial updates must not wipe fields the caller did not send.
+        ...(data.industry !== undefined ? { industry: canonicalIndustry(data.industry) || null } : {}),
+        ...(data.website !== undefined ? { website: data.website } : {}),
+        ...(data.description !== undefined ? { description: data.description } : {}),
+        ...(normalizedProducts !== undefined ? { products: normalizedProducts } : {}),
+        ...(normalizedServices !== undefined ? { services: normalizedServices } : {}),
+        ...(data.properties !== undefined && data.properties !== null
+          ? { properties: data.properties }
+          : {}),
+        ...(data.salesObjectives !== undefined && data.salesObjectives !== null
+          ? { salesObjectives: data.salesObjectives }
+          : {}),
+        ...(data.targetMarket !== undefined && data.targetMarket !== null
+          ? { targetMarket: data.targetMarket }
+          : {}),
         ...(data.onboardingCompleted !== undefined
           ? { onboardingCompleted: data.onboardingCompleted }
           : {}),

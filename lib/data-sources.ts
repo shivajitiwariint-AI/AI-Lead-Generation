@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { decryptSecret, maskSecret } from "@/lib/encryption";
+import type { DataSourceConnectionStatus } from "@/lib/data-source-health";
 
 /**
  * Official data sources the platform can call. Anything without a supported
@@ -204,7 +205,30 @@ export type DataSourceStatus = DataSourceProviderDefinition & {
   maskedSecondary: string | null;
   keyVersion: number | null;
   updatedAt: string | null;
+  /** Real connection state - "configured" alone is never "CONNECTED". */
+  connectionStatus: DataSourceConnectionStatus;
+  lastTestAt: string | null;
+  lastSuccessAt: string | null;
+  lastTestResult: Record<string, unknown> | null;
 };
+
+/**
+ * A saved key is not a connection: only a successful provider test yields
+ * CONNECTED. Disabled keys and untested keys are reported distinctly.
+ */
+function legacyProbe(row?: {providerKey:string;lastTestStatus:string|null;lastTestResult:unknown} | null) {
+  return row?.providerKey === "google_places" && row.lastTestStatus === "CONNECTED" &&
+    (row.lastTestResult as {httpStatus?:number}|null)?.httpStatus !== 200;
+}
+function connectionState(params: {
+  configured: boolean;
+  enabled: boolean;
+  lastTestStatus: string | null;
+}): DataSourceConnectionStatus {
+  if (!params.configured) return "NOT_CONFIGURED";
+  if (!params.enabled) return "DISABLED";
+  return (params.lastTestStatus as DataSourceConnectionStatus) || "CONFIGURED";
+}
 
 /** Scope a data source key can be saved at: the platform or a company. */
 export interface DataSourceScope {
@@ -229,6 +253,10 @@ export interface DataSourceKeyStatus {
   maskedSecondary: string | null;
   keyVersion: number | null;
   updatedAt: string | null;
+  connectionStatus: DataSourceConnectionStatus;
+  lastTestAt: string | null;
+  lastSuccessAt: string | null;
+  lastTestResult: Record<string, unknown> | null;
 }
 
 export interface DataSourceMatrix {
@@ -311,6 +339,14 @@ export async function listDataSourceMatrix(): Promise<DataSourceMatrix> {
           : envSecondary ? maskSecret(envSecondary) : null,
         keyVersion: row?.keyVersion ?? null,
         updatedAt: row?.updatedAt.toISOString() ?? null,
+        connectionStatus: connectionState({
+          configured: Boolean(row || envSecret || envSecondary),
+          enabled: row ? row.enabled : Boolean(envSecret || envSecondary),
+          lastTestStatus: legacyProbe(row) ? null : row?.lastTestStatus ?? null,
+        }),
+        lastTestAt: row?.lastTestAt?.toISOString() ?? null,
+        lastSuccessAt: legacyProbe(row) ? null : row?.lastSuccessAt?.toISOString() ?? null,
+        lastTestResult: legacyProbe(row) ? null : (row?.lastTestResult as Record<string, unknown> | null) ?? null,
       });
     }
   }
@@ -350,6 +386,14 @@ export async function listDataSourceStatus(tenantId?: string | null): Promise<Da
       maskedSecondary: row?.encryptedSecondary ? "********" : envSecondary ? maskSecret(envSecondary) : null,
       keyVersion: row?.keyVersion ?? null,
       updatedAt: row?.updatedAt.toISOString() ?? null,
+      connectionStatus: connectionState({
+        configured: Boolean(row || envSecret || envSecondary),
+        enabled: row ? row.enabled : Boolean(envSecret || envSecondary),
+        lastTestStatus: legacyProbe(row) ? null : row?.lastTestStatus ?? null,
+      }),
+      lastTestAt: row?.lastTestAt?.toISOString() ?? null,
+      lastSuccessAt: legacyProbe(row) ? null : row?.lastSuccessAt?.toISOString() ?? null,
+      lastTestResult: legacyProbe(row) ? null : (row?.lastTestResult as Record<string, unknown> | null) ?? null,
     };
   });
 }

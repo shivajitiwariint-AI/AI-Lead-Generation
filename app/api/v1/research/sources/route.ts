@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getAuthContext } from "@/lib/auth-helpers";
+import { authorizeTenant } from "@/lib/api-guard";
 import { prisma } from "@/lib/prisma";
 import { recordAudit } from "@/lib/activity";
 import { ensureManualResearchSources } from "@/lib/research-sources";
@@ -12,7 +13,7 @@ const sourceSchema = z.object({
   sourceType: z.enum(["manual", "directory", "search", "website", "social", "api"]),
   url: z.string().max(500).optional().nullable(),
   approved: z.boolean().optional(),
-  config: z.record(z.string(), z.any()).optional().nullable(),
+  config: z.object({provider:z.enum(["google_places","youtube","x","reddit","apollo","hunter"]),allowLive:z.literal(true)}).optional().nullable(),
 });
 
 export async function GET(req: NextRequest) {
@@ -23,9 +24,11 @@ export async function GET(req: NextRequest) {
       { status: 401 }
     );
   }
+  const denied = authorizeTenant(ctx, { module: "research", permission: "leads:read" });
+  if (denied) return denied;
   await ensureManualResearchSources(ctx.tenantId);
   const sources = await prisma.researchSource.findMany({
-    where: { tenantId: ctx.tenantId },
+    where: { tenantId: ctx.tenantId, NOT: { sourceType: { startsWith: "discovery_" } } },
     orderBy: [{ approved: "desc" }, { createdAt: "desc" }],
   });
   return NextResponse.json(sources);
@@ -39,9 +42,14 @@ export async function POST(req: NextRequest) {
       { status: 401 }
     );
   }
+  const denied = authorizeTenant(ctx, { module: "research", permission: "leads:write", activeSubscription:true });
+  if (denied) return denied;
   try {
     const body = await req.json();
     const data = sourceSchema.parse(body);
+    if(data.sourceType==="api" && (!data.config || ctx.role!=="COMPANY_OWNER")) {
+      return NextResponse.json({error:{message:"Owner authorization required for a live API."}},{status:403});
+    }
     const source = await prisma.researchSource.create({
       data: {
         tenantId: ctx.tenantId,
@@ -49,7 +57,7 @@ export async function POST(req: NextRequest) {
         sourceType: data.sourceType,
         url: data.url ?? null,
         approved: data.approved ?? true,
-        config: (data.config ?? undefined) as any,
+        config: data.sourceType==="api" ? {...data.config,approvedBy:ctx.userId} : undefined,
       },
     });
     await recordAudit({

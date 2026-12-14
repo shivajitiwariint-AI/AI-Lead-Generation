@@ -1,0 +1,12 @@
+# Machine-specific configuration and runtime state
+.env
+.env.*
+*.env
+*.pid
+*.log
+*.tsbuildinfo
+
+# Local verification output and temporary release copies
+test-artifacts/
+tmp/
+coverage/

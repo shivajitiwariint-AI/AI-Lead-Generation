@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { logger } from "@/lib/logger";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { isSystemSmtpConfigured, sendSystemEmail } from "@/lib/smtp";
@@ -134,7 +135,7 @@ export async function POST(req: NextRequest) {
         });
         emailSent = true;
       } catch (err) {
-        console.error("[register] verification email failed:", (err as Error).message);
+        logger.error("[register] verification email failed:", (err as Error).message);
         await prisma.verificationToken.deleteMany({ where: { identifier: data.email } });
         await prisma.verificationToken.deleteMany({ where: { identifier: `reg:${data.email}` } });
         return NextResponse.json(
@@ -178,7 +179,7 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
-    console.error("Registration error:", error);
+    logger.error("Registration error:", error);
     return NextResponse.json(
       { error: { code: "SERVER_ERROR", message: "Registration failed" } },
       { status: 500 }

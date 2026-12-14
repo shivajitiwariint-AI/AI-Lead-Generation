@@ -65,7 +65,7 @@ export default function JobsPage() {
     }
   };
 
-  if (loading) {
+  if (loading && jobs.length === 0) {
     return (
       <div className="w-full">
         <div className="flex items-center justify-center h-64">
@@ -106,8 +106,8 @@ export default function JobsPage() {
           color="text-green"
         />
         <StatCard
-          title="Failed"
-          value={jobs.filter((j) => j.status === "failed").length}
+          title="Failed / Dead-letter"
+          value={jobs.filter((j) => j.status === "failed" || j.status === "dead_letter").length}
           color="text-destructive"
         />
       </div>
@@ -162,7 +162,7 @@ export default function JobsPage() {
                         )}
                       </td>
                       <td className="py-3 text-right">
-                        {job.status === "failed" && (
+                        {(job.status === "failed" || job.status === "dead_letter") && (
                           <Button
                             size="sm"
                             variant="outline"

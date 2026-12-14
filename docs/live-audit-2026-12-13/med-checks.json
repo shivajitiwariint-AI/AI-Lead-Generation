@@ -1,0 +1,36 @@
+{
+  "smtp": {
+    "code": 200,
+    "configured": true,
+    "enabled": true
+  },
+  "admin/whatsapp": {
+    "code": 200,
+    "configured": false,
+    "enabled": false,
+    "complete": false
+  },
+  "search-schedules": {
+    "code": 200,
+    "locations": 6,
+    "enabled": 6,
+    "due": 0,
+    "history": 6
+  },
+  "jobs?summary=1": {
+    "code": 200,
+    "total": 0,
+    "pending": 0,
+    "failed": 0,
+    "dead": 0,
+    "completed": 0
+  },
+  "emails?status=pending_review": {
+    "code": 200
+  },
+  "agent/takeover": {
+    "code": 200,
+    "mode": "AI_WITH_APPROVAL",
+    "paused": false
+  }
+}

@@ -1,5 +1,6 @@
 "use client";
 
+import { appAlert, appConfirm, appPrompt } from "@/components/app-dialogs";
 import { useState, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -111,7 +112,7 @@ export default function ChatbotsPage() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this chatbot?")) return;
+    if (!await appConfirm("Are you sure you want to delete this chatbot?")) return;
     try {
       const res = await fetch(`/api/v1/chatbots/${id}`, {
         method: "DELETE",
@@ -122,7 +123,7 @@ export default function ChatbotsPage() {
     }
   };
 
-  if (loading) {
+  if (loading && chatbots.length === 0) {
     return (
       <div className="w-full">
         <div className="flex items-center justify-center h-64">

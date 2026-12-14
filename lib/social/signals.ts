@@ -1,8 +1,10 @@
 import { randomUUID } from "crypto";
 import { prisma } from "@/lib/prisma";
 import { resolveDataSource } from "@/lib/data-sources";
+import { meteredDataSourceCall } from "@/lib/data-source-usage";
 import { decryptSecret } from "@/lib/encryption";
 import { recordAudit, recordLeadActivity } from "@/lib/activity";
+import { assertPlanCapacity, withTenantCapacityLock } from "@/lib/plan-limits";
 
 /**
  * Social signals are collected only from official platform APIs or entered by
@@ -427,7 +429,7 @@ export async function discoverSocialSignals(
   const errors: string[] = [];
 
   const youtube = await resolveDataSource("youtube", tenantId).catch(() => null);
-  if (youtube?.secret) {
+  if (youtube?.secret && (await meteredDataSourceCall(tenantId, "youtube"))) {
     try {
       const found = await searchYouTubeShorts(youtube.secret, cleanQuery, limit);
       inputs.push(...found);
@@ -438,7 +440,7 @@ export async function discoverSocialSignals(
   }
 
   const x = await resolveDataSource("x", tenantId).catch(() => null);
-  if (x?.secret) {
+  if (x?.secret && (await meteredDataSourceCall(tenantId, "x"))) {
     try {
       const found = await searchXVideoPosts(x.secret, cleanQuery, limit);
       inputs.push(...found);
@@ -449,7 +451,7 @@ export async function discoverSocialSignals(
   }
 
   const reddit = await resolveDataSource("reddit", tenantId).catch(() => null);
-  if (reddit?.secret && reddit.secondary) {
+  if (reddit?.secret && reddit.secondary && (await meteredDataSourceCall(tenantId, "reddit"))) {
     try {
       const token = await redditToken(reddit.secret, reddit.secondary);
       const found = await searchRedditVideos(token, cleanQuery, limit);
@@ -461,7 +463,7 @@ export async function discoverSocialSignals(
   }
 
   const instagramToken = await firstAccessToken(tenantId, "instagram");
-  if (instagramToken) {
+  if (instagramToken && (await meteredDataSourceCall(tenantId, "instagram"))) {
     try {
       const found = await searchInstagramReels(instagramToken, cleanQuery, limit);
       inputs.push(...found);
@@ -472,7 +474,7 @@ export async function discoverSocialSignals(
   }
 
   const tiktok = await resolveDataSource("tiktok", tenantId).catch(() => null);
-  if (tiktok?.secret) {
+  if (tiktok?.secret && (await meteredDataSourceCall(tenantId, "tiktok"))) {
     try {
       const found = await searchTikTokVideos(tiktok.secret, cleanQuery, limit);
       inputs.push(...found);
@@ -545,23 +547,31 @@ export async function convertSignalToLead(
     .join("\n")
     .slice(0, 4000);
 
-  const lead = await prisma.lead.create({
-    data: {
-      tenantId,
-      name: String(signal.author || signal.title || "Social prospect").slice(0, 200),
-      email: null,
-      phone: null,
-      company: signal.author ? String(signal.author).slice(0, 200) : null,
-      website: null,
-      industry: null,
-      location: null,
-      requirement: detail,
-      status: "new",
-      score: 0,
-      consentMarketing: false,
-      verified: false,
-      controlMode: "ai",
-    },
+  const lead = await withTenantCapacityLock(tenantId, async (tx) => {
+    await assertPlanCapacity(tx, tenantId, "maxLeads");
+    return tx.lead.create({
+      data: {
+        tenantId,
+        name: String(signal.author || signal.title || "Social prospect").slice(0, 200),
+        email: null,
+        phone: null,
+        company: signal.author ? String(signal.author).slice(0, 200) : null,
+        website: null,
+        industry: null,
+        location: null,
+        requirement: detail,
+        status: "new",
+        score: 0,
+        consentMarketing: false,
+        verified: false,
+        // Official-API signals are live-sourced but contact-unverified;
+        // manually entered signals are manual-origin. (Master Phase 3)
+        dataOrigin: signal.platform === "manual" ? "manual" : "live_source",
+        verificationStatus: "unverified",
+        discoveryType: signal.platform === "manual" ? "manual_imported" : "potential_businesses",
+        controlMode: "ai",
+      },
+    });
   });
 
   await prisma.leadSource.create({

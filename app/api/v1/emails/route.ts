@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getAuthContext } from "@/lib/auth-helpers";
+import { authorizeTenant } from "@/lib/api-guard";
 import { prisma } from "@/lib/prisma";
 import { generateOutreachEmail } from "@/lib/ai/email";
 import { recordAudit } from "@/lib/activity";
@@ -26,6 +27,8 @@ export async function GET(req: NextRequest) {
       { status: 401 }
     );
   }
+  const denied = authorizeTenant(ctx, { module: "emails", permission: "messages:read" });
+  if (denied) return denied;
 
   const { searchParams } = new URL(req.url);
   const status = searchParams.get("status") || undefined;
@@ -34,6 +37,7 @@ export async function GET(req: NextRequest) {
     where: {
       tenantId: ctx.tenantId,
       channel: "email",
+      direction: "outbound",
       ...(status ? { status } : {}),
       ...(leadId ? { leadId } : {}),
     },
@@ -51,6 +55,8 @@ export async function POST(req: NextRequest) {
       { status: 401 }
     );
   }
+  const denied = authorizeTenant(ctx, { module: "emails", permission: "messages:send", aiAction: true });
+  if (denied) return denied;
 
   const rl = await checkSharedRateLimit(
     [`email-gen:tenant:${ctx.tenantId}`, `email-gen:user:${ctx.userId}`],

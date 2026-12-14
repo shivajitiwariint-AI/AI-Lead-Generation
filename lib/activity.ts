@@ -12,6 +12,7 @@ export type AuditCategory =
   | "config"
   | "security"
   | "workflow"
+  | "billing"
   | "general";
 
 export interface AuditInput {

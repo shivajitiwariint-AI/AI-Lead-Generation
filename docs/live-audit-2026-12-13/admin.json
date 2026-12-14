@@ -1,0 +1,863 @@
+[
+  {
+    "label": "01",
+    "api": [
+      {
+        "name": "agent/run",
+        "status": 200,
+        "rows": 1
+      }
+    ],
+    "errors": 0,
+    "http": 200,
+    "ui": {
+      "heading": true,
+      "buttons": 0,
+      "rows": 3,
+      "overflow": false,
+      "error": false,
+      "loading": false,
+      "enterprise": false,
+      "med": true
+    }
+  },
+  {
+    "label": "02",
+    "api": [
+      {
+        "name": "agent/run",
+        "status": 200,
+        "rows": 1
+      },
+      {
+        "name": "admin/companies",
+        "status": 200,
+        "rows": 3,
+        "facts": {
+          "hasMed": true
+        }
+      }
+    ],
+    "errors": 0,
+    "http": 200,
+    "ui": {
+      "heading": true,
+      "buttons": 6,
+      "rows": 0,
+      "overflow": false,
+      "error": false,
+      "loading": false,
+      "enterprise": false,
+      "med": true
+    }
+  },
+  {
+    "label": "03",
+    "api": [
+      {
+        "name": "admin/plans",
+        "status": 200,
+        "rows": 4,
+        "facts": [
+          {
+            "plan": "free",
+            "price": 0,
+            "active": true,
+            "limits": {
+              "maxLeads": 50,
+              "maxUsers": 2,
+              "maxCampaigns": 1,
+              "maxWorkspaces": 1
+            }
+          },
+          {
+            "plan": "starter",
+            "price": 1499,
+            "active": true,
+            "limits": {
+              "maxLeads": 500,
+              "maxUsers": 5,
+              "maxCampaigns": 3,
+              "maxWorkspaces": 3
+            }
+          },
+          {
+            "plan": "professional",
+            "price": 4999,
+            "active": true,
+            "limits": {
+              "maxLeads": 1000,
+              "maxUsers": 25,
+              "maxCampaigns": 20
+            }
+          },
+          {
+            "plan": "enterprise",
+            "price": null,
+            "active": true,
+            "limits": {
+              "maxLeads": -1,
+              "maxUsers": -1,
+              "maxCampaigns": -1,
+              "maxDocuments": -1,
+              "maxWorkspaces": -1
+            }
+          }
+        ]
+      },
+      {
+        "name": "agent/run",
+        "status": 200,
+        "rows": 1
+      }
+    ],
+    "errors": 0,
+    "http": 200,
+    "ui": {
+      "heading": true,
+      "buttons": 17,
+      "rows": 0,
+      "overflow": false,
+      "error": false,
+      "loading": false,
+      "enterprise": true,
+      "med": true
+    }
+  },
+  {
+    "label": "04",
+    "api": [
+      {
+        "name": "agent/run",
+        "status": 200,
+        "rows": 1
+      },
+      {
+        "name": "admin/subscriptions",
+        "status": 200,
+        "rows": 3,
+        "facts": {
+          "plan": "Enterprise",
+          "status": "ACTIVE",
+          "match": true,
+          "cycle": "other"
+        }
+      }
+    ],
+    "errors": 0,
+    "http": 200,
+    "ui": {
+      "heading": true,
+      "buttons": 16,
+      "rows": 0,
+      "overflow": false,
+      "error": false,
+      "loading": false,
+      "enterprise": true,
+      "med": true
+    }
+  },
+  {
+    "label": "05",
+    "api": [
+      {
+        "name": "agent/run",
+        "status": 200,
+        "rows": 1
+      },
+      {
+        "name": "admin/payment-gateway",
+        "status": 200,
+        "facts": {
+          "provider": "RAZORPAY",
+          "mode": "TEST",
+          "enabled": false,
+          "key": false,
+          "secret": false,
+          "webhook": false,
+          "paypal": false,
+          "upi": true
+        }
+      },
+      {
+        "name": "admin/subscriptions",
+        "status": 200,
+        "rows": 3,
+        "facts": {
+          "plan": "Enterprise",
+          "status": "ACTIVE",
+          "match": true,
+          "cycle": "other"
+        }
+      },
+      {
+        "name": "admin/payments",
+        "status": 200,
+        "rows": 0
+      }
+    ],
+    "errors": 0,
+    "http": 200,
+    "ui": {
+      "heading": true,
+      "buttons": 9,
+      "rows": 3,
+      "overflow": false,
+      "error": false,
+      "loading": false,
+      "enterprise": true,
+      "med": true
+    }
+  },
+  {
+    "label": "06",
+    "api": [
+      {
+        "name": "admin/payment-gateway",
+        "status": 200,
+        "facts": {
+          "provider": "RAZORPAY",
+          "mode": "TEST",
+          "enabled": false,
+          "key": false,
+          "secret": false,
+          "webhook": false,
+          "paypal": false,
+          "upi": true
+        }
+      },
+      {
+        "name": "agent/run",
+        "status": 200,
+        "rows": 1
+      }
+    ],
+    "errors": 0,
+    "http": 200,
+    "ui": {
+      "heading": true,
+      "buttons": 10,
+      "rows": 0,
+      "overflow": false,
+      "error": false,
+      "loading": false,
+      "enterprise": false,
+      "med": false
+    }
+  },
+  {
+    "label": "07",
+    "api": [
+      {
+        "name": "agent/run",
+        "status": 200,
+        "rows": 1
+      },
+      {
+        "name": "admin/ai/providers",
+        "status": 200,
+        "rows": 6,
+        "facts": [
+          [
+            "anthropic",
+            true,
+            true,
+            5
+          ],
+          [
+            "google_gemini",
+            true,
+            true,
+            6
+          ],
+          [
+            "groq",
+            true,
+            true,
+            4
+          ],
+          [
+            "ollama",
+            true,
+            true,
+            11
+          ],
+          [
+            "openai",
+            true,
+            true,
+            6
+          ],
+          [
+            "other",
+            false,
+            false,
+            3
+          ]
+        ]
+      }
+    ],
+    "errors": 0,
+    "http": 200,
+    "ui": {
+      "heading": true,
+      "buttons": 28,
+      "rows": 0,
+      "overflow": false,
+      "error": false,
+      "loading": false,
+      "enterprise": false,
+      "med": false
+    }
+  },
+  {
+    "label": "08",
+    "api": [
+      {
+        "name": "admin/ai/credentials",
+        "status": 200,
+        "facts": {
+          "total": 24,
+          "configuredOrInherited": [
+            [
+              "platform",
+              "anthropic",
+              true,
+              true,
+              false
+            ],
+            [
+              "med",
+              "anthropic",
+              true,
+              true,
+              false
+            ],
+            [
+              "platform",
+              "google_gemini",
+              true,
+              true,
+              false
+            ],
+            [
+              "med",
+              "google_gemini",
+              true,
+              true,
+              false
+            ],
+            [
+              "platform",
+              "groq",
+              true,
+              true,
+              false
+            ],
+            [
+              "med",
+              "groq",
+              true,
+              true,
+              false
+            ],
+            [
+              "platform",
+              "ollama",
+              true,
+              true,
+              false
+            ],
+            [
+              "med",
+              "ollama",
+              true,
+              true,
+              false
+            ],
+            [
+              "platform",
+              "openai",
+              true,
+              true,
+              false
+            ],
+            [
+              "med",
+              "openai",
+              true,
+              true,
+              false
+            ]
+          ]
+        }
+      },
+      {
+        "name": "agent/run",
+        "status": 200,
+        "rows": 1
+      }
+    ],
+    "errors": 0,
+    "http": 200,
+    "ui": {
+      "heading": true,
+      "buttons": 20,
+      "rows": 0,
+      "overflow": false,
+      "error": false,
+      "loading": false,
+      "enterprise": false,
+      "med": true
+    }
+  },
+  {
+    "label": "09",
+    "api": [
+      {
+        "name": "agent/run",
+        "status": 200,
+        "rows": 1
+      },
+      {
+        "name": "admin/ai/models",
+        "status": 200,
+        "rows": 35,
+        "facts": {
+          "enabled": 35,
+          "missingProvider": 0
+        }
+      },
+      {
+        "name": "admin/ai/providers",
+        "status": 200,
+        "rows": 6,
+        "facts": [
+          [
+            "anthropic",
+            true,
+            true,
+            5
+          ],
+          [
+            "google_gemini",
+            true,
+            true,
+            6
+          ],
+          [
+            "groq",
+            true,
+            true,
+            4
+          ],
+          [
+            "ollama",
+            true,
+            true,
+            11
+          ],
+          [
+            "openai",
+            true,
+            true,
+            6
+          ],
+          [
+            "other",
+            false,
+            false,
+            3
+          ]
+        ]
+      },
+      {
+        "name": "admin/ai/settings",
+        "status": 200
+      }
+    ],
+    "errors": 0,
+    "http": 200,
+    "ui": {
+      "heading": true,
+      "buttons": 75,
+      "rows": 35,
+      "overflow": false,
+      "error": false,
+      "loading": false,
+      "enterprise": false,
+      "med": false
+    }
+  },
+  {
+    "label": "10",
+    "api": [
+      {
+        "name": "agent/run",
+        "status": 200,
+        "rows": 1
+      },
+      {
+        "name": "admin/companies",
+        "status": 200,
+        "rows": 3,
+        "facts": {
+          "hasMed": true
+        }
+      },
+      {
+        "name": "admin/ai/models",
+        "status": 200,
+        "rows": 35,
+        "facts": {
+          "enabled": 35,
+          "missingProvider": 0
+        }
+      },
+      {
+        "name": "admin/ai/assignments",
+        "status": 200,
+        "rows": 16,
+        "facts": {
+          "global": 0,
+          "med": 8,
+          "missing": 0,
+          "secondary": 16
+        }
+      },
+      {
+        "name": "admin/ai/settings",
+        "status": 200
+      }
+    ],
+    "errors": 0,
+    "http": 200,
+    "ui": {
+      "heading": true,
+      "buttons": 28,
+      "rows": 0,
+      "overflow": false,
+      "error": false,
+      "loading": false,
+      "enterprise": false,
+      "med": false
+    }
+  },
+  {
+    "label": "11",
+    "api": [
+      {
+        "name": "agent/run",
+        "status": 200,
+        "rows": 1
+      },
+      {
+        "name": "admin/ai/budgets",
+        "status": 200,
+        "facts": {
+          "budgets": 1,
+          "enforced": 0
+        }
+      },
+      {
+        "name": "admin/ai/usage",
+        "status": 200,
+        "facts": {
+          "logs": 35,
+          "positive": 14,
+          "med": 0
+        }
+      }
+    ],
+    "errors": 0,
+    "http": 200,
+    "ui": {
+      "heading": true,
+      "buttons": 5,
+      "rows": 35,
+      "overflow": false,
+      "error": false,
+      "loading": false,
+      "enterprise": false,
+      "med": false
+    }
+  },
+  {
+    "label": "12",
+    "api": [
+      {
+        "name": "agent/run",
+        "status": 200,
+        "rows": 1
+      },
+      {
+        "name": "admin/data-sources",
+        "status": 200,
+        "facts": {
+          "total": 44,
+          "configuredOrInherited": [
+            [
+              "platform",
+              "google_places",
+              true,
+              true,
+              false
+            ],
+            [
+              "med",
+              "google_places",
+              true,
+              true,
+              true
+            ],
+            [
+              "platform",
+              "pagespeed",
+              true,
+              true,
+              false
+            ],
+            [
+              "med",
+              "pagespeed",
+              true,
+              true,
+              true
+            ],
+            [
+              "platform",
+              "apollo",
+              true,
+              true,
+              false
+            ],
+            [
+              "med",
+              "apollo",
+              true,
+              true,
+              true
+            ],
+            [
+              "platform",
+              "hunter",
+              true,
+              true,
+              false
+            ],
+            [
+              "med",
+              "hunter",
+              true,
+              true,
+              true
+            ],
+            [
+              "platform",
+              "youtube",
+              true,
+              true,
+              false
+            ],
+            [
+              "med",
+              "youtube",
+              true,
+              true,
+              true
+            ]
+          ]
+        }
+      }
+    ],
+    "errors": 0,
+    "http": 200,
+    "ui": {
+      "heading": true,
+      "buttons": 28,
+      "rows": 0,
+      "overflow": false,
+      "error": false,
+      "loading": false,
+      "enterprise": false,
+      "med": true
+    }
+  },
+  {
+    "label": "13",
+    "api": [
+      {
+        "name": "admin/social-campaigns",
+        "status": 200,
+        "facts": {
+          "count": 0,
+          "enabled": 0,
+          "med": 0
+        }
+      },
+      {
+        "name": "agent/run",
+        "status": 200,
+        "rows": 1
+      }
+    ],
+    "errors": 2,
+    "http": 200,
+    "ui": {
+      "heading": true,
+      "buttons": 5,
+      "rows": 0,
+      "overflow": false,
+      "error": false,
+      "loading": false,
+      "enterprise": false,
+      "med": true
+    }
+  },
+  {
+    "label": "14",
+    "api": [
+      {
+        "name": "agent/run",
+        "status": 200,
+        "rows": 1
+      }
+    ],
+    "errors": 0,
+    "http": 200,
+    "intercepted": true,
+    "ui": {
+      "heading": true,
+      "buttons": 2,
+      "rows": 0,
+      "overflow": false,
+      "error": false,
+      "loading": false,
+      "enterprise": false,
+      "med": false
+    }
+  },
+  {
+    "label": "15",
+    "api": [
+      {
+        "name": "agent/run",
+        "status": 200,
+        "rows": 1
+      },
+      {
+        "name": "admin/roles",
+        "status": 200,
+        "facts": {
+          "roles": 5,
+          "perms": 22
+        }
+      }
+    ],
+    "errors": 0,
+    "http": 200,
+    "ui": {
+      "heading": true,
+      "buttons": 1,
+      "rows": 0,
+      "overflow": false,
+      "error": false,
+      "loading": false,
+      "enterprise": false,
+      "med": false
+    }
+  },
+  {
+    "label": "16",
+    "api": [
+      {
+        "name": "agent/run",
+        "status": 200,
+        "rows": 1
+      },
+      {
+        "name": "audit-logs",
+        "status": 200,
+        "rows": 88
+      }
+    ],
+    "errors": 0,
+    "http": 200,
+    "ui": {
+      "heading": true,
+      "buttons": 3,
+      "rows": 0,
+      "overflow": false,
+      "error": false,
+      "loading": false,
+      "enterprise": false,
+      "med": false
+    }
+  },
+  {
+    "label": "17",
+    "api": [
+      {
+        "name": "agent/run",
+        "status": 200,
+        "rows": 1
+      },
+      {
+        "name": "admin/companies/item",
+        "status": 200,
+        "facts": {
+          "status": "ACTIVE",
+          "paused": false,
+          "ai": true,
+          "mode": "AI_WITH_APPROVAL",
+          "moduleCount": 14,
+          "profile": {
+            "onboarded": true,
+            "industry": true,
+            "website": true,
+            "description": true,
+            "products": 15,
+            "services": 0,
+            "active": 15,
+            "demos": 0,
+            "prices": 0,
+            "targets": true,
+            "pilot": true,
+            "dry": true
+          },
+          "leads": 0,
+          "sent": 0,
+          "won": 0
+        }
+      },
+      {
+        "name": "admin/companies/item/smtp",
+        "status": 200
+      },
+      {
+        "name": "software-outreach",
+        "status": 200
+      },
+      {
+        "name": "search-schedules",
+        "status": 200
+      },
+      {
+        "name": "admin/companies/item/ai-models",
+        "status": 200
+      }
+    ],
+    "errors": 0,
+    "http": 200,
+    "ui": {
+      "heading": true,
+      "buttons": 122,
+      "rows": 0,
+      "overflow": false,
+      "error": false,
+      "loading": false,
+      "enterprise": false,
+      "med": true
+    }
+  }
+]

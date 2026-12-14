@@ -3,8 +3,9 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { createHmac } from "crypto";
 import { prisma } from "@/lib/prisma";
-import { recordAudit } from "@/lib/activity";
+import { recordAudit, recordLeadActivity } from "@/lib/activity";
 import { checkSharedRateLimit } from "@/lib/rate-limit";
+import { handleBounceWebhook } from "@/lib/smtp";
 
 /**
  * Secure webhook receiver (Resend delivery events + generic signed webhooks).
@@ -56,13 +57,18 @@ export async function POST(req: NextRequest) {
   const eventId = String(body?.eventId ?? body?.id ?? `wh_${Date.now()}`);
   const type = String(body?.type ?? body?.event ?? "email.event");
 
-  // Resolve tenant via external message id if present (email), else platform-scoped.
+  // Resolve the message: internal id (legacy) or the provider message id
+  // stored in meta at dispatch (Master Phase 6).
   const externalMessageId = String(body?.data?.email_id ?? body?.email_id ?? body?.messageId ?? "");
-  let tenantId = "platform";
+  let relatedMessage: any = null;
   if (externalMessageId) {
-    const msg = await prisma.message.findUnique({ where: { id: externalMessageId }, select: { tenantId: true } }).catch(() => null);
-    if (msg) tenantId = msg.tenantId;
+    relatedMessage =
+      (await prisma.message.findUnique({ where: { id: externalMessageId } }).catch(() => null)) ??
+      (await prisma.message
+        .findFirst({ where: { meta: { path: ["providerMessageId"], equals: externalMessageId } } as any })
+        .catch(() => null));
   }
+  const tenantId = relatedMessage?.tenantId ?? "platform";
 
   const existing = await prisma.webhookEvent.findUnique({ where: { externalEventId: eventId } }).catch(() => null);
   if (existing) {
@@ -88,14 +94,98 @@ export async function POST(req: NextRequest) {
     metadata: { type, externalMessageId },
   }).catch(() => {});
 
-  // Example handling: mark related message bounced/failed if provider reports it
-  if (/bounce|fail/i.test(type) && externalMessageId) {
-    const msg = await prisma.message.findUnique({ where: { id: externalMessageId } }).catch(() => null);
-    if (msg && msg.status !== "sent") {
+  // Master Phase 6: delivery-state reconciliation from provider events.
+  // "delivered" is only ever set from a confirmed provider event — never
+  // from mere acceptance at send time.
+  if (relatedMessage && relatedMessage.status !== "delivered") {
+    const msg = relatedMessage;
+    const meta = { ...(msg.meta as object ?? {}), webhookEvent: type };
+    if (/delivered/i.test(type)) {
       await prisma.message.update({
-        where: { id: externalMessageId },
-        data: { status: "failed", meta: { ...(msg.meta as object ?? {}), webhookEvent: type } },
+        where: { id: msg.id },
+        data: { status: "delivered", meta: { ...meta, deliveryStatus: "delivered", deliveredAt: new Date().toISOString() } },
       });
+      // Master Phase 9: linked follow-up completes with a delivered outcome.
+      const followupTaskId = (msg.meta as any)?.followupTaskId;
+      if (followupTaskId) {
+        await prisma.followupTask
+          .updateMany({
+            where: { id: followupTaskId, tenantId: msg.tenantId },
+            data: { status: "completed", outcome: "delivered" },
+          })
+          .catch(() => {});
+      }
+      if (msg.leadId) {
+        await recordLeadActivity({
+          tenantId: msg.tenantId,
+          leadId: msg.leadId,
+          actorId: null,
+          activityType: "email_delivered",
+          payload: { messageId: msg.id, to: msg.toAddress, providerEvent: type },
+        }).catch(() => {});
+      }
+      await recordAudit({
+        tenantId: msg.tenantId,
+        actorType: "system",
+        action: "email.delivered",
+        category: "email",
+        targetType: "message",
+        targetId: msg.id,
+        metadata: { providerEvent: type, to: msg.toAddress },
+      }).catch(() => {});
+    } else if (/bounce|complain/i.test(type)) {
+      await prisma.message.update({
+        where: { id: msg.id },
+        data: { status: "bounced", meta: { ...meta, deliveryStatus: "bounced" } },
+      });
+      const followupTaskId = (msg.meta as any)?.followupTaskId;
+      if (followupTaskId) {
+        await prisma.followupTask
+          .updateMany({
+            where: { id: followupTaskId, tenantId: msg.tenantId },
+            data: { status: "failed", outcome: "bounced" },
+          })
+          .catch(() => {});
+      }
+      if (msg.toAddress) {
+        await handleBounceWebhook({
+          tenantId: msg.tenantId,
+          to: msg.toAddress,
+          bounceReason: /complain/i.test(type) ? "complaint" : "resend_bounced",
+        }).catch(() => {});
+      }
+      if (msg.leadId) {
+        await recordLeadActivity({
+          tenantId: msg.tenantId,
+          leadId: msg.leadId,
+          actorId: null,
+          activityType: "email_bounced",
+          payload: { messageId: msg.id, to: msg.toAddress, providerEvent: type },
+        }).catch(() => {});
+      }
+      await recordAudit({
+        tenantId: msg.tenantId,
+        actorType: "system",
+        action: "email.bounced",
+        category: "email",
+        targetType: "message",
+        targetId: msg.id,
+        metadata: { providerEvent: type, to: msg.toAddress },
+      }).catch(() => {});
+    } else if (/fail/i.test(type)) {
+      await prisma.message.update({
+        where: { id: msg.id },
+        data: { status: "failed", meta: { ...meta, deliveryStatus: "failed" } },
+      });
+      await recordAudit({
+        tenantId: msg.tenantId,
+        actorType: "system",
+        action: "email.failed",
+        category: "email",
+        targetType: "message",
+        targetId: msg.id,
+        metadata: { providerEvent: type, to: msg.toAddress },
+      }).catch(() => {});
     }
   }
 

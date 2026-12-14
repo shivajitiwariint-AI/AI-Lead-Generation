@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getAuthContext } from "@/lib/auth-helpers";
+import { authorizeTenant } from "@/lib/api-guard";
 import { prisma } from "@/lib/prisma";
 import { checkSharedRateLimit } from "@/lib/rate-limit";
 import { sanitizeMessageForClient } from "@/lib/email-attachments";
@@ -25,6 +26,8 @@ export async function GET(req: NextRequest) {
       { status: 401 }
     );
   }
+  const denied = authorizeTenant(ctx, { module: "emails", permission: "messages:read" });
+  if (denied) return denied;
 
   const rl = await checkSharedRateLimit(
     [`messages-list:tenant:${ctx.tenantId}`, `messages-list:user:${ctx.userId}`],
@@ -66,6 +69,8 @@ export async function POST(req: NextRequest) {
       { status: 401 }
     );
   }
+  const denied = authorizeTenant(ctx, { module: "emails", permission: "messages:send" });
+  if (denied) return denied;
 
   const rl = await checkSharedRateLimit(
     [`messages-create:tenant:${ctx.tenantId}`, `messages-create:user:${ctx.userId}`],
@@ -83,7 +88,34 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const data = messageSchema.parse(body);
 
-    // Default to draft - requires approval before sending
+    // Referenced lead/conversation must belong to this workspace.
+    if (data.leadId) {
+      const lead = await prisma.lead.findFirst({
+        where: { id: data.leadId, tenantId: ctx.tenantId! },
+        select: { id: true },
+      });
+      if (!lead) {
+        return NextResponse.json(
+          { error: { code: "NOT_FOUND", message: "Lead not found in this workspace" } },
+          { status: 404 }
+        );
+      }
+    }
+    if (data.conversationId) {
+      const conversation = await prisma.conversation.findFirst({
+        where: { id: data.conversationId, tenantId: ctx.tenantId! },
+        select: { id: true },
+      });
+      if (!conversation) {
+        return NextResponse.json(
+          { error: { code: "NOT_FOUND", message: "Conversation not found in this workspace" } },
+          { status: 404 }
+        );
+      }
+    }
+
+    // Default to draft - requires approval before sending. approvedBy is
+    // never accepted from the client; only the approval flow sets it.
     const message = await prisma.message.create({
       data: {
         tenantId: ctx.tenantId!,
@@ -92,7 +124,7 @@ export async function POST(req: NextRequest) {
         channel: data.channel,
         providerId: data.providerId ?? null,
         status: "draft",
-        approvedBy: data.approvedBy ?? null,
+        approvedBy: null,
       },
     });
 

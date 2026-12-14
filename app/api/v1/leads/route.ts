@@ -1,14 +1,20 @@
+import { canonicalIndustry } from "@/lib/industry";
+import { discoveryTemplates } from "@/lib/ai/industry-store";
 export const dynamic = "force-dynamic";
 
+import { logger } from "@/lib/logger";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getAuthContext } from "@/lib/auth-helpers";
+import { authorizeTenant } from "@/lib/api-guard";
+import { PlanLimitError, assertPlanCapacity, withTenantCapacityLock } from "@/lib/plan-limits";
 import { prisma } from "@/lib/prisma";
 import { checkSharedRateLimit } from "@/lib/rate-limit";
 import { recordAudit } from "@/lib/activity";
 
 const leadSchema = z.object({
   name: z.string().min(1, "Name is required"),
+  attributes:z.record(z.string().min(1).max(100),z.string().trim().min(1).max(250)).optional(),
   email: z.string().email().optional().nullable(),
   phone: z.string().optional().nullable(),
   company: z.string().optional().nullable(),
@@ -21,6 +27,13 @@ const leadSchema = z.object({
   ownerId: z.string().optional().nullable(),
 });
 
+async function leadFields(tenantId:string){
+  const company=await prisma.companyProfile.findUnique({where:{tenantId},select:{industry:true}});
+  const industry=canonicalIndustry(company?.industry);
+  const template=(await discoveryTemplates()).find(t=>t.enabled && t.industry===industry);
+  return {scope:tenantId,industry,fields:template?.fields??[],version:template?.version};
+}
+
 export async function GET(req: NextRequest) {
   const ctx = await getAuthContext();
   if (!ctx.isAuthenticated) {
@@ -29,6 +42,9 @@ export async function GET(req: NextRequest) {
       { status: 401 }
     );
   }
+  const denied = authorizeTenant(ctx, { module: "leads", permission: "leads:read" });
+  if (denied) return denied;
+  if(req.nextUrl.searchParams.get("schema")==="lead") return NextResponse.json(await leadFields(ctx.tenantId!),{headers:{"Cache-Control":"no-store"}});
 
   const rl = await checkSharedRateLimit(
     [`leads-list:tenant:${ctx.tenantId ?? ctx.userId}`, `leads-list:user:${ctx.userId}`],
@@ -48,6 +64,9 @@ export async function GET(req: NextRequest) {
   const search = searchParams.get("search") || "";
   const status = searchParams.get("status") || "";
   const source = searchParams.get("source") || "";
+  const dataOrigin = searchParams.get("dataOrigin") || "";
+  const verificationStatus = searchParams.get("verificationStatus") || "";
+  const discoveryType = searchParams.get("discoveryType") || "";
   const minRelevance = parseInt(searchParams.get("minRelevance") || "0", 10);
   const minQuality = parseInt(searchParams.get("minQuality") || "0", 10);
   const emailVerified = searchParams.get("emailVerified") === "true";
@@ -61,6 +80,9 @@ export async function GET(req: NextRequest) {
   if (minQuality > 0) where.dataQualityScore = { gte: minQuality };
   if (emailVerified) where.emailVerified = true;
   if (phoneVerified) where.phoneVerified = true;
+  if (dataOrigin) where.dataOrigin = dataOrigin;
+  if (verificationStatus) where.verificationStatus = verificationStatus;
+  if (discoveryType) where.discoveryType = discoveryType;
 
   if (search) {
     // MySQL/TiDB string comparisons are case-insensitive with the default
@@ -146,6 +168,8 @@ export async function POST(req: NextRequest) {
       { status: 403 }
     );
   }
+  const denied = authorizeTenant(ctx, { module: "leads", permission: "leads:write", activeSubscription:true });
+  if (denied) return denied;
 
   const rl = await checkSharedRateLimit(
     [`leads-create:tenant:${ctx.tenantId}`, `leads-create:user:${ctx.userId}`],
@@ -162,22 +186,41 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const data = leadSchema.parse(body);
+    const scope=ctx.tenantId!;
+    const invalid=()=>NextResponse.json({error:{message:"Invalid workspace, owner, source or lead fields. Reload before saving."}},{status:400});
+    if(body.scope && body.scope!==scope) return invalid();
+    if(data.ownerId && !await prisma.tenantUser.findFirst({where:{tenantId:scope,userId:data.ownerId,status:"ACTIVE"}})) return invalid();
+    if(data.sourceId && !await prisma.researchSource.findFirst({where:{tenantId:scope,id:data.sourceId,approved:true,NOT:{sourceType:{startsWith:"discovery_"}}}})) return invalid();
+    const schema=data.attributes?await leadFields(scope):null;
+    if(schema && (body.scope!==scope||body.sellerIndustry!==schema.industry||body.version!==schema.version||
+      Object.keys(data.attributes!).some(k=>!schema.fields.includes(k)))) return invalid();
 
-    const lead = await prisma.lead.create({
-      data: {
-        tenantId: ctx.tenantId!,
-        name: data.name,
-        email: data.email ?? null,
-        phone: data.phone ?? null,
-        company: data.company ?? null,
-        website: data.website ?? null,
-        industry: data.industry ?? null,
-        location: data.location ?? null,
-        requirement: data.requirement ?? null,
-        status: data.status ?? "new",
-        sourceId: data.sourceId ?? null,
-        ownerId: data.ownerId ?? ctx.userId,
-      },
+    const lead = await withTenantCapacityLock(ctx.tenantId!, async (tx) => {
+      await assertPlanCapacity(tx, ctx.tenantId!, "maxLeads");
+      const saved=await tx.lead.create({
+        data: {
+          tenantId: ctx.tenantId!,
+          name: data.name,
+          email: data.email ?? null,
+          phone: data.phone ?? null,
+          company: data.company ?? null,
+          website: data.website ?? null,
+          industry: data.industry ?? null,
+          location: data.location ?? null,
+          requirement: data.requirement ?? null,
+          status: data.status ?? "new",
+          sourceId: data.sourceId ?? null,
+          ownerId: data.ownerId ?? ctx.userId,
+          dataOrigin: "manual",
+          verificationStatus: "unverified",
+          discoveryType: "manual_imported",
+        },
+      });
+      if(schema && data.attributes && Object.keys(data.attributes).length){
+        await tx.leadSource.create({data:{tenantId:scope,leadId:saved.id,sourceType:"manual",
+          attribution:JSON.stringify({industry:schema.industry,version:schema.version,attributes:data.attributes})}});
+      }
+      return saved;
     });
 
     await prisma.leadActivity.create({
@@ -203,13 +246,19 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json(lead, { status: 201 });
   } catch (error: any) {
+    if (error instanceof PlanLimitError) {
+      return NextResponse.json(
+        { error: { code: error.code, message: error.message } },
+        { status: error.status }
+      );
+    }
     if (error.name === "ZodError") {
       return NextResponse.json(
         { error: { code: "VALIDATION_ERROR", message: error.message } },
         { status: 400 }
       );
     }
-    console.error("Create lead error:", error);
+    logger.error("Create lead error:", error);
     return NextResponse.json(
       { error: { code: "SERVER_ERROR", message: "Failed to create lead" } },
       { status: 500 }

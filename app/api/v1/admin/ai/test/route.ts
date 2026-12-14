@@ -5,21 +5,14 @@ import { z } from "zod";
 import { requireSuperAdmin } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { checkBudget, testModelConnection, type ModelTestResult } from "@/lib/ai-gateway";
+import { runWorkerEmbeddingTest } from "@/lib/ollama-worker";
 import { checkSharedRateLimit } from "@/lib/rate-limit";
 
-const MODULE_KEYS = [
-  "chatbot",
-  "lead_extraction",
-  "lead_qualification",
-  "company_research",
-  "complex_analysis",
-  "email_drafting",
-  "conversation_summary",
-  "embeddings",
-] as const;
+import { MODULE_KEYS, effectiveAssignment } from "@/lib/ai/assignments";
+import { validAssignmentScope, scopeSchema } from "@/lib/ai/assignment-store";
 
 const testSchema = z.object({
-  tenantId: z.string().optional().nullable(),
+  tenantId: scopeSchema,
   moduleKey: z.string().optional(),
   // Subset of modules to test. Used by "Test AI setup" to skip modules that
   // already have a result and avoid spending tokens twice.
@@ -47,10 +40,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const body = await req.json().catch(() => ({}));
+    const body = await req.json().catch(() => null);
     const data = testSchema.parse(body);
     const scope = data.tenantId ?? "platform";
 
+    if (!await validAssignmentScope(scope)) {
+      return NextResponse.json({ error: { message: "Company not found" } }, { status: 400 });
+    }
     const requestedKeys = data.moduleKey
       ? [data.moduleKey]
       : data.moduleKeys ?? [...MODULE_KEYS];
@@ -69,23 +65,16 @@ export async function POST(req: NextRequest) {
 
     // Scope-specific assignment wins; otherwise fall back to the platform default.
     const allAssignments = await prisma.aIModuleAssignment.findMany({
+      orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
       where: {
         moduleKey: { in: moduleKeys },
         OR: [{ tenantId: scope }, { tenantId: "platform" }, { tenantId: null }],
       },
     });
 
-    const selected = moduleKeys.map((moduleKey) => {
-      const scoped = allAssignments.find(
-        (a) => a.moduleKey === moduleKey && a.tenantId === scope
-      );
-      const platform = allAssignments.find(
-        (a) =>
-          a.moduleKey === moduleKey &&
-          (a.tenantId === "platform" || a.tenantId === null)
-      );
-      return { moduleKey, assignment: scoped ?? platform ?? null };
-    });
+    const selected = moduleKeys.map(moduleKey => ({
+      moduleKey, assignment: effectiveAssignment(allAssignments, moduleKey, scope),
+    }));
 
     const modelIds = new Set<string>();
     for (const { assignment } of selected) {
@@ -119,7 +108,10 @@ export async function POST(req: NextRequest) {
     };
 
     // Deduplicate provider calls: several modules can share the same model.
-    const uniqueModelIds = Array.from(modelIds).filter((id) => modelById.has(id));
+    // The embeddings model is tested with an embedding request instead.
+    const embeddingSelection = selected.find(s => s.moduleKey === "embeddings");
+    const embeddingModelId = embeddingSelection?.assignment?.modelId ?? null;
+    const uniqueModelIds = Array.from(modelIds).filter(id => id !== embeddingModelId && modelById.has(id));
     const testResults = new Map<string, ModelTestResult>();
     await Promise.all(
       uniqueModelIds.map(async (id) => {
@@ -130,11 +122,94 @@ export async function POST(req: NextRequest) {
       })
     );
 
+    let embeddingResult: {
+      status: "working" | "failed" | "unassigned";
+      dimensions: number | null;
+      sample: number[];
+      error?: string;
+      latencyMs?: number | null;
+      usedModel: ModelRef | null;
+    } | null = null;
+    if (embeddingSelection) {
+      const assignment = embeddingSelection.assignment;
+      if (!assignment) {
+        embeddingResult = {
+          status: "unassigned",
+          dimensions: null,
+          sample: [],
+          error: "No model assigned to this module",
+          usedModel: null,
+        };
+      } else {
+        const model = modelById.get(assignment.modelId);
+        const provider = model ? providerById.get(model.providerId) : null;
+        if (!model || !provider) {
+          embeddingResult = {
+            status: "failed",
+            dimensions: null,
+            sample: [],
+            error: "Assigned embedding model no longer exists",
+            usedModel: modelRef(assignment.modelId),
+          };
+        } else if (provider.providerKey !== "ollama") {
+          embeddingResult = {
+            status: "failed",
+            dimensions: null,
+            sample: [],
+            error: "Embedding tests are only implemented for the local Ollama worker.",
+            usedModel: modelRef(model.id),
+          };
+        } else {
+          const embedding = await runWorkerEmbeddingTest({
+            tenantId: scope,
+            actorId: ctx.userId,
+            modelKey: model.modelKey,
+          });
+          embeddingResult = {
+            status: embedding.ok ? "working" : "failed",
+            dimensions: embedding.dimensions,
+            sample: embedding.sample,
+            error: embedding.ok ? undefined : embedding.error ?? "Embedding generation failed",
+            latencyMs: embedding.latencyMs,
+            usedModel: modelRef(model.id),
+          };
+        }
+      }
+    }
+
     const modules = selected.map(({ moduleKey, assignment }) => {
       const primary = assignment ? modelRef(assignment.modelId) : null;
       const fallback = assignment?.fallbackModelId
         ? modelRef(assignment.fallbackModelId)
         : null;
+
+      // Embeddings: verified with a real /api/embed run through the worker.
+      if (moduleKey === "embeddings") {
+        if (!embeddingResult) {
+          return {
+            moduleKey,
+            status: "unassigned" as const,
+            primary,
+            fallback: null,
+            usedModel: null,
+            error: "No embedding model assigned",
+          };
+        }
+        return {
+          moduleKey,
+          status: embeddingResult.status,
+          primary,
+          fallback: null,
+          usedModel: embeddingResult.usedModel,
+          latencyMs: embeddingResult.latencyMs ?? undefined,
+          inputTokens: 0,
+          outputTokens: 0,
+          sample: embeddingResult.dimensions
+            ? `Embedding OK · ${embeddingResult.dimensions} dimensions · [${embeddingResult.sample.join(", ")}]`
+            : undefined,
+          error: embeddingResult.error,
+        };
+      }
 
       if (!assignment) {
         return {

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { SmtpCard } from "@/components/smtp-card";
 import { DataSourcesCard } from "@/components/data-sources-card";
 import { AiCredentialsCard } from "@/components/ai-credentials-card";
+import { WhatsAppCard } from "@/components/whatsapp-card";
 import { Cpu, Mail, MessageCircle, Globe, Webhook, Bot, Plug, Database, KeyRound } from "lucide-react";
 import Link from "next/link";
 
@@ -19,13 +20,6 @@ type PlannedIntegration = {
 };
 
 const PLANNED: PlannedIntegration[] = [
-  {
-    name: "WhatsApp Business",
-    description: "Reply to leads and send follow-ups directly from WhatsApp.",
-    category: "Messaging",
-    icon: <MessageCircle className="h-5 w-5" />,
-    accent: "bg-emerald/10 text-emerald",
-  },
   {
     name: "Webhooks",
     description: "Push lead and conversation events to your own endpoints.",
@@ -137,6 +131,21 @@ export default function IntegrationsPage() {
           )}
 
           <SmtpCard />
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <MessageCircle className="h-4 w-4 text-muted-foreground" /> WhatsApp Business
+              </CardTitle>
+              <CardDescription>
+                Receive WhatsApp replies and answer them through the approval queue. Real messages
+                are sent only with your own Cloud API credentials.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <WhatsAppCard />
+            </CardContent>
+          </Card>
 
           <Card>
             <CardHeader>

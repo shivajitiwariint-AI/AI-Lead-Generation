@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthContext } from "@/lib/auth-helpers";
+import { authorizeTenant } from "@/lib/api-guard";
 import { prisma } from "@/lib/prisma";
 
 export async function GET(req: NextRequest) {
@@ -12,6 +13,8 @@ export async function GET(req: NextRequest) {
       { status: 401 }
     );
   }
+  const denied = authorizeTenant(ctx, { module: "follow-ups", permission: "leads:read" });
+  if (denied) return denied;
   const { searchParams } = new URL(req.url);
   const status = searchParams.get("status") || undefined;
   const rows = await prisma.followupTask.findMany({
@@ -39,6 +42,11 @@ export async function GET(req: NextRequest) {
     dueToday: rows.filter((r) => r.status === "pending" && r.dueAt <= new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59)).length,
     overdue: rows.filter((r) => r.status === "pending" && r.dueAt < now).length,
     pending: rows.filter((r) => r.status === "pending").length,
+    draftGenerated: rows.filter((r) => r.status === "draft_generated").length,
+    pendingApproval: rows.filter((r) => r.status === "pending_approval").length,
+    approved: rows.filter((r) => r.status === "approved").length,
+    sent: rows.filter((r) => r.status === "sent").length,
+    failed: rows.filter((r) => r.status === "failed").length,
     completed: rows.filter((r) => r.status === "completed").length,
     canceled: rows.filter((r) => r.status === "canceled").length,
   };

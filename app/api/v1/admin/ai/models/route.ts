@@ -13,10 +13,16 @@ const modelSchema = z.object({
   enabled: z.boolean().default(true),
 });
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
     await requireSuperAdmin();
 
+    const tenantId = req.nextUrl.searchParams.get("tenantId");
+    const disabled = new Set(tenantId && tenantId !== "platform"
+      ? (await prisma.aITenantModel.findMany({
+          where: { tenantId, enabled: false }, select: { modelId: true },
+        })).map(row => row.modelId)
+      : []);
     const models = await prisma.aIModel.findMany({
       orderBy: [{ displayName: "asc" }],
     });
@@ -35,6 +41,7 @@ export async function GET() {
         });
         return {
           ...model,
+          tenantEnabled: !disabled.has(model.id),
           provider,
         };
       })

@@ -13,6 +13,7 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "ai:defaults": "node scripts/set-default-ai-assignments.js",
+    "catalogue:medhavya": "node scripts/setup-medhavya-catalogue.js",
     "postinstall": "prisma generate"
   },
   "dependencies": {

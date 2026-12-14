@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getAuthContext } from "@/lib/auth-helpers";
+import { authorizeTenant } from "@/lib/api-guard";
 import { prisma } from "@/lib/prisma";
 import { encryptSecret, maskSecret, decryptSecret } from "@/lib/encryption";
 import { verifySmtp } from "@/lib/smtp";
@@ -49,6 +50,8 @@ export async function GET() {
     );
   }
   if (!canManage(ctx)) return forbidden();
+  const denied = authorizeTenant(ctx, { module: "integrations" });
+  if (denied) return denied;
 
   const config = await prisma.smtpConfig.findUnique({ where: { tenantId: ctx.tenantId } });
   if (!config) return NextResponse.json({ configured: false });
@@ -82,6 +85,8 @@ export async function PUT(req: NextRequest) {
     );
   }
   if (!canManage(ctx)) return forbidden();
+  const denied = authorizeTenant(ctx, { module: "integrations" });
+  if (denied) return denied;
 
   const rl = await checkSharedRateLimit(
     [`smtp-save:tenant:${ctx.tenantId}`, `smtp-save:user:${ctx.userId}`],
@@ -189,6 +194,8 @@ export async function POST(req: NextRequest) {
     );
   }
   if (!canManage(ctx)) return forbidden();
+  const denied = authorizeTenant(ctx, { module: "integrations" });
+  if (denied) return denied;
 
   try {
     const body = await req.json().catch(() => ({}));

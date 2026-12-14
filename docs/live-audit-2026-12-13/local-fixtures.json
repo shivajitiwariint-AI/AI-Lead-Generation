@@ -1,0 +1,14 @@
+{
+  "explicitNull": 0,
+  "absent": null,
+  "negative": null,
+  "oneRequestOnLimitOne": {
+    "withinBudget": false,
+    "enforce": false,
+    "willBlock": false
+  },
+  "unverifiedManualEligible": true,
+  "missingSubBlocked": false,
+  "internalSuspendedBlocked": true,
+  "internalCanceledBlocked": false
+}

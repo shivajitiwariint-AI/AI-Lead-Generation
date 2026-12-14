@@ -7,6 +7,15 @@ import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { checkRateLimit, recordFailure, recordSuccess } from "@/lib/rate-limit";
 import { recordAudit } from "@/lib/activity";
+import { isSecureAuthUrl } from "@/lib/auth-url";
+
+const configuredAppUrl =
+  process.env.NEXTAUTH_URL?.trim() ||
+  process.env.APP_URL?.trim() ||
+  "";
+const useSecureAuthCookies =
+  process.env.NODE_ENV === "production" &&
+  isSecureAuthUrl(configuredAppUrl);
 
 export const authOptions: NextAuthOptions = {
   adapter: PrismaAdapter(prisma),
@@ -172,38 +181,38 @@ export const authOptions: NextAuthOptions = {
   cookies: {
     sessionToken: {
       name:
-        process.env.NODE_ENV === "production"
+        useSecureAuthCookies
           ? "__Secure-next-auth.session-token"
           : "next-auth.session-token",
       options: {
         httpOnly: true,
         sameSite: "lax",
         path: "/",
-        secure: process.env.NODE_ENV === "production",
+        secure: useSecureAuthCookies,
       },
     },
     callbackUrl: {
       name:
-        process.env.NODE_ENV === "production"
+        useSecureAuthCookies
           ? "__Secure-next-auth.callback-url"
           : "next-auth.callback-url",
       options: {
         httpOnly: true,
         sameSite: "lax",
         path: "/",
-        secure: process.env.NODE_ENV === "production",
+        secure: useSecureAuthCookies,
       },
     },
     csrfToken: {
       name:
-        process.env.NODE_ENV === "production"
+        useSecureAuthCookies
           ? "__Host-next-auth.csrf-token"
           : "next-auth.csrf-token",
       options: {
         httpOnly: true,
         sameSite: "lax",
         path: "/",
-        secure: process.env.NODE_ENV === "production",
+        secure: useSecureAuthCookies,
       },
     },
   },

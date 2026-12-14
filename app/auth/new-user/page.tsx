@@ -14,7 +14,7 @@ export default function NewUserPage() {
           Your account has been created. Please set up your company workspace.
         </p>
         <div className="mt-8">
-          <Link href="/dashboard" className="text-primary font-medium hover:underline">
+          <Link href="/dashboard" className="text-primary font-medium ">
             Go to dashboard
           </Link>
         </div>

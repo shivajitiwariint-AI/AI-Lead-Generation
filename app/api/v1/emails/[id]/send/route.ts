@@ -2,8 +2,10 @@ export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthContext } from "@/lib/auth-helpers";
+import { authorizeTenant } from "@/lib/api-guard";
 import { prisma } from "@/lib/prisma";
 import { sendEmail } from "@/lib/ai/email";
+import { sendWhatsAppMessage } from "@/lib/whatsapp";
 import { checkSharedRateLimit } from "@/lib/rate-limit";
 import { sanitizeMessageForClient } from "@/lib/email-attachments";
 
@@ -15,6 +17,8 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       { status: 401 }
     );
   }
+  const denied = authorizeTenant(ctx, { module: "emails", permission: "messages:send" });
+  if (denied) return denied;
 
   // Email sending cap: 100 / hour / tenant (shared via Redis when available)
   const rl = await checkSharedRateLimit(
@@ -30,12 +34,32 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   }
 
   try {
-    const result = await sendEmail({
-      tenantId: ctx.tenantId,
-      messageId: params.id,
-      actorId: ctx.userId,
-      actorType: "user",
+    const existing = await prisma.message.findFirst({
+      where: { id: params.id, tenantId: ctx.tenantId },
+      select: { channel: true },
     });
+    if (!existing) {
+      return NextResponse.json(
+        { error: { code: "NOT_FOUND", message: "Message not found" } },
+        { status: 404 }
+      );
+    }
+
+    // One approval lifecycle for every outbound channel: WhatsApp messages
+    // are dispatched by the same endpoint after human approval.
+    const result =
+      existing.channel === "whatsapp"
+        ? await sendWhatsAppMessage({
+            tenantId: ctx.tenantId,
+            messageId: params.id,
+            actorId: ctx.userId,
+          })
+        : await sendEmail({
+            tenantId: ctx.tenantId,
+            messageId: params.id,
+            actorId: ctx.userId,
+            actorType: "user",
+          });
     const message = await prisma.message.findUnique({ where: { id: params.id } });
     return NextResponse.json({
       ...result,

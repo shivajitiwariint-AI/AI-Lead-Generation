@@ -1,5 +1,6 @@
 "use client";
 
+import { appAlert, appConfirm, appPrompt } from "@/components/app-dialogs";
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -30,7 +31,7 @@ import { SoftwareOutreachCard } from "@/components/software-outreach-card";
 import { CompanyAIModelsCard } from "@/components/company-ai-models-card";
 import { SmtpCard } from "@/components/smtp-card";
 import { toast } from "sonner";
-import { formatIndustry } from "@/lib/industry";
+import { canonicalIndustry, formatIndustry } from "@/lib/industry";
 import { humanizeCode, titleCaseWords } from "@/lib/humanize";
 import { DEFAULT_ENABLED_MODULES } from "@/lib/module-access";
 
@@ -159,7 +160,7 @@ export default function AdminCompanyDetailPage() {
   };
 
   const deleteCompany = async () => {
-    if (!confirm(`Delete company "${data?.company?.name}"? This removes all its data (leads, emails, users, AI usage). This cannot be undone.`)) return;
+    if (!await appConfirm(`Delete company "${data?.company?.name}"? This removes all its data (leads, emails, users, AI usage). This cannot be undone.`)) return;
     setDeleting(true);
     try {
       const res = await fetch(`/api/v1/admin/companies/${id}`, { method: "DELETE" });
@@ -175,7 +176,7 @@ export default function AdminCompanyDetailPage() {
   };
 
   const deactivateCompany = async () => {
-    if (!confirm(`Deactivate "${data?.company?.name}"? You can delete it once it is inactive.`)) return;
+    if (!await appConfirm(`Deactivate "${data?.company?.name}"? You can delete it once it is inactive.`)) return;
     setDeactivating(true);
     try {
       const res = await fetch(`/api/v1/admin/companies/${id}`, {
@@ -200,7 +201,7 @@ export default function AdminCompanyDetailPage() {
     );
   };
 
-  if (loading) {
+  if (loading && !data) {
     return (
       <div className="flex items-center justify-center h-64">
         <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
@@ -314,7 +315,7 @@ export default function AdminCompanyDetailPage() {
       <Card>
         <CardHeader>
           <CardTitle>Company members</CardTitle>
-          <CardDescription>Reset a member's password</CardDescription>
+          <CardDescription>Reset a member&apos;s password</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           {members.length === 0 && <p className="text-sm text-muted-foreground">No members.</p>}
@@ -360,11 +361,9 @@ export default function AdminCompanyDetailPage() {
       </Card>
 
       {(() => {
-        const ind = (profile?.industry ?? "").toLowerCase();
-        const isRE = /real/.test(ind);
-        const isSW = /(software|it|agency|technology|development)/.test(ind);
-        const showRE = isRE || (!isRE && !isSW);
-        const showSW = isSW || (!isRE && !isSW);
+        const ind = canonicalIndustry(profile?.industry);
+        const showRE = ind === "realestate";
+        const showSW = ind === "softwareit";
         return (
           <>
             <Card>
@@ -408,7 +407,7 @@ export default function AdminCompanyDetailPage() {
             {showSW && <SoftwareOutreachCard tenantId={id} />}
             {!showRE && !showSW && (
               <p className="text-sm text-muted-foreground">
-                No industry-specific outreach pack for “{formatIndustry(profile?.industry)}”. Update Industry in onboarding to enable Real Estate or Software AI.
+                No industry-specific outreach pack for “{formatIndustry(profile?.industry)}”.
               </p>
             )}
           </>

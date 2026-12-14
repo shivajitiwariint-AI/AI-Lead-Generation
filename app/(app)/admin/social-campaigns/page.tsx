@@ -1,5 +1,6 @@
 "use client";
 
+import { appAlert, appConfirm, appPrompt } from "@/components/app-dialogs";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -48,7 +49,6 @@ interface Config {
   appSecretSet: boolean;
   accessTokenSet: boolean;
   verifyTokenSet: boolean;
-  verifyToken: string | null;
   enabled: boolean;
   updatedAt: string;
 }
@@ -118,6 +118,7 @@ export default function SocialCampaignsPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          id: editingId ?? undefined,
           tenantId: form.tenantId,
           platform: form.platform,
           name: form.name.trim(),
@@ -129,16 +130,12 @@ export default function SocialCampaignsPage() {
           appSecret: form.appSecret || null,
           accessToken: form.accessToken || null,
           verifyToken: form.verifyToken || null,
-          enabled: true,
+          enabled: editingId ? configs.find(c => c.id === editingId)?.enabled : true,
         }),
       });
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.error?.message || "Could not save connection");
-      toast.success(
-        data.verifyToken
-          ? `Saved. Verify token: ${data.verifyToken}`
-          : "Connection saved. Existing secrets were kept."
-      );
+      toast.success("Connection saved");
       setForm({
         ...EMPTY_FORM,
         tenantId: form.tenantId,
@@ -169,7 +166,7 @@ export default function SocialCampaignsPage() {
   };
 
   const remove = async (config: Config) => {
-    if (!confirm(`Remove the ${config.name} connection?`)) return;
+    if (!await appConfirm(`Remove the ${config.name} connection?`)) return;
     try {
       const res = await fetch(
         `/api/v1/admin/social-campaigns?id=${encodeURIComponent(config.id)}`,
@@ -232,7 +229,12 @@ export default function SocialCampaignsPage() {
               <Label>Company</Label>
               <Select
                 value={form.tenantId}
-                onValueChange={(value) => setForm({ ...form, tenantId: value })}
+                disabled={saving}
+                onValueChange={(value) => {
+                  if (!value || value === form.tenantId) return;
+                  setEditingId(null);
+                  setForm({ ...EMPTY_FORM, tenantId: value, platform: form.platform });
+                }}
               >
                 <SelectTrigger>
                   <SelectValue placeholder="Select a company" />
@@ -250,7 +252,12 @@ export default function SocialCampaignsPage() {
               <Label>Platform</Label>
               <Select
                 value={form.platform}
-                onValueChange={(value) => setForm({ ...form, platform: value })}
+                disabled={saving}
+                onValueChange={(value) => {
+                  if (!value || value === form.platform) return;
+                  setEditingId(null);
+                  setForm({ ...EMPTY_FORM, tenantId: form.tenantId, platform: value });
+                }}
               >
                 <SelectTrigger>
                   <SelectValue />
@@ -323,7 +330,7 @@ export default function SocialCampaignsPage() {
             <div className="space-y-2 md:col-span-2">
               <Label>Verify token</Label>
               <Input
-                value={form.verifyToken}
+                autoComplete="off" value={form.verifyToken}
                 onChange={(e) => setForm({ ...form, verifyToken: e.target.value })}
                 placeholder="Paste the same token into the platform webhook setup"
               />
@@ -421,14 +428,10 @@ export default function SocialCampaignsPage() {
                         Verify token
                       </Badge>
                     </div>
-                    {config.verifyToken && (
-                      <p className="text-xs text-muted-foreground">
-                        Verify token: <code>{config.verifyToken}</code>
-                      </p>
-                    )}
+
                   </div>
                   <div className="flex gap-2">
-                    <Button variant="outline" size="sm" onClick={() => edit(config)}>
+                    <Button variant="outline" size="sm" disabled={saving} onClick={() => edit(config)}>
                       Edit
                     </Button>
                     <Button variant="destructive" size="sm" onClick={() => remove(config)}>

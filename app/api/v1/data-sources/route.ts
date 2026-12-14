@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 
 import { NextResponse } from "next/server";
 import { getAuthContext } from "@/lib/auth-helpers";
+import { authorizeTenant } from "@/lib/api-guard";
 import { listDataSourceStatus } from "@/lib/data-sources";
 
 export async function GET() {
@@ -12,6 +13,8 @@ export async function GET() {
       { status: 401 }
     );
   }
+  const denied = authorizeTenant(ctx, { module: "integrations", permission: "integrations:read" });
+  if (denied) return denied;
 
   const all = await listDataSourceStatus(ctx.tenantId);
   // Return the full status (including masked keys) so company-facing cards can

@@ -43,9 +43,12 @@ const FILTERS = [
   "pending_review",
   "draft",
   "approved",
+  "provider_accepted",
+  "delivered",
   "sent",
   "simulated",
   "bounced",
+  "failed",
   "rejected",
 ] as const;
 
@@ -129,7 +132,7 @@ export default function EmailsPage() {
     }
   };
 
-  if (loading) {
+  if (loading && emails.length === 0) {
     return (
       <div className="flex items-center justify-center h-64">
         <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />

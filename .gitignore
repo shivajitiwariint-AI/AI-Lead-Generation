@@ -3,6 +3,8 @@
 .env.development.local
 .env.test.local
 .env.production.local
+.worker.env
+.worker.pid
 
 node_modules/
 .next/

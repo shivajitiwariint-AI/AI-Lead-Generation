@@ -3,11 +3,13 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getAuthContext } from "@/lib/auth-helpers";
+import { authorizeTenant } from "@/lib/api-guard";
 import { prisma } from "@/lib/prisma";
 import { recordAudit, recordLeadActivity } from "@/lib/activity";
 
 const patchSchema = z.object({
   status: z.enum(["completed", "canceled", "pending"]),
+  outcome: z.string().max(500).optional(),
 });
 
 export async function PATCH(
@@ -21,13 +23,22 @@ export async function PATCH(
       { status: 401 }
     );
   }
+  const denied = authorizeTenant(ctx, { module: "follow-ups", permission: "leads:write" });
+  if (denied) return denied;
   try {
-    const { status } = patchSchema.parse(await req.json());
+    const { status, outcome } = patchSchema.parse(await req.json());
     const existing = await prisma.followupTask.findFirst({ where: { id: params.id, tenantId: ctx.tenantId } });
     if (!existing) {
       return NextResponse.json({ error: { code: "NOT_FOUND", message: "Follow-up not found" } }, { status: 404 });
     }
-    const updated = await prisma.followupTask.update({ where: { id: params.id }, data: { status } });
+    // Master Phase 9: manual completion always records an outcome.
+    const updated = await prisma.followupTask.update({
+      where: { id: params.id },
+      data: {
+        status,
+        outcome: outcome ?? (status === "completed" ? "completed_manually" : status === "canceled" ? "canceled_manually" : null),
+      },
+    });
     await Promise.all([
       recordLeadActivity({
         tenantId: ctx.tenantId,

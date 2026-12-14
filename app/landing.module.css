@@ -662,6 +662,58 @@
 .footerStart { display: inline-flex; align-items: center; gap: .25rem; margin-top: .25rem; border: 1px solid #177561; border-radius: .45rem; background: #0c3b35; padding: .24rem .36rem; }
 .footerBottom { margin-top: .8rem; border-top: 1px solid #14303a; padding-top: .5rem; color: #9ebac5; font-size: .65rem; }
 
+/* "Product of Medhavya" badge — bottom right, animated highlight. */
+.medhavya {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  overflow: hidden;
+  margin-top: .42rem;
+  border: 1px solid #1f6b5e;
+  border-radius: 2rem;
+  background: linear-gradient(110deg, #072a24, #0c463b 45%, #072a24);
+  padding: .42rem .92rem;
+  color: #d6fff4;
+  font-size: .76rem;
+  font-weight: var(--weight-label);
+  letter-spacing: .02em;
+  white-space: nowrap;
+  animation: medhavyaPulse 3.4s ease-in-out infinite;
+}
+.medhavya::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 28%, #b6ffe64d 46%, transparent 64%);
+  transform: translateX(-135%);
+  animation: medhavyaShine 3.8s ease-in-out infinite;
+  pointer-events: none;
+}
+.medhavya strong { color: #58ffd1; font-weight: 700; letter-spacing: .015em; }
+.medhavyaDot {
+  width: .46rem;
+  height: .46rem;
+  flex: none;
+  border-radius: 50%;
+  background: #45ffc0;
+  box-shadow: 0 0 0 .17rem #45ffc026, 0 0 .45rem #45ffc0;
+  animation: medhavyaBlink 2.6s ease-in-out infinite;
+}
+
+@keyframes medhavyaShine {
+  0%, 55% { transform: translateX(-135%); }
+  85%, 100% { transform: translateX(135%); }
+}
+@keyframes medhavyaPulse {
+  0%, 100% { border-color: #1f6b5e; box-shadow: 0 0 0 0 #22ffc21f, 0 0 6px #0bf0aa1f; }
+  50% { border-color: #3ac9a6; box-shadow: 0 0 0 .28rem #22ffc214, 0 0 12px #0bf0aa3d; }
+}
+@keyframes medhavyaBlink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .42; }
+}
+
 @keyframes arrival {
   from { opacity: 0; transform: translateY(9px); }
   to { opacity: 1; transform: translateY(0); }

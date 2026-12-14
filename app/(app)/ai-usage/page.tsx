@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -57,36 +57,54 @@ export default function AIUsagePage() {
   const [budgetForm, setBudgetForm] = useState({ monthlyTokenLimit: "", monthlyCostLimit: "", alertThreshold: "0.8", enforce: false });
   const [savingBudget, setSavingBudget] = useState(false);
   const [scope, setScope] = useState<"platform" | string>("platform");
+  const [companies, setCompanies] = useState<Array<{ id: string; name: string }>>([]);
 
+  // Real workspace list - never a hardcoded company.
+  useEffect(() => {
+    fetch("/api/v1/admin/companies", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        const rows = Array.isArray(json?.data) ? json.data : [];
+        setCompanies(
+          rows
+            .map((row: any) => ({ id: String(row.id), name: String(row.name) }))
+            .sort((a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name))
+        );
+      })
+      .catch(() => setCompanies([]));
+  }, []);
+
+  const loadId = useRef(0);
+  const [loadedScope, setLoadedScope] = useState("");
+  const budgetLocked = savingBudget || loadedScope !== scope;
   const loadBudget = useCallback(async (tenantId?: string) => {
+    const id = ++loadId.current;
+    setLoadedScope("");
+    setBudget(null);
+    setBudgetForm({ monthlyTokenLimit: "", monthlyCostLimit: "", alertThreshold: "0.8", enforce: false });
     try {
-      const qs = tenantId ? `?tenantId=${encodeURIComponent(tenantId)}` : "";
-      const res = await fetch(`/api/v1/admin/ai/budgets${qs}`);
-      if (!res.ok) return;
-      const d = await res.json();
-      const row = Array.isArray(d.budgets) ? d.budgets.find((b: any) => b.tenantId === (tenantId ?? null)) ?? d.budgets[0] : null;
-      setBudget(row ?? d.status ?? null);
-      if (row) {
-        setBudgetForm({
-          monthlyTokenLimit: row.monthlyTokenLimit != null ? String(row.monthlyTokenLimit) : "",
-          monthlyCostLimit: row.monthlyCostLimit != null ? String(row.monthlyCostLimit) : "",
-          alertThreshold: String(row.alertThreshold ?? 0.8),
-          enforce: !!row.enforce,
-        });
-      } else if (d.status) {
-        setBudgetForm({
-          monthlyTokenLimit: d.status.tokenLimit != null ? String(d.status.tokenLimit) : "",
-          monthlyCostLimit: d.status.budgetLimit != null ? String(d.status.budgetLimit) : "",
-          alertThreshold: String(d.status.alertThreshold ?? 0.8),
-          enforce: !!d.status.enforce,
-        });
-      }
+      const qs = tenantId ? "?tenantId=" + encodeURIComponent(tenantId) : "";
+      const res = await fetch("/api/v1/admin/ai/budgets" + qs, { cache: "no-store" });
+      if (!res.ok) throw new Error();
+      const data = await res.json();
+      if (id !== loadId.current) return;
+      const row = data.budgets.find((b: any) => b.tenantId === (tenantId ?? null)) ??
+        data.budgets.find((b: any) => b.tenantId === null);
+      setBudget(data.status);
+      setBudgetForm({
+        monthlyTokenLimit: String(row?.monthlyTokenLimit ?? ""),
+        monthlyCostLimit: String(row?.monthlyCostLimit ?? ""),
+        alertThreshold: String(row?.alertThreshold ?? 0.8),
+        enforce: !!row?.enforce,
+      });
+      setLoadedScope(tenantId ?? "platform");
     } catch {
-      /* ignore */
+      if (id === loadId.current) toast.error("Could not load limits for this scope. Refresh to retry.");
     }
   }, []);
 
   const saveBudget = async () => {
+    if (budgetLocked) return;
     setSavingBudget(true);
     try {
       const res = await fetch("/api/v1/admin/ai/budgets", {
@@ -96,14 +114,14 @@ export default function AIUsagePage() {
           tenantId: scope === "platform" ? undefined : scope,
           monthlyTokenLimit: budgetForm.monthlyTokenLimit ? Number(budgetForm.monthlyTokenLimit) : null,
           monthlyCostLimit: budgetForm.monthlyCostLimit ? Number(budgetForm.monthlyCostLimit) : null,
-          alertThreshold: Number(budgetForm.alertThreshold) || 0.8,
+          alertThreshold: Number(budgetForm.alertThreshold || "0.8"),
           enforce: budgetForm.enforce,
         }),
       });
       const d = await res.json().catch(() => null);
       if (!res.ok) throw new Error(d?.error?.message || "Save failed");
       toast.success("Usage limits saved");
-      loadBudget(scope === "platform" ? undefined : scope);
+      await loadBudget(scope === "platform" ? undefined : scope);
     } catch (e: any) {
       toast.error(e.message || "Save failed");
     } finally {
@@ -121,13 +139,11 @@ export default function AIUsagePage() {
       else if (selectedPeriod === "30d") start.setDate(now.getDate() - 30);
       else if (selectedPeriod === "90d") start.setMonth(now.getMonth() - 3);
 
+      if (scope !== "platform") params.set("tenantId", scope);
       params.set("startDate", start.toISOString());
       params.set("endDate", now.toISOString());
 
-      const res = await fetch(
-        `/api/v1/admin/ai/usage?${params.toString()}`,
-        { headers: { "X-Tenant-Id": "default-tenant-id" } }
-      );
+      const res = await fetch(`/api/v1/admin/ai/usage?${params.toString()}`);
 
       if (res.ok) {
         const data = await res.json();
@@ -140,7 +156,7 @@ export default function AIUsagePage() {
     } finally {
       setLoading(false);
     }
-  }, [selectedPeriod]);
+  }, [selectedPeriod, scope]);
 
   useEffect(() => {
     fetchUsage();
@@ -159,7 +175,7 @@ export default function AIUsagePage() {
     }).format(amount);
   };
 
-  if (loading) {
+  if (loading && usage.length === 0 && !summary) {
     return (
       <div className="w-full">
         <div className="flex items-center justify-center h-64">
@@ -236,37 +252,42 @@ export default function AIUsagePage() {
               <Label className="text-xs">Scope</Label>
               <select
                 className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                disabled={savingBudget}
                 value={scope}
                 onChange={(e) => setScope(e.target.value as any)}
                 title="Limit applies to"
               >
                 <option value="platform">Platform (default)</option>
-                <option value="b85fcf2b-4820-48ed-b6b3-06c0b29a0d76">IBM (company)</option>
+                {companies.map((company) => (
+                  <option key={company.id} value={company.id}>
+                    {company.name} (company)
+                  </option>
+                ))}
               </select>
             </div>
             <div className="space-y-1">
               <Label className="text-xs">Monthly tokens</Label>
-              <Input value={budgetForm.monthlyTokenLimit} onChange={(e) => setBudgetForm({ ...budgetForm, monthlyTokenLimit: e.target.value })} placeholder="1000000" className="w-36" />
+              <Input disabled={budgetLocked} value={budgetForm.monthlyTokenLimit} onChange={(e) => setBudgetForm({ ...budgetForm, monthlyTokenLimit: e.target.value })} placeholder="1000000" className="w-36" />
             </div>
             <div className="space-y-1">
               <Label className="text-xs">Monthly cost ($)</Label>
-              <Input value={budgetForm.monthlyCostLimit} onChange={(e) => setBudgetForm({ ...budgetForm, monthlyCostLimit: e.target.value })} placeholder="50" className="w-32" />
+              <Input disabled={budgetLocked} value={budgetForm.monthlyCostLimit} onChange={(e) => setBudgetForm({ ...budgetForm, monthlyCostLimit: e.target.value })} placeholder="50" className="w-32" />
             </div>
             <div className="space-y-1">
               <Label className="text-xs">Alert at (0–1)</Label>
-              <Input value={budgetForm.alertThreshold} onChange={(e) => setBudgetForm({ ...budgetForm, alertThreshold: e.target.value })} placeholder="0.8" className="w-24" />
+              <Input disabled={budgetLocked} value={budgetForm.alertThreshold} onChange={(e) => setBudgetForm({ ...budgetForm, alertThreshold: e.target.value })} placeholder="0.8" className="w-24" />
             </div>
             <label className="flex items-center gap-2 pb-2 text-sm">
-              <input type="checkbox" checked={budgetForm.enforce} onChange={(e) => setBudgetForm({ ...budgetForm, enforce: e.target.checked })} />
+              <input type="checkbox" disabled={budgetLocked} checked={budgetForm.enforce} onChange={(e) => setBudgetForm({ ...budgetForm, enforce: e.target.checked })} />
               Enforce limits
             </label>
-            <Button onClick={saveBudget} disabled={savingBudget} className="mb-0" title="Save usage limits">
+            <Button onClick={saveBudget} disabled={budgetLocked} className="mb-0" title="Save usage limits">
               {savingBudget ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Save className="mr-1 h-4 w-4" />}
               {savingBudget ? "Saving…" : "Save limits"}
             </Button>
           </div>
           <p className="text-xs text-muted-foreground">
-            {budget?.withinBudget === false ? "⚠️ Over budget — AI calls will fail while Enforce is on." : "Within budget."}
+            {!budget ? "Select a company to see its current usage." : budget.withinBudget === false ? "⚠️ Over budget — AI calls will fail while Enforce is on." : "Within budget."}
             Current: {budget?.currentMonthTokens != null ? `${budget.currentMonthTokens.toLocaleString()} tokens` : "—"} · {budget?.currentMonthCost != null ? `$${Number(budget.currentMonthCost).toFixed(4)}` : "—"}
           </p>
         </CardContent>

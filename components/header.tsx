@@ -10,10 +10,34 @@ import { humanizeRunSummary } from "@/lib/humanize";
 export interface HeaderProps {
   className?: string;
   userName?: string;
+  userEmail?: string | null;
+  userRole?: string | null;
   onMenuClick?: () => void;
 }
 
-export function Header({ className, userName = "Account", onMenuClick }: HeaderProps) {
+const ROLE_LABELS: Record<string, string> = {
+  SUPER_ADMIN: "Super Admin",
+  COMPANY_OWNER: "Company Owner",
+  COMPANY_ADMIN: "Company Admin",
+  SALES_MANAGER: "Sales Manager",
+  SALES_REPRESENTATIVE: "Sales Rep",
+  READ_ONLY_ANALYST: "Read-only Analyst",
+};
+
+function roleLabel(role: string | null | undefined): string | null {
+  if (!role) return null;
+  if (ROLE_LABELS[role]) return ROLE_LABELS[role];
+  // Role names from the database are already human-readable.
+  return role.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+export function Header({
+  className,
+  userName = "Account",
+  userEmail = null,
+  userRole = null,
+  onMenuClick,
+}: HeaderProps) {
   const router = useRouter();
   const [notifCount, setNotifCount] = React.useState(0);
   const [latest, setLatest] = React.useState<string | null>(null);
@@ -128,7 +152,7 @@ export function Header({ className, userName = "Account", onMenuClick }: HeaderP
             {latest ? (
               <div className="mt-2 space-y-2">
                 <p className="text-sm">{latest}</p>
-                <a href="/activity" className="text-xs text-primary hover:underline">
+                <a href="/activity" className="text-xs text-primary ">
                   Open Live Activity
                 </a>
               </div>
@@ -139,11 +163,18 @@ export function Header({ className, userName = "Account", onMenuClick }: HeaderP
         )}
         <Link
           href="/profile"
-          title="Open your profile"
-          className="flex items-center gap-2 rounded-md border border-border bg-secondary px-3 py-1.5 text-sm font-medium text-secondary-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+          title={userEmail ?? userName}
+          className="flex min-w-0 items-center gap-2 rounded-md border border-border bg-secondary px-3 py-1.5 text-sm font-medium text-secondary-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
         >
-          <UserCircle className="h-5 w-5" />
-          <span className="max-w-[10ch] truncate">{userName}</span>
+          <UserCircle className="h-5 w-5 shrink-0" />
+          <span className="flex min-w-0 flex-col leading-tight">
+            <span className="max-w-[34ch] truncate text-sm">{userEmail ?? userName}</span>
+            {roleLabel(userRole) && (
+              <span className="text-[10px] font-normal uppercase tracking-wide text-muted-foreground">
+                {roleLabel(userRole)}
+              </span>
+            )}
+          </span>
         </Link>
       </div>
     </header>

@@ -237,10 +237,8 @@ const mailOptions: nodemailer.MailOptions = {
     if (bounceReason.startsWith("hard_bounce")) {
       const contactHash = crypto.createHash("sha256").update(toAddress.trim().toLowerCase()).digest("hex");
       await prisma.suppressionEntry.upsert({
-        // @ts-ignore
         where: { tenantId_contactHash: { tenantId: opts.tenantId, contactHash } },
-        // @ts-ignore
-        update: { reason: bounceReason, channel: "email", updatedAt: new Date() },
+        update: { reason: bounceReason, channel: "email" },
         create: { tenantId: opts.tenantId, contactHash, reason: bounceReason, channel: "email" },
       });
     }
@@ -267,10 +265,8 @@ export async function handleBounceWebhook(params: {
 }) {
   const contactHash = crypto.createHash("sha256").update(params.to.trim().toLowerCase()).digest("hex");
   await prisma.suppressionEntry.upsert({
-    // @ts-ignore
     where: { tenantId_contactHash: { tenantId: params.tenantId, contactHash } },
-    // @ts-ignore
-    update: { reason: params.bounceReason, channel: "email", updatedAt: new Date() },
+    update: { reason: params.bounceReason, channel: "email" },
     create: { tenantId: params.tenantId, contactHash, reason: params.bounceReason, channel: "email" },
   });
 }

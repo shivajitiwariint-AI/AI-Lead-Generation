@@ -1,5 +1,6 @@
 "use client";
 
+import { appAlert, appConfirm, appPrompt } from "@/components/app-dialogs";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -131,7 +132,7 @@ export default function ConversationsPage() {
 
   const handleHandoff = async () => {
     if (!selectedConversation) return;
-    if (!confirm("Hand this conversation to manual? AI will stop replying.")) return;
+    if (!await appConfirm("Hand this conversation to manual? AI will stop replying.")) return;
     setSending(true);
     try {
       const res = await fetch(`/api/v1/conversations/${selectedConversation.id}/messages`, {
@@ -151,7 +152,7 @@ export default function ConversationsPage() {
     }
   };
 
-  if (loading) {
+  if (loading && conversations.length === 0) {
     return (
       <div className="w-full">
         <div className="flex items-center justify-center h-64">
@@ -164,7 +165,7 @@ export default function ConversationsPage() {
   return (
     <div className="w-full">
       <div className="flex items-center gap-2 text-sm text-muted-foreground mb-6">
-        <Link href="/dashboard" className="text-primary hover:underline">
+        <Link href="/dashboard" className="text-primary ">
           Dashboard
         </Link>
         <span className="mx-2">/</span>

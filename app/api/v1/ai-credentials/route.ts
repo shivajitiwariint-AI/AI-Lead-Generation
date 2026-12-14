@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getAuthContext } from "@/lib/auth-helpers";
+import { authorizeTenant } from "@/lib/api-guard";
 import { prisma } from "@/lib/prisma";
 import { recordAudit } from "@/lib/activity";
 import { checkSharedRateLimit } from "@/lib/rate-limit";
@@ -14,6 +15,7 @@ import {
   saveProviderCredential,
   setProviderCredentialEnabled,
 } from "@/lib/ai/credentials";
+import { invalidateAiTests } from "@/lib/ai-testing";
 
 const saveSchema = z.object({
   providerId: z.string().min(1),
@@ -50,6 +52,8 @@ export async function GET() {
     return NextResponse.json({ error: { code: "UNAUTHENTICATED", message: "Sign in required" } }, { status: 401 });
   }
   if (!ctx.tenantId) return forbidden();
+  const denied = authorizeTenant(ctx, { module: "ai", permission: "integrations:read" });
+  if (denied) return denied;
 
   try {
     const [matrix, providers, modelRows] = await Promise.all([
@@ -70,10 +74,16 @@ export async function GET() {
     const filteredScopes = matrix.scopes.filter((s) => scopeIds.has(s.id));
     const filteredStatuses = matrix.statuses.filter((s) => scopeIds.has(s.scopeId));
 
+    const testResults = await prisma.aITestResult.findMany({
+      where: { tenantId: { in: Array.from(scopeIds) } },
+      orderBy: { testedAt: "desc" },
+    });
+
     return NextResponse.json({
       scopes: filteredScopes,
       providers: providers.map((p) => ({ ...p, modelCount: modelCounts.get(p.id) ?? 0 })),
       statuses: filteredStatuses,
+      testResults,
     });
   } catch (error: any) {
     return NextResponse.json({ error: { code: "SERVER_ERROR", message: error.message } }, { status: 500 });
@@ -84,6 +94,8 @@ export async function POST(req: NextRequest) {
   const ctx = await getAuthContext();
   if (!canManage(ctx)) return forbidden();
   if (!ctx.tenantId) return forbidden();
+  const denied = authorizeTenant(ctx, { module: "ai" });
+  if (denied) return denied;
 
   const rl = await checkSharedRateLimit(
     [`ai-key-save:tenant:${ctx.tenantId}`, `ai-key-save:user:${ctx.userId}`],
@@ -108,6 +120,7 @@ export async function POST(req: NextRequest) {
     }
 
     await saveProviderCredential(data.providerId, data.apiKey, ctx.tenantId);
+    await invalidateAiTests({ tenantId: ctx.tenantId, providerId: data.providerId });
     await recordAudit({
       tenantId: ctx.tenantId,
       actorId: ctx.userId,
@@ -132,6 +145,8 @@ export async function PATCH(req: NextRequest) {
   const ctx = await getAuthContext();
   if (!canManage(ctx)) return forbidden();
   if (!ctx.tenantId) return forbidden();
+  const denied = authorizeTenant(ctx, { module: "ai" });
+  if (denied) return denied;
 
   const rl = await checkSharedRateLimit(
     [`ai-key-toggle:tenant:${ctx.tenantId}`, `ai-key-toggle:user:${ctx.userId}`],
@@ -156,6 +171,7 @@ export async function PATCH(req: NextRequest) {
     }
 
     const updated = await setProviderCredentialEnabled(data.providerId, data.enabled, ctx.tenantId);
+    await invalidateAiTests({ tenantId: ctx.tenantId, providerId: data.providerId });
     await recordAudit({
       tenantId: ctx.tenantId,
       actorId: ctx.userId,
@@ -182,6 +198,8 @@ export async function DELETE(req: NextRequest) {
   const ctx = await getAuthContext();
   if (!canManage(ctx)) return forbidden();
   if (!ctx.tenantId) return forbidden();
+  const denied = authorizeTenant(ctx, { module: "ai" });
+  if (denied) return denied;
 
   const rl = await checkSharedRateLimit(
     [`ai-key-remove:tenant:${ctx.tenantId}`, `ai-key-remove:user:${ctx.userId}`],
@@ -210,6 +228,7 @@ export async function DELETE(req: NextRequest) {
   }
 
   await removeProviderCredential(providerId, ctx.tenantId);
+  await invalidateAiTests({ tenantId: ctx.tenantId, providerId });
   await recordAudit({
     tenantId: ctx.tenantId,
     actorId: ctx.userId,

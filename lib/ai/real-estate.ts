@@ -1,3 +1,4 @@
+import { canonicalIndustry } from "@/lib/industry";
 export interface RealEstateConfig {
   enabled: boolean;
   propertyTypes: string[];
@@ -95,8 +96,7 @@ function asStringArray(v: any, fallback: string[]): string[] {
 export function getRealEstateConfig(profile: any): RealEstateConfig {
   const target = (profile?.targetMarket ?? {}) as Record<string, any>;
   const raw = (target.realEstate ?? {}) as Record<string, any>;
-  const industry = String(profile?.industry ?? "").toLowerCase();
-  const autoEnabled = industry.includes("real") && industry.includes("estate");
+  const autoEnabled = canonicalIndustry(profile?.industry) === "realestate";
 
   if (!Object.keys(raw).length) {
     return { ...REAL_ESTATE_DEFAULTS, enabled: autoEnabled };

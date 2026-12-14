@@ -5,7 +5,21 @@ import { Sidebar } from "@/components/sidebar";
 import { Header } from "@/components/header";
 import { AiBackground } from "@/components/ai-background";
 
-export function AppShell({ children, userName, isSuperAdmin = false, enabledModules = null }: { children: React.ReactNode; userName?: string; isSuperAdmin?: boolean; enabledModules?: string[] | null }) {
+export function AppShell({
+  children,
+  userName,
+  userEmail = null,
+  userRole = null,
+  isSuperAdmin = false,
+  enabledModules = null,
+}: {
+  children: React.ReactNode;
+  userName?: string;
+  userEmail?: string | null;
+  userRole?: string | null;
+  isSuperAdmin?: boolean;
+  enabledModules?: string[] | null;
+}) {
   const [sidebarOpen, setSidebarOpen] = React.useState(false);
 
   return (
@@ -13,7 +27,12 @@ export function AppShell({ children, userName, isSuperAdmin = false, enabledModu
       <AiBackground />
       <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} isSuperAdmin={isSuperAdmin} enabledModules={enabledModules} />
       <div className="relative z-10 flex-1 flex flex-col min-w-0 lg:pl-64">
-        <Header userName={userName} onMenuClick={() => setSidebarOpen((v) => !v)} />
+        <Header
+          userName={userName}
+          userEmail={userEmail}
+          userRole={userRole}
+          onMenuClick={() => setSidebarOpen((v) => !v)}
+        />
         <main className="workspace-content min-h-screen min-w-0 flex-1 px-[var(--page-gutter)] pb-8 pt-20 sm:pt-24">
           {children}
         </main>

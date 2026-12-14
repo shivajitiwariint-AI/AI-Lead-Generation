@@ -1,8 +1,10 @@
 export const dynamic = "force-dynamic";
 
+import { logger } from "@/lib/logger";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getAuthContext } from "@/lib/auth-helpers";
+import { authorizeTenant } from "@/lib/api-guard";
 import { prisma } from "@/lib/prisma";
 
 const activitySchema = z.object({
@@ -21,6 +23,8 @@ export async function GET(
       { status: 401 }
     );
   }
+  const denied = authorizeTenant(ctx, { module: "leads", permission: "leads:read" });
+  if (denied) return denied;
 
   const activities = await prisma.leadActivity.findMany({
     where: { leadId: params.id, tenantId: ctx.tenantId! },
@@ -48,10 +52,24 @@ export async function POST(
       { status: 403 }
     );
   }
+  const denied = authorizeTenant(ctx, { module: "leads", permission: "leads:write" });
+  if (denied) return denied;
 
   try {
     const body = await req.json();
     const data = activitySchema.parse(body);
+
+    // The lead must belong to this workspace before attaching activity.
+    const lead = await prisma.lead.findFirst({
+      where: { id: params.id, tenantId: ctx.tenantId! },
+      select: { id: true },
+    });
+    if (!lead) {
+      return NextResponse.json(
+        { error: { code: "NOT_FOUND", message: "Lead not found" } },
+        { status: 404 }
+      );
+    }
 
     const activity = await prisma.leadActivity.create({
       data: {
@@ -71,7 +89,7 @@ export async function POST(
         { status: 400 }
       );
     }
-    console.error("Create activity error:", error);
+    logger.error("Create activity error:", error);
     return NextResponse.json(
       { error: { code: "SERVER_ERROR", message: "Failed to create activity" } },
       { status: 500 }

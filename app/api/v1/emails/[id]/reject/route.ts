@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthContext } from "@/lib/auth-helpers";
+import { authorizeTenant } from "@/lib/api-guard";
 import { prisma } from "@/lib/prisma";
 import { rejectEmail } from "@/lib/ai/email";
 import { sanitizeMessageForClient } from "@/lib/email-attachments";
@@ -14,6 +15,8 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       { status: 401 }
     );
   }
+  const denied = authorizeTenant(ctx, { module: "emails", permission: "messages:approve" });
+  if (denied) return denied;
   try {
     const body = await req.json().catch(() => ({}));
     const reason = body.reason ? String(body.reason) : body.note ? String(body.note) : undefined;

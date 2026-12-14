@@ -93,12 +93,63 @@ const security = [
   { icon: ShieldCheck, title: "Consent tracking", description: "Contact preferences" },
 ];
 
-const plans = [
-  { name: "Free", description: "Get started and explore.", price: "₹0", perks: ["Lead capture and scoring", "Website AI chatbot", "Manual email review", "One workspace"] },
-  { name: "Starter", description: "For small teams.", price: "₹1,499", perks: ["Up to 500 leads", "Automated outreach", "Human approval workflow", "Three workspaces"] },
-  { name: "Professional", description: "For growing businesses.", price: "₹4,999", featured: true, perks: ["Manage up to 1,000 leads per workspace", "Multi-channel outreach", "Advanced AI scoring", "Team and role management"] },
-  { name: "Enterprise", description: "For larger teams and agencies.", price: "Custom", perks: ["Unlimited leads", "Dedicated AI agents", "Custom integrations", "Priority support"] },
+interface LandingPlan {
+  name: string;
+  description: string;
+  price: string;
+  perks: string[];
+  featured?: boolean;
+  cta: string;
+}
+
+const fallbackPlans: LandingPlan[] = [
+  { name: "Free", description: "Get started and explore.", price: "₹0", perks: ["Lead capture and scoring", "Website AI chatbot", "Manual email review", "One workspace"], cta: "Start free" },
+  { name: "Starter", description: "For small teams.", price: "₹1,499", perks: ["Up to 500 leads", "Automated outreach", "Human approval workflow", "Three workspaces"], cta: "Create a workspace" },
+  { name: "Professional", description: "For growing businesses.", price: "₹4,999", featured: true, perks: ["Manage up to 1,000 leads per workspace", "Multi-channel outreach", "Advanced AI scoring", "Team and role management"], cta: "Create a workspace" },
+  { name: "Enterprise", description: "For larger teams and agencies.", price: "Custom", perks: ["Unlimited leads", "Dedicated AI agents", "Custom integrations", "Priority support"], cta: "Create a workspace" },
 ];
+
+/**
+ * The super admin owns the plans shown here: anything published in
+ * Admin → Plans & Pricing appears immediately. If the database is
+ * unreachable (or has no published plans) we fall back to the static set so
+ * the marketing page never renders an empty pricing section.
+ */
+async function getPricingPlans(): Promise<LandingPlan[]> {
+  try {
+    const rows = await prisma.plan.findMany({
+      where: { active: true },
+      orderBy: [{ sortOrder: "asc" }, { priceMonthly: "asc" }],
+    });
+
+    if (rows.length === 0) return fallbackPlans;
+
+    return rows.map((row) => {
+      const perks = Array.isArray(row.features)
+        ? row.features.filter((item): item is string => typeof item === "string")
+        : [];
+      const price =
+        row.priceMonthly === null
+          ? "Custom"
+          : new Intl.NumberFormat("en-IN", {
+              style: "currency",
+              currency: row.currency || "INR",
+              maximumFractionDigits: 0,
+            }).format(row.priceMonthly);
+
+      return {
+        name: row.name,
+        description: row.description ?? "Flexible plan for your team.",
+        price,
+        perks,
+        featured: row.featured,
+        cta: row.ctaLabel ?? (row.priceMonthly === 0 ? "Start free" : "Create a workspace"),
+      };
+    });
+  } catch {
+    return fallbackPlans;
+  }
+}
 
 const useCases = [
   { title: "Qualify property enquiries", industry: "Real estate", description: "Capture enquiries, record budgets, and prioritize buyers who are ready to talk." },
@@ -181,7 +232,7 @@ function DashboardPreview() {
 }
 
 export default async function LandingPage() {
-  const activity = await getPlatformActivity();
+  const [activity, pricingPlans] = await Promise.all([getPlatformActivity(), getPricingPlans()]);
   const stats = activity ?? sampleActivity;
   const metrics = [
     { icon: Users, label: "Leads in pipeline", value: stats.total },
@@ -326,14 +377,14 @@ export default async function LandingPage() {
               <p>Plan preview. Create a free workspace to get started.</p>
             </div>
             <div className={styles.plans}>
-              {plans.map(({ name, description, price, perks, featured }) => (
+              {pricingPlans.map(({ name, description, price, perks, featured, cta }) => (
                 <article key={name} className={`${styles.plan} ${featured ? styles.featured : ""}`}>
-                  {featured && <span className={styles.featuredLabel}>For growing teams</span>}
+                  {featured && <span className={styles.featuredLabel}>Most popular</span>}
                   <h3>{name}</h3>
                   <p>{description}</p>
                   <div className={styles.price}>{price}{price !== "Custom" && <span> / month</span>}</div>
                   <ul className={styles.checkList}>{perks.map((perk) => <li key={perk}><Check size={15} aria-hidden="true" />{perk}</li>)}</ul>
-                  <Link href="/auth/signup" className={featured ? styles.button : styles.planButton}>{name === "Free" ? "Start free" : "Create a workspace"}</Link>
+                  <Link href="/auth/signup" className={featured ? styles.button : styles.planButton}>{cta}</Link>
                 </article>
               ))}
             </div>
@@ -364,13 +415,22 @@ export default async function LandingPage() {
       <footer id="resources" className={styles.footer}>
         <div className={styles.shell}>
           <div className={styles.footerGrid}>
-            <div><Brand /><p>AI-powered sales automation.</p></div>
+            <div>
+              <Brand />
+              <p>AI-powered sales automation.</p>
+              <span className={styles.medhavya} aria-label="Product of Medhavya">
+                <span className={styles.medhavyaDot} aria-hidden="true" />
+                Product of <strong>Medhavya</strong>
+              </span>
+            </div>
             <div><h2>Product</h2><a href="#product">Overview</a><a href="#workflow">AI Agents</a><a href="#integrations">Integrations</a><a href="#pricing">Pricing</a></div>
             <div><h2>Solutions</h2><a href="#solutions">Industries</a><a href="#dashboard-preview">Sales pipeline</a><a href="#workflow">Approval workflow</a></div>
             <div><h2>Resources</h2><a href="#workflow">Workflow demo</a><a href="#dashboard-preview">Dashboard preview</a><Link href="/auth/signin">Sign in</Link></div>
             <div><h2>Start your workspace</h2><p>Set up your first sales pipeline.</p><Link href="/auth/signup" className={styles.footerStart}>Get started free <ChevronRight size={15} aria-hidden="true" /></Link></div>
           </div>
-          <div className={styles.footerBottom}>© {new Date().getFullYear()} AI Lead Gen</div>
+          <div className={styles.footerBottom}>
+            <span>© {new Date().getFullYear()} AI Lead Gen</span>
+          </div>
         </div>
       </footer>
       <PublicChat appearance="teal" />

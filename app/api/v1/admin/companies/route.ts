@@ -26,7 +26,7 @@ export async function GET(req: NextRequest) {
         prisma.lead.count({ where: { tenantId: t.id } }),
         prisma.lead.count({ where: { tenantId: t.id, status: "qualified" } }),
         prisma.lead.count({ where: { tenantId: t.id, status: "won" } }),
-        prisma.message.count({ where: { tenantId: t.id, channel: "email", status: "sent" } }),
+        prisma.message.count({ where: { tenantId: t.id, channel: "email", status: { in: ["sent", "provider_accepted", "delivered"] } } }),
         prisma.meeting.count({ where: { tenantId: t.id } }),
         prisma.aICostLog.aggregate({
           where: { tenantId: t.id },

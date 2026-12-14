@@ -1,5 +1,6 @@
 "use client";
 
+import { appAlert, appConfirm, appPrompt } from "@/components/app-dialogs";
 import { useState, useEffect, useCallback, useRef, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -35,6 +36,7 @@ import {
   X,
   ChevronLeft,
   ChevronRight,
+  GitMerge,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -45,19 +47,11 @@ import {
   nothingToDoHint,
 } from "@/lib/workflow-steps";
 import { humanizeMessage, humanizeRunSummary } from "@/lib/humanize";
+import { LEAD_STATUS_OPTIONS } from "@/lib/lead-status";
+import { formatINR, parseDealValue } from "@/lib/revenue";
 import { LeadOwnerAssign, type Member } from "@/components/lead-owner-assign";
 
-const STATUS_OPTIONS = [
-  { value: "new", label: "New", color: "bg-blue/10 text-blue" },
-  { value: "unreviewed", label: "Unreviewed", color: "bg-amber/10 text-amber" },
-  { value: "qualified", label: "Qualified", color: "bg-green/10 text-green" },
-  { value: "contacted", label: "Contacted", color: "bg-purple/10 text-purple" },
-  { value: "meeting_scheduled", label: "Meeting Scheduled", color: "bg-indigo/10 text-indigo" },
-  { value: "proposal", label: "Proposal", color: "bg-orange/10 text-orange" },
-  { value: "won", label: "Won", color: "bg-emerald/10 text-emerald" },
-  { value: "lost", label: "Lost", color: "bg-red/10 text-red" },
-  { value: "disqualified", label: "Disqualified", color: "bg-gray/10 text-gray" },
-];
+const STATUS_OPTIONS = LEAD_STATUS_OPTIONS;
 
 const SOURCE_OPTIONS = [
   { value: "research", label: "AI Research", color: "bg-primary/10 text-primary" },
@@ -263,7 +257,7 @@ function LeadsContent() {
       } else if (detail) {
         toast.success(`AI finished — ${detail}`);
       } else if (isNothingDone(data.status, data.metrics, data.steps)) {
-        toast.info(`Nothing for the AI to do yet — ${nothingToDoHint(data.steps, total)}`);
+        // The in-page result card already explains this - no duplicate toast.
       } else if (data.summary) {
         toast.success(humanizeRunSummary(data.summary) || "AI workflow finished");
       } else {
@@ -278,7 +272,7 @@ function LeadsContent() {
   };
 
   const deleteLead = async (leadId: string, name: string) => {
-    if (!confirm(`Delete lead “${name}”? This removes the lead and its emails/activities. This cannot be undone.`))
+    if (!await appConfirm(`Delete lead “${name}”? This removes the lead and its emails/activities. This cannot be undone.`))
       return;
     setDeletingId(leadId);
     try {
@@ -302,7 +296,7 @@ function LeadsContent() {
   const deleteSelected = async () => {
     const ids = Array.from(selectedIds);
     if (!ids.length) return;
-    if (!confirm(`Delete ${ids.length} selected lead(s)? This removes their emails/activities. This cannot be undone.`))
+    if (!await appConfirm(`Delete ${ids.length} selected lead(s)? This removes their emails/activities. This cannot be undone.`))
       return;
     setBulkBusy(true);
     let ok = 0;
@@ -455,6 +449,11 @@ function LeadsContent() {
           <Button asChild title="Add a lead manually">
             <a href="/leads/new" className="flex items-center gap-2">
               <Plus className="h-4 w-4" /> Add Lead
+            </a>
+          </Button>
+          <Button variant="outline" className="gap-2" asChild title="Review probable duplicate leads">
+            <a href="/leads/duplicates" className="flex items-center gap-2">
+              <GitMerge className="h-4 w-4" /> Duplicates
             </a>
           </Button>
           <Button variant="outline" className="gap-2" asChild title="Import leads from a CSV file">
@@ -630,6 +629,7 @@ function LeadsContent() {
                   <TableHead className="w-40">Phone</TableHead>
                   <TableHead className="w-24">Status</TableHead>
                   <TableHead className="w-16">Score</TableHead>
+                  <TableHead className="w-24">Deal</TableHead>
                   <TableHead className="w-24">Source</TableHead>
                   <TableHead className="w-44">Owner</TableHead>
                   <TableHead className="w-20">Last Contacted</TableHead>
@@ -657,7 +657,7 @@ function LeadsContent() {
                         />
                       </TableCell>
                       <TableCell className="font-medium">
-                        <a href={`/leads/${lead.id}`} className="hover:text-primary hover:underline">
+                        <a href={`/leads/${lead.id}`} className="hover:text-primary">
                           {lead.name}
                         </a>
                       </TableCell>
@@ -667,7 +667,7 @@ function LeadsContent() {
                           <a
                             href={`mailto:${lead.email}`}
                             title={`Send email to ${lead.email}`}
-                            className="text-primary hover:underline"
+                            className="text-primary "
                           >
                             {lead.email}
                           </a>
@@ -677,7 +677,7 @@ function LeadsContent() {
                       </TableCell>
                       <TableCell>
                         {lead.phone ? (
-                          <a href={`tel:${lead.phone}`} title={`Call ${lead.phone}`} className="text-primary hover:underline">
+                          <a href={`tel:${lead.phone}`} title={`Call ${lead.phone}`} className="text-primary ">
                             {lead.phone}
                           </a>
                         ) : (
@@ -689,6 +689,22 @@ function LeadsContent() {
                         <Badge variant="outline" className="w-8 h-8 flex items-center justify-center text-xs">
                           {lead.score}
                         </Badge>
+                      </TableCell>
+                      <TableCell>
+                        {parseDealValue(lead.dealValue) !== null ? (
+                          <span
+                            className="text-xs font-medium"
+                            title={
+                              lead.dataOrigin === "mock_demo" || lead.dataOrigin === "unknown"
+                                ? "Demo/unknown origin — excluded from genuine revenue"
+                                : "Recorded deal value"
+                            }
+                          >
+                            {formatINR(parseDealValue(lead.dealValue))}
+                          </span>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">-</span>
+                        )}
                       </TableCell>
                       <TableCell>{sourceBadge(lead.sourceType)}</TableCell>
                       <TableCell>
@@ -771,7 +787,7 @@ function LeadsContent() {
                   ))
                 ) : (
                   <TableRow>
-                    <TableCell className="h-40 text-center" colSpan={11}>
+                    <TableCell className="h-40 text-center" colSpan={12}>
                       <div className="flex flex-col items-center justify-center gap-3 text-muted-foreground">
                         <Target className="h-8 w-8 opacity-50" />
                         <div>

@@ -35,6 +35,8 @@ export default async function ShellLayout({
   return (
     <AppShell
       userName={displayName}
+      userEmail={ctx.userEmail ?? null}
+      userRole={ctx.roleType ?? ctx.role ?? null}
       isSuperAdmin={ctx.isSuperAdmin}
       enabledModules={ctx.enabledModules ?? null}
     >

@@ -4,10 +4,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireSuperAdmin } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
-import { decryptSecret, encryptSecret } from "@/lib/encryption";
+import { encryptSecret } from "@/lib/encryption";
 import { recordAudit } from "@/lib/activity";
 
 const schema = z.object({
+  id: z.string().min(1).optional(),
   tenantId: z.string().min(1),
   platform: z.enum(["meta", "linkedin", "instagram"]),
   name: z.string().min(1).max(200),
@@ -18,15 +19,6 @@ const schema = z.object({
   verifyToken: z.string().optional().nullable(),
   enabled: z.boolean().optional(),
 });
-
-function decryptOrNull(value: string | null): string | null {
-  if (!value) return null;
-  try {
-    return decryptSecret(value);
-  } catch {
-    return null;
-  }
-}
 
 export async function GET() {
   try {
@@ -52,8 +44,6 @@ export async function GET() {
         appSecretSet: Boolean(row.encryptedAppSecret),
         accessTokenSet: Boolean(row.encryptedAccessToken),
         verifyTokenSet: Boolean(row.encryptedVerifyToken),
-        // Shown so an admin can paste it into the platform's webhook settings.
-        verifyToken: decryptOrNull(row.encryptedVerifyToken),
         enabled: row.enabled,
         updatedAt: row.updatedAt.toISOString(),
       })),
@@ -95,13 +85,20 @@ export async function POST(req: NextRequest) {
     }
 
     const accountId = data.externalAccountId?.trim() || null;
-    const existing = await prisma.socialCampaignSource.findFirst({
+    const matching = await prisma.socialCampaignSource.findFirst({
       where: {
         tenantId: data.tenantId,
         platform: data.platform,
         externalAccountId: accountId,
       },
     });
+
+    const existing = data.id ? await prisma.socialCampaignSource.findFirst({
+      where: { id: data.id, tenantId: data.tenantId, platform: data.platform },
+    }) : null;
+    if ((data.id && !existing) || (matching && matching.id !== data.id)) {
+      return NextResponse.json({ error: { message: "Select the existing connection to edit this account." } }, { status: 409 });
+    }
 
     const secrets = {
       encryptedAppSecret: data.appSecret?.trim()
@@ -153,7 +150,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       ok: true,
       id: saved.id,
-      verifyToken: decryptOrNull(saved.encryptedVerifyToken),
     });
   } catch (error: any) {
     if (error.name === "ZodError") {

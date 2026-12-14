@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getAuthContext } from "@/lib/auth-helpers";
+import { authorizeTenant } from "@/lib/api-guard";
 import { prisma } from "@/lib/prisma";
 import { recordAudit } from "@/lib/activity";
 import {
@@ -40,6 +41,8 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       { status: 401 }
     );
   }
+  const denied = authorizeTenant(ctx, { module: "emails", permission: "messages:read" });
+  if (denied) return denied;
   const message = await prisma.message.findFirst({
     where: { id: params.id, tenantId: ctx.tenantId },
   });
@@ -60,6 +63,8 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       { status: 401 }
     );
   }
+  const denied = authorizeTenant(ctx, { module: "emails", permission: "messages:send" });
+  if (denied) return denied;
   try {
     const body = await req.json();
     const data = editSchema.parse(body);
@@ -72,9 +77,9 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
         { status: 404 }
       );
     }
-    if (existing.status === "sent") {
+    if (["sent", "provider_accepted", "delivered", "simulated", "sending"].includes(existing.status)) {
       return NextResponse.json(
-        { error: { code: "CONFLICT", message: "Cannot edit a sent email" } },
+        { error: { code: "CONFLICT", message: "Cannot edit an email that has been sent or is being sent" } },
         { status: 409 }
       );
     }
@@ -92,32 +97,63 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       }
     }
 
+    // Master Phase 6: editing approved content invalidates the approval —
+    // the message returns to pending_review and needs fresh approval. The
+    // content hash at dispatch is the backstop for any other write path.
+    const contentChanged =
+      (data.subject !== undefined && data.subject !== existing.subject) ||
+      (data.body !== undefined && data.body !== existing.body) ||
+      (data.toAddress !== undefined && data.toAddress !== existing.toAddress) ||
+      attachments !== undefined;
+    const approvalInvalidated = existing.status === "approved" && contentChanged;
+    const { contentHash: _dropped, ...metaWithoutHash } = existingMeta;
+
     const updated = await prisma.message.update({
       where: { id: params.id },
       data: {
         subject: data.subject ?? existing.subject,
         body: data.body ?? existing.body,
         toAddress: data.toAddress ?? existing.toAddress,
-        // Keep the review state so edits don't silently drop an email back to draft.
-        status:
-          existing.status === "approved" || existing.status === "pending_review"
+        status: approvalInvalidated
+          ? "pending_review"
+          : existing.status === "approved" || existing.status === "pending_review"
             ? existing.status
             : "draft",
-        meta:
+        approvedBy: approvalInvalidated ? null : undefined,
+        approvedAt: approvalInvalidated ? null : undefined,
+        meta: (
           attachments !== undefined
-            ? { ...existingMeta, attachments: attachments as any }
-            : undefined,
+            ? { ...(approvalInvalidated ? metaWithoutHash : existingMeta), attachments: attachments as any }
+            : approvalInvalidated
+              ? metaWithoutHash
+              : undefined
+        ) as any,
       },
     });
+
+    if (approvalInvalidated) {
+      await prisma.approvalItem.create({
+        data: {
+          tenantId: ctx.tenantId,
+          itemType: "email",
+          itemRefId: params.id,
+          title: `Re-approval needed: email to ${updated.toAddress ?? existing.toAddress}`,
+          summary: updated.subject ?? "",
+          payload: { messageId: params.id, leadId: existing.leadId, to: updated.toAddress ?? existing.toAddress, subject: updated.subject },
+          status: "pending",
+        },
+      });
+    }
+
     await recordAudit({
       tenantId: ctx.tenantId,
       actorId: ctx.userId,
       actorType: "user",
-      action: "email.edited",
+      action: approvalInvalidated ? "email.approval_invalidated" : "email.edited",
       category: "email",
       targetType: "message",
       targetId: params.id,
-      metadata: { fields: Object.keys(data) },
+      metadata: { fields: Object.keys(data), approvalInvalidated },
     });
     return NextResponse.json(sanitizeMessageForClient(updated));
   } catch (err: any) {

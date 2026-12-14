@@ -1,5 +1,6 @@
 "use client";
 
+import { appAlert, appConfirm, appPrompt } from "@/components/app-dialogs";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -52,7 +53,7 @@ export default function AdminCompaniesPage() {
 
   useEffect(() => { load(); }, []);
 
-  if (loading) {
+  if (loading && companies.length === 0) {
     return (
       <div className="flex items-center justify-center h-64">
         <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
@@ -132,7 +133,7 @@ export default function AdminCompaniesPage() {
                     variant="destructive"
                     title="Delete company"
                     onClick={async () => {
-                      if (!confirm(`Delete "${c.name}"? This cannot be undone.`)) return;
+                      if (!await appConfirm(`Delete "${c.name}"? This cannot be undone.`)) return;
                       const res = await fetch(`/api/v1/admin/companies/${c.id}`, { method: "DELETE" });
                       if (res.ok) {
                         toast.success("Company deleted");

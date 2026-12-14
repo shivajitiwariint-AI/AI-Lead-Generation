@@ -11,7 +11,7 @@ import { ArrowLeft, Save, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import Link from "next/link";
 
-const STATUSES = ["new", "unreviewed", "qualified", "contacted", "meeting_scheduled", "proposal", "won", "lost", "disqualified"];
+const STATUSES = ["new", "unreviewed", "qualified", "contacted", "replied", "meeting_scheduled", "proposal", "nurture", "won", "lost", "disqualified", "unsubscribed"];
 
 function EditLeadForm() {
   const params = useParams();
@@ -99,7 +99,7 @@ function EditLeadForm() {
 
   return (
     <div className="mx-auto w-full max-w-3xl">
-      <Link href={`/leads/${id}`} className="mb-6 inline-flex items-center text-sm text-muted-foreground hover:underline">
+      <Link href={`/leads/${id}`} className="mb-6 inline-flex items-center text-sm text-muted-foreground ">
         <ArrowLeft className="h-4 w-4 mr-1" /> Back to lead
       </Link>
       <Card>

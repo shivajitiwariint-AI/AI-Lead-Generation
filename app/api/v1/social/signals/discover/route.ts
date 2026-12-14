@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getAuthContext } from "@/lib/auth-helpers";
+import { authorizeTenant } from "@/lib/api-guard";
 import { discoverSocialSignals } from "@/lib/social/signals";
 import { checkSharedRateLimit } from "@/lib/rate-limit";
 
@@ -19,6 +20,12 @@ export async function POST(req: NextRequest) {
       { status: 401 }
     );
   }
+  const denied = authorizeTenant(ctx, {
+    module: "leads",
+    permission: "leads:write",
+    aiAction: true,
+  });
+  if (denied) return denied;
 
   const limit = await checkSharedRateLimit(
     [`social:discover:${ctx.tenantId}`, `social:discover:user:${ctx.userId}`],

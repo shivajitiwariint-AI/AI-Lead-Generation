@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { INDUSTRY_OPTIONS } from "@/lib/industry";
+import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,18 +25,7 @@ const leadSchema = z.object({
 
 type LeadFormData = z.infer<typeof leadSchema>;
 
-const INDUSTRIES = [
-  "Software and IT",
-  "Real Estate",
-  "Readymade Products and Retail",
-  "Education",
-  "Healthcare",
-  "Travel and Hospitality",
-  "Finance and Insurance",
-  "Professional Services",
-  "Manufacturing and B2B",
-  "Other / Custom",
-];
+const INDUSTRIES = INDUSTRY_OPTIONS.map(i=>i.label);
 
 export default function NewLeadPage() {
   const router = useRouter();
@@ -50,6 +40,16 @@ export default function NewLeadPage() {
     requirement: "",
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [schema,setSchema]=useState<{scope:string;industry:string;version?:number;fields:string[]}>();
+  useEffect(()=>{
+    let active=true;
+    fetch("/api/v1/leads?schema=lead",{cache:"no-store"}).then(async res=>{
+      if(!res.ok) throw new Error();
+      const config=await res.json();
+      if(active) setSchema(config);
+    }).catch(()=>{if(active)setErrors({general:"Could not load workspace fields. Reload before saving."});});
+    return ()=>{active=false;};
+  },[]);
   const [submitting, setSubmitting] = useState(false);
 
   const handleChange = (key: keyof LeadFormData, value: string) => {
@@ -61,6 +61,8 @@ export default function NewLeadPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if(!schema) return;
+    const fields=new FormData(e.currentTarget as HTMLFormElement);
 
     // Validate on the client before hitting the API
     const parsed = leadSchema.safeParse(formData);
@@ -84,6 +86,10 @@ export default function NewLeadPage() {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
+          scope:schema.scope,sellerIndustry:schema.industry,version:schema.version,
+          attributes:Object.fromEntries(schema.fields.flatMap((key,i)=>{
+            const value=String(fields.get("attribute"+i)??"").trim(); return value?[[key,value]]:[];
+          })),
           name: formData.name,
           email: formData.email || null,
           phone: formData.phone || null,
@@ -112,7 +118,7 @@ export default function NewLeadPage() {
   return (
     <div className="w-full">
       <div className="flex items-center gap-2 text-sm text-muted-foreground mb-6">
-        <Link href="/leads" className="text-primary hover:underline">
+        <Link href="/leads" className="text-primary ">
           <ArrowLeft className="h-4 w-4 mr-1" /> Leads
         </Link>
         <span className="mx-2">/</span>
@@ -217,13 +223,15 @@ export default function NewLeadPage() {
               <textarea
                 className="block w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
                 rows={4}
-                placeholder="e.g. Looking for ERP software for manufacturing company with 200 users"
+                placeholder="Record the buyer’s stated requirement and its source"
                 value={formData.requirement}
                 onChange={(e) => handleChange("requirement", e.target.value)}
               />
               {errors.requirement && <p className="text-destructive text-xs">{errors.requirement}</p>}
             </div>
 
+            {schema?.fields.map((key,i)=><label className="block space-y-2" key={key}>{key}
+              <Input name={"attribute"+i} maxLength={250}/></label>)}
             {errors.general && (
               <div className="rounded-lg bg-destructive/10 p-3 text-destructive text-sm">
                 {errors.general}
@@ -231,7 +239,7 @@ export default function NewLeadPage() {
             )}
 
             <div className="flex items-center justify-between pt-4">
-              <Link href="/leads" className="text-sm text-muted-foreground hover:underline">
+              <Link href="/leads" className="text-sm text-muted-foreground ">
                 Cancel
               </Link>
               <Button type="submit" disabled={submitting}>

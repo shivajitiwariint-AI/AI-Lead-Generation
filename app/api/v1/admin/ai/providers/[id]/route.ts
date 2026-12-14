@@ -5,6 +5,7 @@ import { z } from "zod";
 import { requireSuperAdmin } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { normalizeScope, saveProviderCredential } from "@/lib/ai/credentials";
+import { invalidateAiTests, invalidateCredentialTests } from "@/lib/ai-testing";
 import { recordAudit } from "@/lib/activity";
 
 const updateProviderSchema = z.object({
@@ -14,7 +15,7 @@ const updateProviderSchema = z.object({
 
 const credentialSchema = z.object({
   apiKey: z.string().min(1, "API key is required"),
-  tenantId: z.string().optional().nullable(),
+  tenantId: z.string().trim().min(1).max(36).nullable(),
 });
 
 export async function PATCH(
@@ -30,6 +31,8 @@ export async function PATCH(
       where: { id: params.id },
       data,
     });
+    // Disabling/renaming a provider invalidates its stored connectivity proof.
+    await invalidateAiTests({ providerId: params.id });
 
     return NextResponse.json(provider);
   } catch (error: any) {
@@ -72,7 +75,11 @@ export async function POST(
     }
 
     const scope = normalizeScope(data.tenantId);
+    if (scope !== "platform" && !await prisma.tenant.findFirst({
+      where: { id: scope, slug: { not: "platform" } }, select: { id: true },
+    })) return NextResponse.json({ error: { message: "Company not found" } }, { status: 404 });
     await saveProviderCredential(params.id, data.apiKey, scope);
+    await invalidateCredentialTests(params.id, scope);
 
     await recordAudit({
       tenantId: ctx.tenantId,

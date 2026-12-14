@@ -41,7 +41,7 @@ function ConfigureForm() {
   const load = async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/v1/chatbots", { headers: { "X-Tenant-Id": "default-tenant-id" } });
+      const res = await fetch("/api/v1/chatbots");
       const list = await res.json().catch(() => []);
       const found = (Array.isArray(list) ? list : []).find((b: any) => b.id === id);
       if (!found) {
@@ -139,7 +139,7 @@ function ConfigureForm() {
 
   return (
     <div className="mx-auto w-full max-w-3xl space-y-6">
-      <Link href="/chatbots" className="inline-flex items-center text-sm text-muted-foreground hover:underline">
+      <Link href="/chatbots" className="inline-flex items-center text-sm text-muted-foreground ">
         <ArrowLeft className="h-4 w-4 mr-1" /> Back to chatbots
       </Link>
 

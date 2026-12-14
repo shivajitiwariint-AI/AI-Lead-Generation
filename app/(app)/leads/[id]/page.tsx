@@ -30,6 +30,8 @@ import { CopyButton } from "@/components/copy-button";
 import { DeleteLeadButton } from "@/components/delete-lead-button";
 import { LeadEmailOutreach } from "@/components/lead-email-outreach";
 import { LeadNoteComposer } from "@/components/lead-note-composer";
+import { LeadDealPanel } from "@/components/lead-deal-panel";
+import { LeadTasks } from "@/components/lead-tasks";
 import { LeadOwnerAssign } from "@/components/lead-owner-assign";
 import { LeadStatusSelect } from "@/components/lead-status-select";
 import { LeadTakeoverToggle } from "@/components/lead-takeover-toggle";
@@ -37,6 +39,8 @@ import { RunQualificationButton } from "@/components/run-qualification-button";
 import { cn } from "@/lib/utils";
 import { formatIndustry } from "@/lib/industry";
 import { leadStatusLabel } from "@/lib/lead-status";
+import { formatINR } from "@/lib/revenue";
+import { formatInTimezone } from "@/lib/meetings";
 import { sanitizeMessageForClient } from "@/lib/email-attachments";
 import {
   activityFullTime,
@@ -155,7 +159,7 @@ export default async function LeadDetailPage({ params }: { params: { id: string 
   const lead = await prisma.lead.findFirst({ where: leadWhere });
   if (!lead) notFound();
 
-  const [activities, qualification, emails, source] = await Promise.all([
+  const [activities, qualification, emails, source, meetings] = await Promise.all([
     prisma.leadActivity.findMany({
       where: { leadId: params.id, tenantId: lead.tenantId },
       orderBy: { createdAt: "desc" },
@@ -173,6 +177,15 @@ export default async function LeadDetailPage({ params }: { params: { id: string 
     prisma.leadSource.findFirst({
       where: { leadId: params.id, tenantId: lead.tenantId },
       orderBy: { createdAt: "desc" },
+    }),
+    prisma.meeting.findMany({
+      where: {
+        leadId: params.id,
+        tenantId: lead.tenantId,
+        status: { in: ["proposed", "scheduled"] },
+      },
+      orderBy: { startsAt: "asc" },
+      take: 5,
     }),
   ]);
 
@@ -264,6 +277,11 @@ export default async function LeadDetailPage({ params }: { params: { id: string 
                 <Badge variant="outline" className="gap-1">
                   <Target className="h-3 w-3" /> Score {lead.score}/100
                 </Badge>
+                {lead.dealValue !== null && (
+                  <Badge variant="outline" className="gap-1">
+                    Deal {formatINR(Number(lead.dealValue))}
+                  </Badge>
+                )}
                 <Badge variant={lead.consentMarketing ? "secondary" : "outline"}>
                   {lead.consentMarketing ? "Marketing consent recorded" : "No marketing consent"}
                 </Badge>
@@ -316,7 +334,7 @@ export default async function LeadDetailPage({ params }: { params: { id: string 
                   <div className="flex items-center gap-1">
                     <a
                       href={`mailto:${lead.email}`}
-                      className="min-w-0 truncate text-primary hover:underline"
+                      className="min-w-0 truncate text-primary "
                     >
                       {lead.email}
                     </a>
@@ -332,7 +350,7 @@ export default async function LeadDetailPage({ params }: { params: { id: string 
                   <div className="flex items-center gap-1">
                     <a
                       href={`tel:${lead.phone}`}
-                      className="min-w-0 truncate text-primary hover:underline"
+                      className="min-w-0 truncate text-primary "
                     >
                       {lead.phone}
                     </a>
@@ -354,7 +372,7 @@ export default async function LeadDetailPage({ params }: { params: { id: string 
                       href={lead.website}
                       target="_blank"
                       rel="noreferrer"
-                      className="min-w-0 truncate text-primary hover:underline"
+                      className="min-w-0 truncate text-primary "
                     >
                       {lead.website}
                     </a>
@@ -437,6 +455,18 @@ export default async function LeadDetailPage({ params }: { params: { id: string 
               )}
             </CardContent>
           </Card>
+
+          <LeadDealPanel
+            leadId={lead.id}
+            status={lead.status}
+            initialDealValue={lead.dealValue === null ? null : String(lead.dealValue)}
+            initialPaymentStatus={lead.paymentStatus}
+            initialExpectedCloseDate={
+              lead.expectedCloseDate ? lead.expectedCloseDate.toISOString() : null
+            }
+            initialClosedAt={lead.closedAt ? lead.closedAt.toISOString() : null}
+            initialLostReason={lead.lostReason}
+          />
 
           <Card id="email-outreach" className="scroll-mt-24">
             <CardHeader>
@@ -521,6 +551,8 @@ export default async function LeadDetailPage({ params }: { params: { id: string 
         </div>
 
         <div className="space-y-6">
+          <LeadTasks leadId={lead.id} />
+
           <Card>
             <CardHeader className="pb-3">
               <CardTitle className="text-lg">Lead snapshot</CardTitle>
@@ -729,6 +761,51 @@ export default async function LeadDetailPage({ params }: { params: { id: string 
                     <RunQualificationButton leadId={lead.id} hasQualification={false} />
                   </div>
                 </div>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="pb-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <CardTitle className="text-lg">Meetings</CardTitle>
+                  <CardDescription>Upcoming and proposed calls for this lead.</CardDescription>
+                </div>
+                <Button size="sm" variant="outline" asChild>
+                  <Link href="/meetings">Manage</Link>
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent>
+              {meetings.length === 0 ? (
+                <p className="py-2 text-sm text-muted-foreground">
+                  No upcoming meetings. Schedule one from the Meetings page.
+                </p>
+              ) : (
+                <ul className="space-y-2">
+                  {meetings.map((meeting) => (
+                    <li
+                      key={meeting.id}
+                      className="flex flex-wrap items-center gap-2 rounded-md border border-border p-2"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium">{meeting.title}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {formatInTimezone(meeting.startsAt, meeting.timezone)} · {meeting.timezone}
+                        </p>
+                      </div>
+                      <Badge variant={meeting.status === "scheduled" ? "default" : "secondary"}>
+                        {meeting.status}
+                      </Badge>
+                      <Button size="sm" variant="ghost" asChild>
+                        <a href={`/api/v1/meetings/${meeting.id}/ics`} download title="Download ICS">
+                          ICS
+                        </a>
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
               )}
             </CardContent>
           </Card>

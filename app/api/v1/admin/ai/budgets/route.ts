@@ -8,7 +8,7 @@ import { checkBudget } from "@/lib/ai-gateway";
 import { recordAudit } from "@/lib/activity";
 
 const budgetSchema = z.object({
-  tenantId: z.string().optional(), // null/omitted = platform-wide (super admin)
+  tenantId: z.string().trim().min(1).max(36).optional(), // null/omitted = platform-wide (super admin)
   monthlyTokenLimit: z.number().int().min(1).optional().nullable(),
   monthlyCostLimit: z.number().min(0).optional().nullable(),
   alertThreshold: z.number().min(0).max(1).optional(),
@@ -24,13 +24,22 @@ export async function GET(req: NextRequest) {
     );
   }
   const { searchParams } = new URL(req.url);
-  const tenantId = searchParams.get("tenantId") || undefined;
+  const requestedTenantId = searchParams.get("tenantId") || undefined;
+
+  // Never trust a client-supplied tenantId: company users only ever see
+  // their own budget row (plus the platform-wide row). Super Admin may
+  // inspect any tenant, or all rows when no tenant is requested.
+  const tenantId = ctx.isSuperAdmin ? requestedTenantId : ctx.tenantId ?? undefined;
 
   const rows = await prisma.aIBudget.findMany({
-    where: tenantId ? { OR: [{ tenantId }, { tenantId: null }] } : {},
+    where: ctx.isSuperAdmin
+      ? tenantId
+        ? { OR: [{ tenantId }, { tenantId: null }] }
+        : {}
+      : { OR: [{ tenantId: ctx.tenantId }, { tenantId: null }] },
     orderBy: { tenantId: "desc" },
   });
-  // status for the requested tenant
+  // status for the resolved tenant
   let status = null;
   if (tenantId) status = await checkBudget(tenantId);
   return NextResponse.json({ budgets: rows, status });
@@ -64,6 +73,18 @@ export async function PUT(req: NextRequest) {
       );
     }
 
+    // Company users may only set their own workspace budget.
+    if (!ctx.isSuperAdmin && targetTenantId !== ctx.tenantId) {
+      return NextResponse.json(
+        { error: { code: "FORBIDDEN", message: "Cannot edit another company's AI budget" } },
+        { status: 403 }
+      );
+    }
+
+    if (targetTenantId && !await prisma.tenant.findFirst({
+      where: { id: targetTenantId, slug: { not: "platform" } }, select: { id: true },
+    })) return NextResponse.json({ error: { message: "Company not found" } }, { status: 400 });
+
     const existing = await prisma.aIBudget.findFirst({
       where: { tenantId: targetTenantId },
     });
@@ -71,8 +92,8 @@ export async function PUT(req: NextRequest) {
       ? await prisma.aIBudget.update({
           where: { id: existing.id },
           data: {
-            monthlyTokenLimit: data.monthlyTokenLimit ?? existing.monthlyTokenLimit,
-            monthlyCostLimit: data.monthlyCostLimit ?? existing.monthlyCostLimit,
+            monthlyTokenLimit: data.monthlyTokenLimit === undefined ? existing.monthlyTokenLimit : data.monthlyTokenLimit,
+            monthlyCostLimit: data.monthlyCostLimit === undefined ? existing.monthlyCostLimit : data.monthlyCostLimit,
             alertThreshold: data.alertThreshold ?? existing.alertThreshold,
             enforce: data.enforce ?? existing.enforce,
           },

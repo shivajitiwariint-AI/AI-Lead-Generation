@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
-import { Building2, Users, Plug, Sparkles, ArrowRight } from "lucide-react";
+import { Building2, Users, Plug, Sparkles, ArrowRight, CreditCard } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { formatIndustry } from "@/lib/industry";
@@ -109,7 +109,7 @@ export default function SettingsPage() {
                       href={profile.website}
                       target="_blank"
                       rel="noreferrer"
-                      className="truncate font-medium text-primary hover:underline"
+                      className="truncate font-medium text-primary "
                     >
                       {profile.website.replace(/^https?:\/\//, "")}
                     </a>
@@ -169,6 +169,25 @@ export default function SettingsPage() {
             <Button variant="outline" size="sm" asChild className="mt-1 w-full">
               <Link href="/integrations" className="flex items-center justify-center gap-1">
                 View integrations <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </Button>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <CreditCard className="h-4 w-4 text-muted-foreground" /> Subscription
+            </CardTitle>
+            <CardDescription>Plan, usage limits and billing history</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3 text-sm">
+            <p className="text-muted-foreground">
+              See your current plan, how much of each limit you are using, and your payment history.
+            </p>
+            <Button variant="outline" size="sm" asChild className="mt-1 w-full">
+              <Link href="/settings/subscription" className="flex items-center justify-center gap-1">
+                View subscription <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             </Button>
           </CardContent>

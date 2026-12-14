@@ -1,0 +1,876 @@
+[
+  {
+    "label": "dashboard",
+    "api": [
+      {
+        "name": "agent/run",
+        "status": 200,
+        "rows": 3,
+        "facts": {
+          "completed": 2,
+          "paused": 1
+        }
+      }
+    ],
+    "errors": 0,
+    "http": 200,
+    "ui": {
+      "heading": true,
+      "buttons": 0,
+      "rows": 0,
+      "overflow": false,
+      "error": false,
+      "loading": false,
+      "enterprise": false,
+      "med": false
+    }
+  },
+  {
+    "label": "company",
+    "api": [
+      {
+        "name": "agent/run",
+        "status": 200,
+        "rows": 3,
+        "facts": {
+          "completed": 2,
+          "paused": 1
+        }
+      },
+      {
+        "name": "company-profile",
+        "status": 200,
+        "facts": {
+          "onboarded": true,
+          "industry": true,
+          "website": true,
+          "description": true,
+          "products": 15,
+          "services": 0,
+          "active": 15,
+          "demos": 0,
+          "prices": 0,
+          "targets": true,
+          "pilot": true,
+          "dry": true
+        }
+      }
+    ],
+    "errors": 0,
+    "http": 200,
+    "ui": {
+      "heading": true,
+      "buttons": 51,
+      "rows": 0,
+      "overflow": false,
+      "error": false,
+      "loading": false,
+      "enterprise": false,
+      "med": false
+    }
+  },
+  {
+    "label": "products",
+    "api": [
+      {
+        "name": "company-profile",
+        "status": 200,
+        "facts": {
+          "onboarded": true,
+          "industry": true,
+          "website": true,
+          "description": true,
+          "products": 15,
+          "services": 0,
+          "active": 15,
+          "demos": 0,
+          "prices": 0,
+          "targets": true,
+          "pilot": true,
+          "dry": true
+        }
+      },
+      {
+        "name": "agent/run",
+        "status": 200,
+        "rows": 3,
+        "facts": {
+          "completed": 2,
+          "paused": 1
+        }
+      }
+    ],
+    "errors": 0,
+    "http": 200,
+    "ui": {
+      "heading": true,
+      "buttons": 51,
+      "rows": 0,
+      "overflow": false,
+      "error": false,
+      "loading": false,
+      "enterprise": false,
+      "med": false
+    }
+  },
+  {
+    "label": "services",
+    "api": [
+      {
+        "name": "company-profile",
+        "status": 200,
+        "facts": {
+          "onboarded": true,
+          "industry": true,
+          "website": true,
+          "description": true,
+          "products": 15,
+          "services": 0,
+          "active": 15,
+          "demos": 0,
+          "prices": 0,
+          "targets": true,
+          "pilot": true,
+          "dry": true
+        }
+      },
+      {
+        "name": "agent/run",
+        "status": 200,
+        "rows": 3,
+        "facts": {
+          "completed": 2,
+          "paused": 1
+        }
+      }
+    ],
+    "errors": 0,
+    "http": 200,
+    "ui": {
+      "heading": true,
+      "buttons": 51,
+      "rows": 0,
+      "overflow": false,
+      "error": false,
+      "loading": false,
+      "enterprise": false,
+      "med": false
+    }
+  },
+  {
+    "label": "leads",
+    "api": [
+      {
+        "name": "team/members",
+        "status": 200,
+        "rows": 1
+      },
+      {
+        "name": "agent/run",
+        "status": 200,
+        "rows": 3,
+        "facts": {
+          "completed": 2,
+          "paused": 1
+        }
+      },
+      {
+        "name": "leads",
+        "status": 200,
+        "rows": 0,
+        "facts": {
+          "total": 0,
+          "origins": {}
+        }
+      }
+    ],
+    "errors": 0,
+    "http": 200,
+    "ui": {
+      "heading": true,
+      "buttons": 19,
+      "rows": 1,
+      "overflow": false,
+      "error": false,
+      "loading": false,
+      "enterprise": false,
+      "med": false
+    }
+  },
+  {
+    "label": "research",
+    "api": [
+      {
+        "name": "company-profile",
+        "status": 200,
+        "facts": {
+          "onboarded": true,
+          "industry": true,
+          "website": true,
+          "description": true,
+          "products": 15,
+          "services": 0,
+          "active": 15,
+          "demos": 0,
+          "prices": 0,
+          "targets": true,
+          "pilot": true,
+          "dry": true
+        }
+      },
+      {
+        "name": "data-sources",
+        "status": 200,
+        "rows": 11,
+        "facts": {
+          "configured": 5,
+          "enabled": 5,
+          "places": true
+        }
+      },
+      {
+        "name": "research/runs",
+        "status": 200,
+        "rows": 12,
+        "facts": {
+          "completed": 12
+        }
+      },
+      {
+        "name": "agent/run",
+        "status": 200,
+        "rows": 3,
+        "facts": {
+          "completed": 2,
+          "paused": 1
+        }
+      },
+      {
+        "name": "software-outreach",
+        "status": 200
+      },
+      {
+        "name": "search-schedules",
+        "status": 200,
+        "facts": {
+          "locations": 6,
+          "enabled": 6,
+          "due": 0,
+          "history": 6
+        }
+      }
+    ],
+    "errors": 0,
+    "http": 200,
+    "intercepted": true,
+    "ui": {
+      "heading": true,
+      "buttons": 60,
+      "rows": 0,
+      "overflow": false,
+      "error": false,
+      "loading": false,
+      "enterprise": true,
+      "med": true
+    }
+  },
+  {
+    "label": "activity",
+    "api": [
+      {
+        "name": "agent/run",
+        "status": 200,
+        "rows": 3,
+        "facts": {
+          "completed": 2,
+          "paused": 1
+        }
+      },
+      {
+        "name": "agent/takeover",
+        "status": 200,
+        "facts": {
+          "mode": "AI_WITH_APPROVAL",
+          "paused": false
+        }
+      },
+      {
+        "name": "agent/run",
+        "status": 200,
+        "rows": 6,
+        "facts": {
+          "completed": 3,
+          "paused": 3
+        }
+      },
+      {
+        "name": "activity",
+        "status": 200,
+        "rows": 80
+      }
+    ],
+    "errors": 0,
+    "http": 200,
+    "ui": {
+      "heading": true,
+      "buttons": 10,
+      "rows": 0,
+      "overflow": false,
+      "error": false,
+      "loading": false,
+      "enterprise": true,
+      "med": true
+    }
+  },
+  {
+    "label": "campaigns",
+    "api": [
+      {
+        "name": "campaigns",
+        "status": 403,
+        "issue": "MODULE_DISABLED"
+      },
+      {
+        "name": "agent/run",
+        "status": 200,
+        "rows": 3,
+        "facts": {
+          "completed": 2,
+          "paused": 1
+        }
+      }
+    ],
+    "errors": 0,
+    "http": 200,
+    "ui": {
+      "heading": true,
+      "buttons": 2,
+      "rows": 0,
+      "overflow": false,
+      "error": false,
+      "loading": false,
+      "enterprise": false,
+      "med": false
+    }
+  },
+  {
+    "label": "emails",
+    "api": [
+      {
+        "name": "agent/run",
+        "status": 200,
+        "rows": 3,
+        "facts": {
+          "completed": 2,
+          "paused": 1
+        }
+      },
+      {
+        "name": "emails",
+        "status": 200,
+        "rows": 0,
+        "facts": {}
+      },
+      {
+        "name": "leads",
+        "status": 200,
+        "rows": 0,
+        "facts": {
+          "total": 0,
+          "origins": {}
+        }
+      }
+    ],
+    "errors": 0,
+    "http": 200,
+    "ui": {
+      "heading": true,
+      "buttons": 15,
+      "rows": 0,
+      "overflow": false,
+      "error": false,
+      "loading": false,
+      "enterprise": false,
+      "med": false
+    }
+  },
+  {
+    "label": "approval",
+    "api": [
+      {
+        "name": "emails",
+        "status": 200,
+        "rows": 0,
+        "facts": {}
+      },
+      {
+        "name": "leads",
+        "status": 200,
+        "rows": 0,
+        "facts": {
+          "total": 0,
+          "origins": {}
+        }
+      },
+      {
+        "name": "agent/run",
+        "status": 200,
+        "rows": 3,
+        "facts": {
+          "completed": 2,
+          "paused": 1
+        }
+      },
+      {
+        "name": "emails",
+        "status": 200,
+        "rows": 0,
+        "facts": {}
+      }
+    ],
+    "errors": 0,
+    "http": 200,
+    "filterResult": 200,
+    "ui": {
+      "heading": true,
+      "buttons": 15,
+      "rows": 0,
+      "overflow": false,
+      "error": false,
+      "loading": false,
+      "enterprise": false,
+      "med": false
+    }
+  },
+  {
+    "label": "emails-replies",
+    "api": [
+      {
+        "name": "replies",
+        "status": 200,
+        "rows": 0
+      },
+      {
+        "name": "agent/run",
+        "status": 200,
+        "rows": 3,
+        "facts": {
+          "completed": 2,
+          "paused": 1
+        }
+      }
+    ],
+    "errors": 0,
+    "http": 200,
+    "ui": {
+      "heading": true,
+      "buttons": 7,
+      "rows": 0,
+      "overflow": false,
+      "error": false,
+      "loading": false,
+      "enterprise": false,
+      "med": false
+    }
+  },
+  {
+    "label": "integrations",
+    "api": [
+      {
+        "name": "agent/run",
+        "status": 200,
+        "rows": 3,
+        "facts": {
+          "completed": 2,
+          "paused": 1
+        }
+      },
+      {
+        "name": "ai-credentials",
+        "status": 200,
+        "facts": {
+          "providers": 6,
+          "configured": 10,
+          "inherited": 0
+        }
+      },
+      {
+        "name": "data-sources",
+        "status": 200,
+        "rows": 11,
+        "facts": {
+          "configured": 5,
+          "enabled": 5,
+          "places": true
+        }
+      },
+      {
+        "name": "smtp",
+        "status": 200,
+        "facts": {
+          "configured": true,
+          "enabled": true
+        }
+      },
+      {
+        "name": "data-sources",
+        "status": 200,
+        "rows": 11,
+        "facts": {
+          "configured": 5,
+          "enabled": 5,
+          "places": true
+        }
+      },
+      {
+        "name": "admin/whatsapp",
+        "status": 200,
+        "facts": {
+          "configured": false,
+          "enabled": false,
+          "complete": false
+        }
+      },
+      {
+        "name": "ai-credentials",
+        "status": 200,
+        "facts": {
+          "providers": 6,
+          "configured": 10,
+          "inherited": 0
+        }
+      }
+    ],
+    "errors": 0,
+    "http": 200,
+    "ui": {
+      "heading": true,
+      "buttons": 43,
+      "rows": 0,
+      "overflow": false,
+      "error": false,
+      "loading": false,
+      "enterprise": false,
+      "med": true
+    }
+  },
+  {
+    "label": "pipeline",
+    "api": [
+      {
+        "name": "agent/run",
+        "status": 200,
+        "rows": 3,
+        "facts": {
+          "completed": 2,
+          "paused": 1
+        }
+      },
+      {
+        "name": "leads",
+        "status": 200,
+        "rows": 0,
+        "facts": {
+          "total": 0,
+          "origins": {}
+        }
+      }
+    ],
+    "errors": 0,
+    "http": 200,
+    "ui": {
+      "heading": true,
+      "buttons": 1,
+      "rows": 0,
+      "overflow": false,
+      "error": false,
+      "loading": false,
+      "enterprise": false,
+      "med": false
+    }
+  },
+  {
+    "label": "settings-subscription",
+    "api": [
+      {
+        "name": "agent/run",
+        "status": 200,
+        "rows": 3,
+        "facts": {
+          "completed": 2,
+          "paused": 1
+        }
+      },
+      {
+        "name": "subscriptions/me",
+        "status": 200,
+        "facts": {
+          "plan": "enterprise",
+          "status": "ACTIVE",
+          "blocked": false,
+          "internal": true,
+          "plans": 4,
+          "billing": 0,
+          "limits": {
+            "maxLeads": null,
+            "maxUsers": null,
+            "maxCampaigns": null,
+            "maxDocuments": null,
+            "maxWorkspaces": null,
+            "emailDaily": null,
+            "aiTokensMonthly": null,
+            "aiRequestsMonthly": null
+          },
+          "usage": {
+            "leads": 0,
+            "users": 1,
+            "campaigns": 0,
+            "documents": 0,
+            "emailsSentToday": 0,
+            "aiTokensThisMonth": 0,
+            "aiRequestsThisMonth": 0
+          }
+        }
+      }
+    ],
+    "errors": 0,
+    "http": 200,
+    "ui": {
+      "heading": true,
+      "buttons": 0,
+      "rows": 0,
+      "overflow": false,
+      "error": false,
+      "loading": false,
+      "enterprise": true,
+      "med": true
+    }
+  },
+  {
+    "label": "jobs",
+    "api": [
+      {
+        "name": "agent/run",
+        "status": 200,
+        "rows": 3,
+        "facts": {
+          "completed": 2,
+          "paused": 1
+        }
+      },
+      {
+        "name": "jobs",
+        "status": 200,
+        "rows": 0,
+        "facts": {}
+      },
+      {
+        "name": "jobs",
+        "status": 200,
+        "rows": 0,
+        "facts": {}
+      }
+    ],
+    "errors": 0,
+    "http": 200,
+    "filterResult": 200,
+    "ui": {
+      "heading": true,
+      "buttons": 1,
+      "rows": 1,
+      "overflow": false,
+      "error": false,
+      "loading": false,
+      "enterprise": false,
+      "med": false
+    }
+  },
+  {
+    "label": "reports",
+    "api": [
+      {
+        "name": "agent/run",
+        "status": 200,
+        "rows": 3,
+        "facts": {
+          "completed": 2,
+          "paused": 1
+        }
+      },
+      {
+        "name": "reports",
+        "status": 200,
+        "facts": {
+          "leads": 0,
+          "genuine": 0,
+          "won": 0,
+          "demoWon": 0,
+          "origins": {},
+          "verification": {}
+        }
+      }
+    ],
+    "errors": 0,
+    "http": 200,
+    "ui": {
+      "heading": true,
+      "buttons": 0,
+      "rows": 0,
+      "overflow": false,
+      "error": false,
+      "loading": false,
+      "enterprise": false,
+      "med": false
+    }
+  },
+  {
+    "label": "revenue",
+    "api": [
+      {
+        "name": "agent/run",
+        "status": 200,
+        "rows": 3,
+        "facts": {
+          "completed": 2,
+          "paused": 1
+        }
+      },
+      {
+        "name": "revenue",
+        "status": 200
+      }
+    ],
+    "errors": 0,
+    "http": 200,
+    "ui": {
+      "heading": true,
+      "buttons": 0,
+      "rows": 0,
+      "overflow": false,
+      "error": false,
+      "loading": false,
+      "enterprise": false,
+      "med": false
+    }
+  },
+  {
+    "label": "follow-ups",
+    "api": [
+      {
+        "name": "agent/run",
+        "status": 200,
+        "rows": 3,
+        "facts": {
+          "completed": 2,
+          "paused": 1
+        }
+      },
+      {
+        "name": "followups",
+        "status": 200,
+        "rows": 0,
+        "facts": {}
+      }
+    ],
+    "errors": 0,
+    "http": 200,
+    "ui": {
+      "heading": true,
+      "buttons": 1,
+      "rows": 1,
+      "overflow": false,
+      "error": false,
+      "loading": false,
+      "enterprise": false,
+      "med": false
+    }
+  },
+  {
+    "label": "settings",
+    "api": [
+      {
+        "name": "agent/run",
+        "status": 200,
+        "rows": 3,
+        "facts": {
+          "completed": 2,
+          "paused": 1
+        }
+      },
+      {
+        "name": "company-profile",
+        "status": 200,
+        "facts": {
+          "onboarded": true,
+          "industry": true,
+          "website": true,
+          "description": true,
+          "products": 15,
+          "services": 0,
+          "active": 15,
+          "demos": 0,
+          "prices": 0,
+          "targets": true,
+          "pilot": true,
+          "dry": true
+        }
+      },
+      {
+        "name": "team/members",
+        "status": 200,
+        "rows": 1
+      },
+      {
+        "name": "agent/takeover",
+        "status": 200,
+        "facts": {
+          "mode": "AI_WITH_APPROVAL",
+          "paused": false
+        }
+      }
+    ],
+    "errors": 0,
+    "http": 200,
+    "ui": {
+      "heading": true,
+      "buttons": 2,
+      "rows": 0,
+      "overflow": false,
+      "error": false,
+      "loading": false,
+      "enterprise": false,
+      "med": true
+    }
+  },
+  {
+    "label": "social-signals",
+    "api": [
+      {
+        "name": "agent/run",
+        "status": 200,
+        "rows": 3,
+        "facts": {
+          "completed": 2,
+          "paused": 1
+        }
+      },
+      {
+        "name": "social/signals",
+        "status": 200,
+        "rows": 0
+      }
+    ],
+    "errors": 0,
+    "http": 200,
+    "ui": {
+      "heading": true,
+      "buttons": 9,
+      "rows": 1,
+      "overflow": false,
+      "error": false,
+      "loading": false,
+      "enterprise": false,
+      "med": false
+    }
+  }
+]

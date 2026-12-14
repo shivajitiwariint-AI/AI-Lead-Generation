@@ -26,12 +26,12 @@ export function CompanyAIModelsCard({ tenantId }: { tenantId: string }) {
   const load = async () => {
     try {
       const res = await fetch(`/api/v1/admin/companies/${tenantId}/ai-models`);
-      if (!res.ok) return;
+      if (!res.ok) throw new Error();
       const d = await res.json();
       setAiEnabled(!!d.aiEnabled);
       setRows(Array.isArray(d.models) ? d.models : []);
     } catch {
-      /* ignore */
+      toast.error("Could not load this company’s model settings.");
     }
   };
 
@@ -48,23 +48,21 @@ export function CompanyAIModelsCard({ tenantId }: { tenantId: string }) {
         body: JSON.stringify(payload),
       });
       const d = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(d?.error?.message || label);
-      toast.success(label);
+      if (!res.ok) throw new Error(d?.error?.message || "Could not save model settings.");
       await load();
+      toast.success(label);
     } catch (e: any) {
-      toast.error(e.message || label);
+      toast.error(e.message || "Could not save model settings.");
     } finally {
       setSaving(false);
     }
   };
 
   const setMaster = (next: boolean) => {
-    setAiEnabled(next);
     mutate({ aiEnabled: next }, next ? "AI enabled for this company" : "AI disabled for this company (no tokens spent)");
   };
 
   const toggleOne = (row: Row, enabled: boolean) => {
-    setRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, tenantEnabled: enabled } : r)));
     mutate({ models: [{ modelId: row.id, enabled }] }, `${enabled ? "Enabled" : "Disabled"} ${row.displayName} for this company`);
   };
 
@@ -127,8 +125,8 @@ export function CompanyAIModelsCard({ tenantId }: { tenantId: string }) {
               </p>
             </div>
             <Switch
-              checked={r.tenantEnabled && (aiEnabled ?? true)}
-              disabled={saving || aiEnabled !== true}
+              checked={r.globalEnabled && r.tenantEnabled && aiEnabled === true}
+              disabled={saving || aiEnabled !== true || !r.globalEnabled}
               onCheckedChange={(v) => toggleOne(r, v)}
               title={`${v_label(r)} ${r.displayName} for this company`}
             />

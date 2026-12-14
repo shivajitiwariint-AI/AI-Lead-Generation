@@ -4,16 +4,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireSuperAdmin } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 
-const MODULE_KEYS = [
-  "chatbot",
-  "lead_extraction",
-  "lead_qualification",
-  "company_research",
-  "complex_analysis",
-  "email_drafting",
-  "conversation_summary",
-  "embeddings",
-] as const;
+import { MODULE_KEYS } from "@/lib/ai/assignments";
+import { InvalidAssignment, saveAssignments, scopeSchema } from "@/lib/ai/assignment-store";
 
 /**
  * Apply the environment-backed defaults to every AI module:
@@ -23,11 +15,12 @@ export async function POST(req: NextRequest) {
   try {
     await requireSuperAdmin();
 
-    const body = await req.json().catch(() => ({}));
-    const scope =
-      typeof body?.tenantId === "string" && body.tenantId
-        ? body.tenantId
-        : "platform";
+    const body = await req.json().catch(() => null);
+    const parsed = scopeSchema.safeParse(body?.tenantId);
+    if (!parsed.success || body?.bulk !== true) {
+      return NextResponse.json({ error: { message: "Choose a scope and confirm bulk defaults." } }, { status: 400 });
+    }
+    const scope = parsed.data ?? "platform";
 
     const [groq, ollama] = await Promise.all([
       prisma.aIProvider.findUnique({ where: { providerKey: "groq" } }),
@@ -79,24 +72,14 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    for (const moduleKey of MODULE_KEYS) {
-      await prisma.aIModuleAssignment.upsert({
-        where: {
-          tenantId_moduleKey: { tenantId: scope, moduleKey },
-        },
-        update: {
-          modelId: primary.id,
-          fallbackModelId: fallback.id,
-          updatedAt: new Date(),
-        },
-        create: {
-          tenantId: scope,
-          moduleKey,
-          modelId: primary.id,
-          fallbackModelId: fallback.id,
-        },
-      });
-    }
+    await saveAssignments({
+      bulk: true,
+      // Embeddings is intentionally excluded: it needs an embedding model and
+      // has no fallback, unlike chat modules.
+      assignments: MODULE_KEYS.filter(moduleKey => moduleKey !== "embeddings").map(moduleKey => ({
+        tenantId: scope, moduleKey, modelId: primary.id, fallbackModelId: fallback.id,
+      })),
+    });
 
     return NextResponse.json({
       scope,
@@ -112,9 +95,10 @@ export async function POST(req: NextRequest) {
         modelKey: fallback.modelKey,
         displayName: fallback.displayName,
       },
-      modules: MODULE_KEYS,
+      modules: MODULE_KEYS.filter(key => key !== "embeddings"),
     });
   } catch (error: any) {
+    if (error instanceof InvalidAssignment) return NextResponse.json({ error: { message: error.message } }, { status: 400 });
     if (error.message === "Forbidden: insufficient role") {
       return NextResponse.json(
         { error: { code: "FORBIDDEN", message: "Super admin access required" } },

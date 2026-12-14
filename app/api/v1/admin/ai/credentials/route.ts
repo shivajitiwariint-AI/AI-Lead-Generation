@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireSuperAdmin } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
+import { invalidateCredentialTests } from "@/lib/ai-testing";
 import { recordAudit } from "@/lib/activity";
 import {
   listProviderKeyMatrix,
@@ -15,13 +16,13 @@ import {
 
 const saveSchema = z.object({
   providerId: z.string().min(1),
-  tenantId: z.string().optional().nullable(),
+  tenantId: z.string().trim().min(1).max(36).nullable(),
   apiKey: z.string().min(1, "API key or base URL is required"),
 });
 
 const toggleSchema = z.object({
   providerId: z.string().min(1),
-  tenantId: z.string().optional().nullable(),
+  tenantId: z.string().trim().min(1).max(36).nullable(),
   enabled: z.boolean(),
 });
 
@@ -91,6 +92,7 @@ export async function POST(req: NextRequest) {
     }
 
     await saveProviderCredential(data.providerId, data.apiKey, valid.scope);
+    await invalidateCredentialTests(valid.provider.id, valid.scope);
     await recordAudit({
       tenantId: ctx.tenantId,
       actorId: ctx.userId,
@@ -149,6 +151,7 @@ export async function PATCH(req: NextRequest) {
       valid.scope
     );
 
+    await invalidateCredentialTests(valid.provider.id, valid.scope);
     await recordAudit({
       tenantId: ctx.tenantId,
       actorId: ctx.userId,
@@ -197,6 +200,7 @@ export async function DELETE(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const providerId = searchParams.get("providerId") ?? "";
     const tenantId = searchParams.get("tenantId");
+    if (!tenantId?.trim()) return NextResponse.json({ error: { message: "Select a key scope." } }, { status: 400 });
     if (!providerId) {
       return NextResponse.json(
         { error: { code: "VALIDATION_ERROR", message: "providerId is required" } },
@@ -212,6 +216,7 @@ export async function DELETE(req: NextRequest) {
     }
 
     await removeProviderCredential(providerId, valid.scope);
+    await invalidateCredentialTests(valid.provider.id, valid.scope);
     await recordAudit({
       tenantId: ctx.tenantId,
       actorId: ctx.userId,

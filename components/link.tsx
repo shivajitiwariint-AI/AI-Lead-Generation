@@ -10,7 +10,7 @@ const LinkComponent = React.forwardRef<HTMLAnchorElement, React.AnchorHTMLAttrib
       ref={ref}
       href={(href as string) ?? "#"}
       className={cn(
-        "text-primary font-medium transition-colors hover:underline underline-offset-4",
+        "text-primary font-medium transition-colors",
         className
       )}
       {...props}

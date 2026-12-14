@@ -1,3 +1,9 @@
+import { isModuleAllowedForTenant } from "@/lib/module-access";
+import { canonicalIndustry } from "@/lib/industry";
+import { runReview } from "./review-run";
+import { discoveryTemplates } from "./industry-store";
+import { evidenceKinds, type Strategy } from "./discovery-strategy";
+import { loadOffers } from "./matching";
 import { prisma } from "@/lib/prisma";
 import crypto from "crypto";
 import { recordAudit, recordLeadActivity } from "@/lib/activity";
@@ -9,6 +15,14 @@ import { getRealEstateConfig } from "@/lib/ai/real-estate";
 import { getSoftwareConfig } from "@/lib/ai/software-outreach";
 import { isAIEnabled, isAITenantEnabled } from "@/lib/ai/settings";
 import { humanizeCode } from "@/lib/humanize";
+import {
+  automationOutreachWhere,
+  isAutomationOutreachEligible,
+} from "@/lib/lead-provenance";
+import { remainingCapacity, resolvePilotConfig, startOfUtcDay, type PilotConfig } from "@/lib/pilot";
+import { subscriptionWriteBlocked } from "@/lib/subscription-policy";
+import { executeFollowupDispatch } from "@/lib/followups";
+import { normalizeCampaignSettings } from "@/lib/campaigns";
 
 /**
  * Requirement 1: autonomous AI sales workflow.
@@ -43,6 +57,7 @@ export interface WorkflowResult {
   status: "completed" | "paused" | "failed";
   mode: string;
   paused: boolean;
+  dryRun: boolean;
   steps: WorkflowStep[];
   summary: string;
   metrics: WorkflowMetrics;
@@ -54,10 +69,13 @@ interface RunOptions {
   actorId?: string | null;
   leadId?: string;
   limits?: { maxLeads?: number };
+  /** Master Phase 8: suppress sends/meetings/follow-up completion. */
+  dryRun?: boolean;
 }
 
 export async function runWorkflow(opts: RunOptions): Promise<WorkflowResult> {
   const { tenantId, trigger = "manual", actorId = null, leadId, limits } = opts;
+  const dayStart = startOfUtcDay();
   const maxLeads = limits?.maxLeads ?? 10;
   const steps: WorkflowStep[] = [];
   const metrics: WorkflowMetrics = {
@@ -94,31 +112,59 @@ export async function runWorkflow(opts: RunOptions): Promise<WorkflowResult> {
   const tenant = await prisma.tenant.findUnique({ where: { id: tenantId } });
   if (!tenant) {
     await finish("failed", "Tenant not found");
-    return { runId: run.id, status: "failed", mode: "unknown", paused: true, steps, summary: "Tenant not found", metrics };
+    return { runId: run.id, status: "failed", mode: "unknown", paused: true, dryRun: opts.dryRun === true, steps, summary: "Tenant not found", metrics };
   }
 
   const mode = tenant.operatingMode;
   await prisma.agentRun.update({ where: { id: run.id }, data: { mode } });
 
+  // Master Phase 8 pilot: feature-flagged (tenant config + PILOT_ENABLED).
+  // Explicit dryRun always works; pilot dryRun applies whenever pilot is on.
+  const pilotProfile = await prisma.companyProfile.findUnique({ where: { tenantId } });
+  const pilot: PilotConfig = resolvePilotConfig(pilotProfile);
+  const effectiveDryRun = opts.dryRun === true || (pilot.enabled && pilot.dryRun);
+
   // Global AI kill-switch (admin) — skip every AI stage, spend no tokens
   if (!(await isAIEnabled()) || !(await isAITenantEnabled(tenantId))) {
     push("load_context", "skipped", "AI is disabled by admin.");
     await finish("paused", "AI disabled by admin — no model calls made.");
-    return { runId: run.id, status: "paused", mode: tenant.operatingMode, paused: true, steps, summary: "AI disabled by admin.", metrics };
+    return { runId: run.id, status: "paused", mode: tenant.operatingMode, paused: true, dryRun: effectiveDryRun, steps, summary: "AI disabled by admin.", metrics };
   }
 
   // Global takeover switch (req 8)
   if (tenant.automationPaused) {
     push("load_context", "skipped", "Automation is paused (manual takeover active).");
     await finish("paused", "Automation paused — manual takeover active.");
-    return { runId: run.id, status: "paused", mode, paused: true, steps, summary: "Automation paused.", metrics };
+    return { runId: run.id, status: "paused", mode, paused: true, dryRun: effectiveDryRun, steps, summary: "Automation paused.", metrics };
   }
   if (mode === "FULLY_MANUAL") {
     push("load_context", "skipped", "Operating mode is Fully Manual.");
     await finish("paused", "Operating mode is Fully Manual — no AI actions taken.");
-    return { runId: run.id, status: "paused", mode, paused: true, steps, summary: "Fully manual mode.", metrics };
+    return { runId: run.id, status: "paused", mode, paused: true, dryRun: effectiveDryRun, steps, summary: "Fully manual mode.", metrics };
   }
-  push("load_context", "ok", `Mode: ${humanizeCode(mode)}.`);
+
+  // Subscription lifecycle (S3/S4): expired/cancelled/suspended paid
+  // subscriptions block AI automation (reads/data remain untouched).
+  const subscription = await prisma.subscription.findFirst({
+    where: { tenantId },
+    orderBy: { createdAt: "desc" },
+    select: { status: true, currentPeriodEnd: true, cancelAtPeriodEnd: true, entitlementsOverride: true, planId: true },
+  });
+  if (subscription) {
+    const subPlan = subscription.planId
+      ? await prisma.plan.findUnique({ where: { id: subscription.planId }, select: { slug: true, priceMonthly: true } })
+      : null;
+    if (subscriptionWriteBlocked(subscription, subPlan)) {
+      push("load_context", "skipped", "Subscription is inactive or expired.");
+      await finish("paused", "Subscription inactive — AI automation paused until renewal.");
+      return { runId: run.id, status: "paused", mode, paused: true, dryRun: effectiveDryRun, steps, summary: "Subscription inactive.", metrics };
+    }
+  }
+  push(
+    "load_context",
+    "ok",
+    `Mode: ${humanizeCode(mode)}.${pilot.enabled ? " Pilot on." : ""}${effectiveDryRun ? " Dry run." : ""}`
+  );
 
   // Optional single-lead scoping
   const scopeLeadId = leadId;
@@ -128,6 +174,9 @@ export async function runWorkflow(opts: RunOptions): Promise<WorkflowResult> {
     const profile = await prisma.companyProfile.findUnique({
       where: { tenantId },
     });
+    if (!isModuleAllowedForTenant(tenant.enabledModules as string[]|null,"research")) throw new Error("Research disabled for this workspace.");
+    const strategy=(await prisma.researchSource.findFirst({where:{tenantId,sourceType:"discovery_profile",approved:true},
+      orderBy:[{createdAt:"desc"},{id:"desc"}],select:{config:true}}))?.config as unknown as Strategy|undefined;
     const target = ((profile?.targetMarket ?? {}) as Record<string, any>) ?? {};
     const locations: string[] = Array.isArray(target.locations)
       ? target.locations.filter((x: any) => typeof x === "string" && x.trim())
@@ -136,7 +185,7 @@ export async function runWorkflow(opts: RunOptions): Promise<WorkflowResult> {
     const segments = Array.isArray(target.segments) ? target.segments.join(", ") : "";
     const reConfig = getRealEstateConfig(profile as any);
     const swConfig = getSoftwareConfig(profile as any);
-    const perSearch = swConfig.enabled ? swConfig.maxResults || 5 : reConfig.maxResults || 5;
+    const perSearch = swConfig.enabled ? swConfig.maxResults || 5 : reConfig.enabled ? reConfig.maxResults || 5 : 5;
 
     const [pendingCount, recentRuns] = await Promise.all([
       prisma.researchRun.count({ where: { tenantId, status: "pending" } }),
@@ -187,7 +236,40 @@ export async function runWorkflow(opts: RunOptions): Promise<WorkflowResult> {
       }
     }
 
-    if (!scopeLeadId && pendingCount === 0 && dueCountries.length > 0) {
+    // Master Phase 8 pilot: daily prospect target as a hard cap on new
+    // discovery (counted from today's genuinely sourced leads).
+    let pilotProspectNote = "";
+    let effectivePerSearch = perSearch;
+    if (pilot.enabled && !scopeLeadId) {
+      const usedToday = await prisma.lead.count({
+        where: { tenantId, dataOrigin: "live_source", createdAt: { gte: dayStart } },
+      });
+      const remaining = remainingCapacity(pilot.dailyTargets.prospects, usedToday);
+      if (remaining <= 0) {
+        dueCountries.length = 0;
+        pilotProspectNote = " Pilot daily prospect target reached — discovery skipped.";
+      } else {
+        effectivePerSearch = Math.min(perSearch, remaining);
+      }
+    }
+
+    if(strategy && !scopeLeadId && pendingCount===0 && dueCountries.length>0){
+      if(!strategy.scheduled) push("discover","skipped","Free-only profile. Scheduled evidence review is off.");
+      else {
+        const template=(await discoveryTemplates()).find(t=>t.industry===strategy.industry&&t.enabled);
+        if (!template?.modes.includes("requirement") || canonicalIndustry(profile?.industry)!==strategy.industry ||
+          strategy.products.some(p=>!loadOffers(profile).some(o=>o.name===p))) throw new Error("Review the approved discovery profile.");
+        strategy.sources=(strategy.sources??[...evidenceKinds]).filter(k=>!template.sources||template.sources.includes(k));
+        const issues:string[]=[];
+        for(const country of dueCountries.slice(0,5)){
+          const review=await runReview(tenantId,actorId??null,strategy,{mode:"requirement",products:[],buyer:"",
+            location:country,keywords:[],exclude:[],minimum:35,limit:Math.min(5,effectivePerSearch)},{scheduled:true});
+          metrics.researchRuns++;
+          if(!["completed","no_matches"].includes(review.status)) issues.push(review.error??review.status);
+        }
+        push("discover",issues.length?"failed":"ok",issues.length?issues.join(" ").slice(0,500):"Evidence reviewed. Owner acceptance required.");
+      }
+    } else if (!scopeLeadId && pendingCount === 0 && dueCountries.length > 0) {
       for (const country of dueCountries) {
         await prisma.researchRun.create({
           data: {
@@ -200,11 +282,14 @@ export async function runWorkflow(opts: RunOptions): Promise<WorkflowResult> {
               .filter(Boolean)
               .join(". ")
               .slice(0, 500) || "Find new B2B customers matching our target market.",
+            discoveryType: "potential_businesses",
             criteria: {
               ...(profile?.industry ? { industry: profile.industry } : {}),
               ...(country ? { location: country } : {}),
               ...(segments ? { keywords: segments } : {}),
-              maxResults: perSearch,
+              trigger: trigger==="manual"?"manual":"scheduler",
+              maxResults: effectivePerSearch,
+              discoveryType: "potential_businesses",
             },
             status: "pending",
             createdById: actorId,
@@ -214,15 +299,17 @@ export async function runWorkflow(opts: RunOptions): Promise<WorkflowResult> {
       push(
         "discover",
         "ok",
-        `Created ${dueCountries.length} discovery run(s): ${dueCountries.join(", ")}.`
+        `Created ${dueCountries.length} discovery run(s): ${dueCountries.join(", ")}.${pilotProspectNote}`
       );
     } else if (!scopeLeadId && pendingCount === 0 && dueCountries.length === 0) {
       push(
         "discover",
         "skipped",
-        skippedDue > 0
-          ? `${skippedDue} country(ies) not due yet (per schedule).`
-          : "No countries configured / all disabled."
+        pilotProspectNote
+          ? pilotProspectNote.trim()
+          : skippedDue > 0
+            ? `${skippedDue} country(ies) not due yet (per schedule).`
+            : "No countries configured / all disabled."
       );
     }
 
@@ -235,13 +322,16 @@ export async function runWorkflow(opts: RunOptions): Promise<WorkflowResult> {
       push("research", "skipped", "No pending research runs.");
     } else {
       let totalCreated = 0;
+      const issues: string[] = [];
       for (const r of pendingRuns) {
         const out = await executeResearchRun({ tenantId, runId: r.id, actorId });
         totalCreated += out.createdCount;
+        if (!["completed", "no_matches"].includes(out.status)) issues.push(out.error ?? out.status);
       }
       metrics.researchRuns += pendingRuns.length;
       metrics.leadsCreated += totalCreated;
-      push("research", "ok", `${pendingRuns.length} run(s) executed, ${totalCreated} new lead(s).`);
+      if (issues.length) push("research", "failed", issues.join(" · ").slice(0, 500));
+      else push("research", "ok", `${pendingRuns.length} run(s) executed, ${totalCreated} new lead(s).`);
     }
   } catch (err) {
     push("research", "failed", (err as Error).message.slice(0, 200));
@@ -249,6 +339,16 @@ export async function runWorkflow(opts: RunOptions): Promise<WorkflowResult> {
 
   // ----- Stage: qualify + match (req 5) -----
   try {
+    let qualifyTake = maxLeads;
+    let pilotQualifyNote = "";
+    if (pilot.enabled && !scopeLeadId) {
+      const usedToday = await prisma.leadQualificationResult.count({
+        where: { tenantId, createdAt: { gte: dayStart } },
+      });
+      const remaining = remainingCapacity(pilot.dailyTargets.qualified, usedToday);
+      qualifyTake = Math.min(maxLeads, remaining);
+      if (remaining <= 0) pilotQualifyNote = " Pilot daily qualified target reached.";
+    }
     const candidates = await prisma.lead.findMany({
       where: {
         tenantId,
@@ -257,7 +357,7 @@ export async function runWorkflow(opts: RunOptions): Promise<WorkflowResult> {
         status: { in: ["new", "unreviewed"] },
       },
       orderBy: { createdAt: "desc" },
-      take: maxLeads,
+      take: Math.max(0, qualifyTake),
     });
     let qualified = 0;
     for (const l of candidates) {
@@ -275,13 +375,53 @@ export async function runWorkflow(opts: RunOptions): Promise<WorkflowResult> {
       }
     }
     metrics.leadsQualified += qualified;
-    push("qualify", candidates.length ? "ok" : "skipped", `${qualified}/${candidates.length} lead(s) qualified & matched.`);
+    push("qualify", candidates.length ? "ok" : "skipped", `${qualified}/${candidates.length} lead(s) qualified & matched.${pilotQualifyNote}`);
   } catch (err) {
     push("qualify", "failed", (err as Error).message.slice(0, 200));
   }
 
   // ----- Stage: outreach (req 6) -----
   try {
+    // Master Phase 9: per-campaign daily communication caps (snapshot leads).
+    const leadCampaignRemaining = new Map<string, number>();
+    if (!scopeLeadId) {
+      const activeCampaigns = await prisma.campaign.findMany({
+        where: { tenantId, status: "active" },
+        select: { id: true, settings: true },
+      });
+      for (const campaign of activeCampaigns) {
+        const settings = normalizeCampaignSettings(campaign.settings);
+        const links = await prisma.campaignLead.findMany({
+          where: { tenantId, campaignId: campaign.id },
+          select: { leadId: true },
+        });
+        if (!links.length) continue;
+        const used = await prisma.message.count({
+          where: {
+            tenantId,
+            channel: "email",
+            createdAt: { gte: dayStart },
+            leadId: { in: links.map((l) => l.leadId) },
+          },
+        });
+        const remaining = remainingCapacity(settings.dailyCommunicationLimit, used);
+        for (const link of links) {
+          const prev = leadCampaignRemaining.get(link.leadId);
+          leadCampaignRemaining.set(link.leadId, prev === undefined ? remaining : Math.min(prev, remaining));
+        }
+      }
+    }
+
+    let outreachTake = maxLeads;
+    let pilotDraftNote = "";
+    if (pilot.enabled && !scopeLeadId) {
+      const usedToday = await prisma.message.count({
+        where: { tenantId, channel: "email", generatedBy: "ai", createdAt: { gte: dayStart } },
+      });
+      const remaining = remainingCapacity(pilot.dailyTargets.drafts, usedToday);
+      outreachTake = Math.min(maxLeads, remaining);
+      if (remaining <= 0) pilotDraftNote = " Pilot daily draft target reached.";
+    }
     const qualifiedLeads = await prisma.lead.findMany({
       where: {
         tenantId,
@@ -290,14 +430,21 @@ export async function runWorkflow(opts: RunOptions): Promise<WorkflowResult> {
         status: "qualified",
         email: { not: null },
         lastContactedAt: null,
+        // Master Phase 3: automated outreach never targets mock/demo or
+        // unknown-origin leads, nor invalid/needs-review records.
+        ...automationOutreachWhere,
       },
       orderBy: { score: "desc" },
-      take: maxLeads,
+      take: Math.max(0, outreachTake),
     });
     let drafted = 0;
     let sent = 0;
     let pending = 0;
     for (const l of qualifiedLeads) {
+      // Defence in depth: re-check provenance eligibility per lead.
+      if (!isAutomationOutreachEligible(l)) continue;
+      const campaignRemaining = leadCampaignRemaining.get(l.id);
+      if (campaignRemaining !== undefined && campaignRemaining <= 0) continue;
       // skip suppressed contacts
       const suppressed = await prisma.suppressionEntry.findFirst({
         where: { tenantId, contactHash: emailHash(l.email!), channel: "email" },
@@ -313,7 +460,10 @@ export async function runWorkflow(opts: RunOptions): Promise<WorkflowResult> {
           actorType: "ai",
         });
         drafted++;
-        if (gen.status === "approved") {
+        if (campaignRemaining !== undefined) {
+          leadCampaignRemaining.set(l.id, campaignRemaining - 1);
+        }
+        if (gen.status === "approved" && !effectiveDryRun) {
           await sendEmail({ tenantId, messageId: gen.messageId, actorId, actorType: "ai" });
           sent++;
         } else {
@@ -329,7 +479,7 @@ export async function runWorkflow(opts: RunOptions): Promise<WorkflowResult> {
     push(
       "outreach",
       qualifiedLeads.length ? "ok" : "skipped",
-      `${drafted} email(s) drafted — ${sent} sent, ${pending} awaiting approval.`
+      `${effectiveDryRun ? "Dry run: " : ""}${drafted} email(s) drafted — ${sent} sent, ${pending} awaiting approval.${pilotDraftNote}`
     );
   } catch (err) {
     push("outreach", "failed", (err as Error).message.slice(0, 200));
@@ -344,12 +494,20 @@ export async function runWorkflow(opts: RunOptions): Promise<WorkflowResult> {
         ...(scopeLeadId ? { id: scopeLeadId } : {}),
         status: "qualified",
         score: { gte: 60 },
+        // Same provenance gate as outreach (Master Phase 3).
+        ...automationOutreachWhere,
       },
       orderBy: { score: "desc" },
       take: 3,
     });
     let proposed = 0;
+    let wouldPropose = 0;
     for (const l of hotLeads) {
+      if (!isAutomationOutreachEligible(l)) continue;
+      if (effectiveDryRun) {
+        wouldPropose++;
+        continue;
+      }
       const existingMeeting = await prisma.meeting.findFirst({
         where: { tenantId, leadId: l.id, status: { in: ["proposed", "scheduled"] } },
       });
@@ -381,7 +539,13 @@ export async function runWorkflow(opts: RunOptions): Promise<WorkflowResult> {
       proposed++;
     }
     metrics.meetingsProposed += proposed;
-    push("meetings", hotLeads.length ? "ok" : "skipped", `${proposed} meeting(s) proposed.`);
+    push(
+      "meetings",
+      hotLeads.length ? "ok" : "skipped",
+      effectiveDryRun
+        ? `Dry run: ${wouldPropose} meeting(s) would be proposed.`
+        : `${proposed} meeting(s) proposed.`
+    );
   } catch (err) {
     push("meetings", "failed", (err as Error).message.slice(0, 200));
   }
@@ -396,44 +560,47 @@ export async function runWorkflow(opts: RunOptions): Promise<WorkflowResult> {
     for (const f of due) {
       const lead = await prisma.lead.findFirst({ where: { id: f.leadId, tenantId } });
       if (!lead || lead.controlMode !== "ai") continue;
-      // For now: mark processed + record an AI follow-up activity; email drafted in outreach stage already covers intro.
-      await prisma.followupTask.update({
-        where: { id: f.id },
-        data: { status: "completed" },
-      });
-      await recordLeadActivity({
-        tenantId,
-        leadId: f.leadId,
-        actorId,
-        activityType: "followup_completed",
-        payload: { followupId: f.id, handledBy: "ai" },
-      });
+      if (effectiveDryRun) {
+        handled++; // would-handle count only; task stays pending
+        continue;
+      }
+      // Master Phase 9: real lifecycle — draft for approval or recorded stop.
+      const result = await executeFollowupDispatch({ tenantId, followupId: f.id, actorId }).catch(() => null);
+      if (!result?.processed) continue;
       handled++;
     }
     metrics.followupsHandled += handled;
-    push("followups", due.length ? "ok" : "skipped", `${handled}/${due.length} due follow-up(s) handled.`);
+    push(
+      "followups",
+      due.length ? "ok" : "skipped",
+      effectiveDryRun
+        ? `Dry run: ${handled}/${due.length} due follow-up(s) would be handled.`
+        : `${handled}/${due.length} due follow-up(s) handled.`
+    );
   } catch (err) {
     push("followups", "failed", (err as Error).message.slice(0, 200));
   }
 
-  const summary = steps
-    .filter((s) => s.step !== "load_context" && (s.status === "ok" || s.status === "failed"))
-    .map((s) => `${s.step}: ${s.detail ?? s.status}`)
-    .join(" | ");
+  const outcome = steps.some(s=>s.status==="failed") ? "failed" : "completed";
+  const summary =
+    steps
+      .filter((s) => s.step !== "load_context" && (s.status === "ok" || s.status === "failed"))
+      .map((s) => `${s.step}: ${s.detail ?? s.status}`)
+      .join(" | ") + (effectiveDryRun ? " Dry run — nothing was sent." : "");
 
   await recordAudit({
     tenantId,
     actorId,
     actorType: "ai",
-    action: "workflow.completed",
+    action: "workflow."+outcome,
     category: "workflow",
     targetType: "agent_run",
     targetId: run.id,
-    metadata: { trigger, mode, steps: steps.length, summary, metrics },
+    metadata: { trigger, mode, steps: steps.length, summary, metrics, dryRun: effectiveDryRun, pilotEnabled: pilot.enabled },
   });
 
-  await finish("completed", summary);
-  return { runId: run.id, status: "completed", mode, paused: false, steps, summary, metrics };
+  await finish(outcome, summary);
+  return { runId: run.id, status: outcome, mode, paused: false, dryRun: effectiveDryRun, steps, summary, metrics };
 }
 
 // helper re-exported for orchestrator consumers

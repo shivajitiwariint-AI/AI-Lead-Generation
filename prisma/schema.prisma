@@ -27,6 +27,8 @@ enum SubscriptionStatus {
   CANCELED
   PAUSED
   TRIALING
+  EXPIRED
+  SUSPENDED
 }
 
 enum RoleType {
@@ -139,14 +141,26 @@ model RolePermission {
 model Plan {
   id          String   @id @default(uuid()) @db.Char(36)
   name        String   @db.VarChar(100)
+  slug        String?  @unique @db.VarChar(100)
   description String?  @db.VarChar(500)
   limits      Json
   features    Json
+  // Monthly price in whole currency units (e.g. INR rupees). Null = custom pricing.
   priceMonthly Int?
+  // Annual price in whole currency units. Null = annual billing not offered.
+  priceAnnual Int?
+  currency    String   @default("INR") @db.VarChar(10)
+  supportLevel String? @db.VarChar(100)
+  ctaLabel    String?  @db.VarChar(60)
+  // Controls what the public pricing page shows, and in what order.
+  active      Boolean  @default(true)
+  featured    Boolean  @default(false)
+  sortOrder   Int      @default(0)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   @@index([name])
+  @@index([active, sortOrder])
 }
 
 model Subscription {
@@ -157,12 +171,83 @@ model Subscription {
   currentPeriodStart DateTime
   currentPeriodEnd   DateTime
   cancelAtPeriodEnd  Boolean @default(false)
+  // monthly | annual | none (free/internal perpetual)
+  billingCycle     String   @default("monthly") @db.VarChar(20)
+  // Company-specific overrides, e.g. { "internal": true, "maxLeads": 5000 }.
+  // Internal subscriptions are renewal-exempt but never bypass security gates.
+  entitlementsOverride Json?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
   @@index([tenantId])
   @@index([planId])
   @@index([status])
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+/// Manual / gateway payment records managed by the super admin.
+/// Amount is stored in whole currency units (INR rupees) to match plan pricing.
+model Payment {
+  id             String        @id @default(uuid()) @db.Char(36)
+  tenantId       String?       @db.Char(36)
+  planId         String?       @db.Char(36)
+  subscriptionId String?       @db.Char(36)
+  amount         Int
+  currency       String        @default("INR") @db.VarChar(10)
+  status         PaymentStatus @default(PENDING)
+  method         String?       @db.VarChar(50)
+  reference      String?       @db.VarChar(200)
+  notes          String?       @db.Text
+  periodStart    DateTime?
+  periodEnd      DateTime?
+  paidAt         DateTime?
+  createdById    String?       @db.Char(36)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@index([tenantId])
+  @@index([planId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+enum PaymentGatewayProvider {
+  RAZORPAY
+  STRIPE
+}
+
+enum PaymentGatewayMode {
+  TEST
+  LIVE
+}
+
+/// Platform-wide online payment gateway, configured by the super admin.
+/// Secrets are encrypted with CREDENTIAL_ENCRYPTION_KEY and never returned
+/// to the browser — only a last-four hint and a "configured" flag.
+model PaymentGatewayConfig {
+  id                     String                 @id @default("global") @db.VarChar(20)
+  provider               PaymentGatewayProvider @default(RAZORPAY)
+  mode                   PaymentGatewayMode     @default(TEST)
+  enabled                Boolean                @default(false)
+  keyId                  String?                @db.VarChar(255)
+  encryptedKeySecret     String?                @db.Text
+  keySecretLastFour      String?                @db.VarChar(20)
+  encryptedWebhookSecret String?                @db.Text
+  webhookSecretLastFour  String?                @db.VarChar(20)
+  manualPayPalEnabled    Boolean                @default(false)
+  paypalLink             String?                @db.VarChar(500)
+  manualGooglePayEnabled Boolean                @default(false)
+  googlePayUpiId         String?                @db.VarChar(200)
+  manualPaymentNote      String?                @db.VarChar(500)
+  updatedBy              String?                @db.Char(36)
+  createdAt              DateTime               @default(now())
+  updatedAt              DateTime               @updatedAt
 }
 
 // ============================================
@@ -236,11 +321,40 @@ model Lead {
   verified            Boolean    @default(false)
   emailVerified       Boolean    @default(false)
   phoneVerified       Boolean    @default(false)
+  // Provenance (Master Phase 3): live_source | manual | csv_import |
+  // inbound_enquiry | webhook | mock_demo | unknown (legacy, no evidence).
+  dataOrigin          String     @default("unknown") @db.VarChar(30)
+  // unverified | verified | invalid | needs_review
+  verificationStatus  String     @default("unverified") @db.VarChar(30)
+  // Discovery provenance (Master Phase 5). Facts explicitly carried by the
+  // source only — deadlines/budgets are never inferred or invented.
+  discoveryType       String     @default("unknown") @db.VarChar(30)
+  sourceProvider      String?    @db.VarChar(100)
+  sourceUrl           String?    @db.VarChar(500)
+  sourcePublishedAt   DateTime?
+  deadline            DateTime?
+  budget              String?    @db.VarChar(100)
+  observedRequirement String?    @db.Text
+  inferredRequirement String?    @db.Text
+  evidence            String?    @db.Text
+  recommendedProduct  String?    @db.VarChar(200)
+  confidenceScore     Int?
+  lastVerifiedAt      DateTime?
   // Quality-first generation: how relevant the lead is to the customer's
   // services and how complete/verified its data is (both 0-100).
   relevanceScore      Int        @default(0)
   dataQualityScore    Int        @default(0)
   lastContactedAt     DateTime?
+
+  // CRM / revenue (Master Phase 11). Deal amounts are only reported as
+  // genuine revenue for won leads with a genuine data origin.
+  dealValue           Decimal?   @db.Decimal(12, 2)
+  dealCurrency        String     @default("INR") @db.VarChar(10)
+  expectedCloseDate   DateTime?
+  closedAt            DateTime?
+  // unpaid | partial | paid | refunded | waived
+  paymentStatus       String     @default("unpaid") @db.VarChar(20)
+  lostReason          String?    @db.VarChar(300)
 
   // Manual takeover (requirement 8): "ai" | "manual"
   controlMode    String    @default("ai") @db.VarChar(20)
@@ -254,6 +368,12 @@ model Lead {
   @@index([tenantId, ownerId])
   @@index([tenantId, createdAt])
   @@index([tenantId, controlMode])
+  @@index([tenantId, dataOrigin])
+  @@index([tenantId, discoveryType])
+  @@index([tenantId, paymentStatus])
+  @@index([tenantId, closedAt])
+  @@index([tenantId, dataQualityScore])
+  @@index([tenantId, relevanceScore])
   @@index([email])
   @@index([phone])
 }
@@ -319,6 +439,30 @@ model LeadActivity {
   @@index([tenantId])
   @@index([leadId])
   @@index([tenantId, createdAt])
+}
+
+// Human CRM tasks (Master Phase 11). FollowupTask is the automated email
+// sequence; LeadTask is a person's to-do/reminder attached to a lead.
+model LeadTask {
+  id          String    @id @default(uuid()) @db.Char(36)
+  tenantId    String    @db.Char(36)
+  leadId      String    @db.Char(36)
+  title       String    @db.VarChar(300)
+  notes       String?   @db.Text
+  dueAt       DateTime?
+  // low | normal | high
+  priority    String    @default("normal") @db.VarChar(20)
+  // open | done | canceled
+  status      String    @default("open") @db.VarChar(20)
+  assignedTo  String?   @db.Char(36)
+  createdBy   String?   @db.Char(36)
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([tenantId])
+  @@index([leadId])
+  @@index([tenantId, status, dueAt])
 }
 
 model LeadRequirementValue {
@@ -445,12 +589,73 @@ model AIModel {
   displayName String   @db.VarChar(200)
   capabilities Json?
   enabled     Boolean  @default(true)
+
+  // Local-runtime availability (Master task: Ollama). Models are never
+  // deleted when they disappear from the machine; they are marked unavailable
+  // so assignments and history survive.
+  availability       String    @default("unknown") @db.VarChar(20) // available | unavailable | unknown
+  availabilityReason String?   @db.VarChar(300)
+  lastSeenAt         DateTime?
+
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   @@index([providerId])
   @@index([modelKey])
   @@index([enabled])
+  @@index([providerId, availability])
+}
+
+// A trusted worker running on the owner's machine. It connects OUT to the
+// database and to 127.0.0.1:11434; nothing ever connects IN to the owner's
+// localhost, and port 11434 is never exposed.
+model LocalWorker {
+  id              String    @id @default(uuid()) @db.Char(36)
+  workerId        String    @unique @db.VarChar(100)
+  tenantId        String    @db.Char(36)
+  status          String    @default("offline") @db.VarChar(20) // online | offline
+  ollamaBaseUrl   String    @default("http://127.0.0.1:11434") @db.VarChar(200)
+  ollamaReachable Boolean   @default(false)
+  installedModels Json?
+  lastHeartbeatAt DateTime?
+  lastError       String?   @db.Text
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([tenantId])
+  @@index([lastHeartbeatAt])
+}
+
+// Desired run state for the local worker, set from the Super Admin UI.
+// A supervisor process on the owner's machine enforces it; the cloud app
+// never starts or stops local processes directly.
+model LocalWorkerControl {
+  tenantId     String   @id @db.Char(36)
+  desiredState String   @default("running") @db.VarChar(20) // running | stopped
+  updatedBy    String?  @db.Char(36)
+  updatedAt    DateTime @updatedAt
+}
+
+// One Ollama inference attempt requested by the app and executed by the local
+// worker. The app polls this row; it never talks to Ollama directly.
+model LocalInferenceRun {
+  id          String    @id @default(uuid()) @db.Char(36)
+  tenantId    String    @db.Char(36)
+  workerId    String?   @db.Char(36)
+  modelKey    String    @db.VarChar(200)
+  purpose     String    @db.VarChar(50) // test | chat
+  // queued | running | connected | model_unavailable | network_error | failed
+  status      String    @default("queued") @db.VarChar(30)
+  prompt      String?   @db.Text
+  response    String?   @db.Text
+  error       String?   @db.Text
+  latencyMs   Int?
+  requestedBy String?   @db.Char(36)
+  createdAt   DateTime  @default(now())
+  finishedAt  DateTime?
+
+  @@index([tenantId, createdAt])
+  @@index([status])
 }
 
 // Encrypted LLM provider keys. tenantId "platform" = global fallback used by
@@ -482,11 +687,35 @@ model DataSourceCredential {
   keyVersion        Int      @default(1)
   lastFour          String?  @db.VarChar(20)
   enabled           Boolean  @default(true)
+
+  // Last connectivity test (Master additional requirement). A saved key is
+  // never "connected" until a real provider call proved it.
+  lastTestStatus    String?  @db.VarChar(30)
+  lastTestAt        DateTime?
+  lastSuccessAt     DateTime?
+  lastTestResult    Json?
+
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
   @@unique([tenantId, providerKey])
   @@index([providerKey])
+  @@index([lastTestStatus])
+}
+
+// External data-source API consumption, attributed per company and counted
+// globally per provider per day. Unique keys make increments atomic.
+model DataSourceUsage {
+  id          String   @id @default(uuid()) @db.Char(36)
+  tenantId    String   @db.Char(36) // a real company id, or "platform" for the global counter
+  providerKey String   @db.VarChar(50)
+  day         String   @db.VarChar(10) // UTC YYYY-MM-DD
+  calls       Int      @default(0)
+  lastCallAt  DateTime @default(now())
+
+  @@unique([tenantId, providerKey, day])
+  @@index([providerKey, day])
+  @@index([tenantId, day])
 }
 
 model AIModuleAssignment {
@@ -517,6 +746,30 @@ model AIUsageLog {
   @@index([providerId])
   @@index([modelId])
   @@index([createdAt])
+}
+
+// Per-scope connectivity results for AI providers and models (Master
+// additional requirement). tenantId is "platform" or a company id, so one
+// provider tested with different credentials never shares a status.
+model AITestResult {
+  id          String   @id @default(uuid()) @db.Char(36)
+  tenantId    String   @db.Char(36)
+  targetType  String   @db.VarChar(20) // provider | model
+  targetId    String   @db.Char(36) // AIProvider.id or AIModel.id
+  providerId  String?  @db.Char(36)
+  status      String   @db.VarChar(30)
+  success     Boolean  @default(false)
+  httpStatus  Int?
+  error       String?  @db.Text
+  latencyMs   Int?
+  modelKey    String?  @db.VarChar(200)
+  testedAt    DateTime @default(now())
+  meta        Json?
+
+  @@unique([tenantId, targetType, targetId])
+  @@index([tenantId, testedAt])
+  @@index([targetId])
+  @@index([providerId])
 }
 
 model AICostLog {
@@ -663,12 +916,19 @@ model Message {
   @@index([status])
   @@index([tenantId, status])
   @@index([tenantId, createdAt])
+  @@index([tenantId, direction])
 }
 
 model FollowupTask {
   id             String   @id @default(uuid()) @db.Char(36)
   tenantId       String   @db.Char(36)
   leadId         String   @db.Char(36)
+  // Master Phase 9 lifecycle: pending (due) → draft_generated →
+  // pending_approval → approved → sent → completed | failed | canceled.
+  // "completed" always carries an outcome (see outcome column).
+  messageId      String?  @db.Char(36)
+  campaignId     String?  @db.Char(36)
+  outcome        String?  @db.Text
   dueAt          DateTime
   status         String   @default("pending") @db.VarChar(50)
   idempotencyKey String   @unique @db.VarChar(255)
@@ -679,6 +939,8 @@ model FollowupTask {
   @@index([leadId])
   @@index([dueAt, status])
   @@index([status])
+  @@index([campaignId])
+  @@index([messageId])
 }
 
 // ============================================
@@ -703,11 +965,12 @@ model ConsentRecord {
 model SuppressionEntry {
   id           String   @id @default(uuid()) @db.Char(36)
   tenantId     String   @db.Char(36)
-  contactHash  String   @unique @db.VarChar(255)
+  contactHash  String   @db.VarChar(255)
   channel      String   @db.VarChar(50)
   reason       String   @db.VarChar(200)
   createdAt    DateTime @default(now())
 
+  @@unique([tenantId, contactHash])
   @@index([tenantId])
   @@index([contactHash])
   @@index([channel])
@@ -745,6 +1008,12 @@ model AutomationJob {
   attempts  Int      @default(0)
   maxAttempts Int   @default(3)
   runAt     DateTime
+  // Master Phase 7 leases: a running job holds a lease (renewed by
+  // heartbeat); expired leases are recovered by the next drain.
+  leaseExpiresAt DateTime?
+  heartbeatAt    DateTime?
+  startedAt      DateTime?
+  finishedAt     DateTime?
   payload   Json?
   error     String?  @db.Text
   createdAt DateTime @default(now())
@@ -889,6 +1158,8 @@ model ResearchRun {
   sourceId    String? @db.Char(36)
   query       String? @db.VarChar(500)
   status      String  @default("pending") @db.VarChar(20) // pending | running | completed | failed
+  // Master Phase 5 discovery type (mirrored into criteria for execution).
+  discoveryType String @default("potential_businesses") @db.VarChar(30)
   criteria    Json?
   results     Json?   // discovered candidates (also materialized as Leads)
   foundCount  Int     @default(0)
@@ -965,12 +1236,24 @@ model Meeting {
   status    String  @default("scheduled") @db.VarChar(20) // proposed | scheduled | completed | canceled
   notes     String? @db.Text
   createdBy String  @default("manual") @db.VarChar(20) // ai | manual
+
+  // Calendar integration (Master Phase 12). Times are absolute instants;
+  // the timezone is the display/entry zone for the organizer.
+  timezone      String    @default("UTC") @db.VarChar(50)
+  location      String?   @db.VarChar(300)
+  meetingUrl    String?   @db.VarChar(500)
+  outcome       String?   @db.VarChar(300)
+  cancelReason  String?   @db.VarChar(300)
+  reminderSentAt DateTime?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([tenantId])
   @@index([leadId])
   @@index([tenantId, startsAt])
+  @@index([tenantId, status, startsAt])
+  @@index([tenantId, status, reminderSentAt])
 }
 
 // ============================================

@@ -1,4 +1,8 @@
 import { prisma } from "@/lib/prisma";
+import {
+  normalizeCatalogue,
+  type CatalogueOffer,
+} from "@/lib/offers-catalogue";
 
 /**
  * Requirement 5: match a lead against the company's offer catalog
@@ -12,6 +16,10 @@ export interface OfferDefinition {
   offerType: "product" | "service" | "property";
   description?: string;
   keywords?: string[];
+  industry?: string;
+  targetCustomer?: string;
+  problemSolved?: string;
+  features?: string[];
 }
 
 export interface OfferMatch {
@@ -43,6 +51,19 @@ const STOPWORDS = new Set([
   "how", "what", "when", "who", "why", "not", "but", "any", "some", "more",
 ]);
 
+function toOfferDefinition(offer: CatalogueOffer, offerType: OfferDefinition["offerType"]): OfferDefinition {
+  return {
+    name: offer.name,
+    offerType,
+    description: offer.description,
+    keywords: offer.keywords,
+    industry: offer.industry,
+    targetCustomer: offer.targetCustomer,
+    problemSolved: offer.problemSolved,
+    features: offer.features,
+  };
+}
+
 export function loadOffers(profile: {
   products?: unknown;
   services?: unknown;
@@ -51,27 +72,18 @@ export function loadOffers(profile: {
   if (!profile) return [];
   const offers: OfferDefinition[] = [];
 
-  const arr = (v: unknown): any[] => (Array.isArray(v) ? v : []);
-  for (const p of arr(profile.products)) {
-    if (!p?.name) continue;
-    offers.push({
-      name: String(p.name),
-      offerType: "product",
-      description: p.description ? String(p.description) : undefined,
-      keywords: Array.isArray(p.keywords) ? p.keywords.map(String) : [],
-    });
+  // Master Phase 4: normalize through the catalogue normalizer and skip
+  // inactive offerings entirely (they never reach matching or AI content).
+  for (const p of normalizeCatalogue(profile.products)) {
+    if (!p.active) continue;
+    offers.push(toOfferDefinition(p, "product"));
   }
-  for (const s of arr(profile.services)) {
-    if (!s?.name) continue;
-    offers.push({
-      name: String(s.name),
-      offerType: "service",
-      description: s.description ? String(s.description) : undefined,
-      keywords: Array.isArray(s.keywords) ? s.keywords.map(String) : [],
-    });
+  for (const s of normalizeCatalogue(profile.services)) {
+    if (!s.active) continue;
+    offers.push(toOfferDefinition(s, "service"));
   }
   // "properties" (e.g. property listings for real-estate operators)
-  for (const pr of arr(profile.properties)) {
+  for (const pr of (Array.isArray(profile.properties) ? profile.properties : []) as any[]) {
     const name = pr?.name ?? pr?.value ?? pr?.key;
     if (!name || pr?.isMeta === true) continue;
     offers.push({
@@ -99,7 +111,10 @@ export function matchOffers(
   const matches: OfferMatch[] = offers.map((offer) => {
     const offerTokens = Array.from(tokenize(offer.name)).concat(
       (offer.keywords ?? []).flatMap((k) => Array.from(tokenize(k))),
-      offer.description ? Array.from(tokenize(offer.description)) : []
+      (offer.features ?? []).flatMap((k) => Array.from(tokenize(k))),
+      offer.description ? Array.from(tokenize(offer.description)) : [],
+      offer.problemSolved ? Array.from(tokenize(offer.problemSolved)) : [],
+      offer.targetCustomer ? Array.from(tokenize(offer.targetCustomer)) : []
     ).filter((t) => !STOPWORDS.has(t));
 
     const unique = Array.from(new Set(offerTokens));
@@ -110,6 +125,7 @@ export function matchOffers(
     const industryHit =
       industry &&
       (unique.some((t) => industry.includes(t)) ||
+        (offer.industry ? industry === offer.industry.toLowerCase() : false) ||
         tokenize(offer.name + " " + (offer.description ?? "")).has(industry));
     if (industryHit) score = Math.min(100, score + 15);
     if (overlap.length >= 3) score = Math.min(100, score + 10);

@@ -1,14 +1,32 @@
+import { assessDuplicate } from "@/lib/lead-dedupe";
 import { prisma } from "@/lib/prisma";
 import { generateText } from "@/lib/ai-gateway";
 import { recordAudit, recordLeadActivity } from "@/lib/activity";
-import { loadOffers } from "@/lib/ai/matching";
+import { loadOffers, matchOffers } from "@/lib/ai/matching";
+import {
+  confidenceScore,
+  deriveObservedInferred,
+  effectiveDiscoveryType,
+  explicitBudget,
+  explicitDeadline,
+  normalizeDiscoveryType,
+  parseExplicitDate,
+  researchTypeBlocker,
+} from "@/lib/ai/discovery-types";
 import { getRealEstateConfig, buildResearchFragment } from "@/lib/ai/real-estate";
 import { getSoftwareConfig, buildResearchFragment as buildSoftwareResearchFragment } from "@/lib/ai/software-outreach";
 import { discoverRealCandidates } from "@/lib/ai/discovery";
 import { verifyEmail } from "@/lib/ai/email-verifier";
 import { verifyPhone } from "@/lib/ai/phone-verifier";
 import { rankCandidates, type QualityConfig } from "@/lib/ai/lead-quality";
-import { resolveDataSource } from "@/lib/data-sources";
+import { discoveryOutcome, safeProviderError } from "@/lib/ai/discovery-outcome";
+import {
+  deriveResearchVerification,
+  originForResearch,
+  syntheticDiscoveryAllowed,
+} from "@/lib/lead-provenance";
+import { PlanLimitError, assertPlanCapacity, withTenantCapacityLock } from "@/lib/plan-limits";
+import { normalizeOrgName } from "@/lib/lead-dedupe";
 import type { Prisma } from "@prisma/client";
 
 function normalizeDomain(value?: string | null): string | null {
@@ -47,14 +65,19 @@ export async function executeResearchRun(opts: RunResearchOptions): Promise<{
   const source = run.sourceId
     ? await prisma.researchSource.findFirst({ where: { id: run.sourceId, tenantId, approved: true } })
     : null;
-  if (run.sourceId && !source) throw new Error("Research source not approved or missing");
+
 
   const profile = await prisma.companyProfile.findUnique({ where: { tenantId } });
 
-  await prisma.researchRun.update({
-    where: { id: runId },
-    data: { status: "running", startedAt: new Date() },
+  let createdCount = 0;
+  let foundCount = 0;
+  const claimed=await prisma.researchRun.updateMany({
+    where:{id:runId,tenantId,status:"pending"},data:{status:"running",startedAt:new Date()},
   });
+  if (!claimed.count) {
+    const latest=await prisma.researchRun.findFirstOrThrow({where:{id:runId,tenantId}});
+    return {runId,status:latest.status,foundCount:latest.foundCount,createdCount:latest.createdCount,error:latest.error??undefined};
+  }
   await recordAudit({
     tenantId,
     actorId: opts.actorId ?? null,
@@ -71,7 +94,7 @@ export async function executeResearchRun(opts: RunResearchOptions): Promise<{
     const criteria = (run.criteria ?? {}) as Record<string, any>;
     const reConfig = getRealEstateConfig(profile as any);
     const swConfig = getSoftwareConfig(profile as any);
-    const fallbackPerSearch = swConfig.enabled ? swConfig.maxResults : reConfig.maxResults;
+    const fallbackPerSearch = swConfig.enabled ? swConfig.maxResults : reConfig.enabled ? reConfig.maxResults : 5;
     const maxResults = Math.min(Math.max(Number(criteria.maxResults) || fallbackPerSearch || 5, 1), 20);
     // Minimum relevance gate: only genuinely relevant businesses become leads.
     const minRelevance = Math.min(Math.max(Number(criteria.minRelevance) || 20, 0), 100);
@@ -88,30 +111,64 @@ export async function executeResearchRun(opts: RunResearchOptions): Promise<{
     let usedLive = false;
     let mock = false;
 
+    // Master Phase 5: discovery type governs which (permitted) sources may
+    // run. Types without a configured permitted source fail closed.
+    const discoveryType = normalizeDiscoveryType(
+      criteria.discoveryType ?? (run as any).discoveryType
+    );
+    const typeBlocker = researchTypeBlocker(discoveryType);
+    if (typeBlocker) liveErrors.push(typeBlocker);
+
     // Prefer real data from configured official APIs. AI generation is only a
     // fallback when no live source returned candidates for this query.
-    const placesKey = await resolveDataSource("google_places", tenantId).catch(() => null);
-    if (placesKey?.secret || swConfig.enabled) {
+    let completedSources: string[] = [];
+    const freeOnly = await prisma.researchSource.findFirst({
+      where: { tenantId, approved: true, sourceType: "discovery_profile" }, select: { id: true },
+    });
+    if (freeOnly) liveErrors.push("Free only policy blocks unverified external costs. Use the evidence search.");
+    // Only owner-authorized API adapters may execute. A URL or directory label grants no access.
+    const approved=await prisma.researchSource.findMany({where:{tenantId,approved:true,sourceType:"api",
+      ...(run.sourceId?{id:run.sourceId}:{})},select:{config:true}});
+    const allowedProviders=approved.flatMap(r=>{
+      const c=r.config as {provider?:string;allowLive?:boolean;approvedBy?:string}|null;
+      return c?.allowLive===true && c.approvedBy && c.provider ? [c.provider] : [];
+    });
+    if (!typeBlocker && !freeOnly && !allowedProviders.length && !syntheticDiscoveryAllowed(criteria))
+      liveErrors.push("Permission denied. Choose a company-approved API or use reviewed evidence.");
+    if (!typeBlocker && !freeOnly && allowedProviders.length && !syntheticDiscoveryAllowed(criteria)) {
       try {
         const live = await discoverRealCandidates({
           tenantId,
+          allowedProviders,
           query: run.query ?? "",
           location: criteria.location ?? null,
           industry: criteria.industry ?? profile?.industry ?? null,
           maxResults,
         });
         liveErrors = live.errors;
+        completedSources = live.completed;
         if (live.candidates.length > 0) {
           candidates = live.candidates;
           liveSources = live.sources;
           usedLive = true;
         }
       } catch (e: any) {
-        liveErrors.push(e.message);
+        liveErrors.push(safeProviderError(e));
       }
     }
 
-    if (!usedLive) {
+    // Master Phase 3 (fail-closed): AI-invented candidates are synthetic
+    // demo data, never production discovery. Production runs that find no
+    // live candidates return an honest empty result instead of inventing
+    // companies/contacts. Synthetic generation requires explicit demo
+    // opt-in on the run AND the platform ALLOW_SYNTHETIC_DISCOVERY switch.
+    let synthetic = false;
+    if (!typeBlocker && !freeOnly && !completedSources.length && !liveErrors.length && !syntheticDiscoveryAllowed(criteria)) {
+      liveErrors.push("No authorized live search source is configured.");
+    }
+
+    if (!typeBlocker && !freeOnly && !usedLive && !liveErrors.length && syntheticDiscoveryAllowed(criteria)) {
+      synthetic = true;
       const prompt = [
         `Company: ${profile?.description ?? "a business seeking new customers"}`,
         `Industry focus: ${criteria.industry ?? profile?.industry ?? "general"}`,
@@ -129,10 +186,10 @@ export async function executeResearchRun(opts: RunResearchOptions): Promise<{
         `Structured criteria: ${JSON.stringify(criteria)}`,
         ...buildResearchFragment(reConfig),
         ...buildSoftwareResearchFragment(swConfig),
-        `Return up to ${maxResults} realistic candidate companies matching the criteria, each with a contact name, title, email, phone, website, industry, location and a short reason they are a good fit.`,
-        `For real estate leads also include propertyInterest, budget, linkedin and sourcePlatform.`,
-        `For software leads also include website analysis (outdated UI, mobile, dashboard, performance, automation, inventory, appointment, ERP gaps) and LinkedIn.`,
-      ].join("\n");
+        `Return up to ${maxResults} SYNTHETIC DEMO candidate companies matching the criteria (these are fictional demo records, clearly not real businesses), each with a contact name, title, email, phone, website, industry, location and a short reason they are a good fit.`,
+        reConfig.enabled && `For real estate leads also include propertyInterest, budget, linkedin and sourcePlatform.`,
+        swConfig.enabled && `For software leads also include website analysis (outdated UI, mobile, dashboard, performance, automation, inventory, appointment, ERP gaps) and LinkedIn.`,
+      ].filter(Boolean).join("\n");
 
       const ai = await generateText({
         moduleKey: "company_research",
@@ -161,6 +218,7 @@ export async function executeResearchRun(opts: RunResearchOptions): Promise<{
       }
     }
 
+    foundCount=candidates.length;
     // De-dup by email, phone, website or company against existing tenant leads.
     const existing = await prisma.lead.findMany({
       where: { tenantId },
@@ -170,7 +228,7 @@ export async function executeResearchRun(opts: RunResearchOptions): Promise<{
     const existingPhones = new Set(existing.map((l) => (l.phone || "").replace(/\D/g, "")).filter(Boolean));
     const existingWebsites = new Set(existing.map((l) => normalizeDomain(l.website)).filter(Boolean));
     const existingCompanies = new Set(
-      existing.map((l) => String(l.company || "").toLowerCase().replace(/\s*\([^)]*\)$/, "").trim()).filter(Boolean)
+      existing.map((l) => normalizeOrgName(l.company)).filter(Boolean)
     );
 
     // ---- PASS 1: verify + dedupe + website status (data quality gate) ----
@@ -184,6 +242,7 @@ export async function executeResearchRun(opts: RunResearchOptions): Promise<{
       companyKey: string;
     };
     const prepared: Prepared[] = [];
+    let duplicates = 0;
 
     for (const c of candidates) {
       if (!c?.name || !c?.company) continue;
@@ -192,10 +251,10 @@ export async function executeResearchRun(opts: RunResearchOptions): Promise<{
       const email = c.email ? String(c.email).slice(0, 255) : null;
       let emailVerified = false;
       if (email) {
-        if (existingEmails.has(email.toLowerCase())) continue;
-        const emailResult = await verifyEmail(email, tenantId);
+        if (existingEmails.has(email.toLowerCase())) { duplicates++; continue; }
+        const emailResult = synthetic ? {valid:true,deliverable:false} : await verifyEmail(email, tenantId, false);
         if (!emailResult.valid) continue; // skip disposable / undeliverable
-        emailVerified = Boolean(emailResult.deliverable) || emailResult.confidence >= 0.6;
+        emailVerified = emailResult.deliverable === true;
       }
 
       // --- Phone verification (format + reachable where supported) ---
@@ -203,33 +262,20 @@ export async function executeResearchRun(opts: RunResearchOptions): Promise<{
       let phoneValue: string | null = null;
       if (c.phone) {
         const phoneDigits = String(c.phone).replace(/\D/g, "");
-        if (phoneDigits && existingPhones.has(phoneDigits)) continue;
+        if (phoneDigits && existingPhones.has(phoneDigits)) { duplicates++; continue; }
         const phoneResult = await verifyPhone(String(c.phone), tenantId);
         if (!phoneResult.valid) continue;
         phoneValue = phoneResult.e164 ?? String(c.phone).slice(0, 50);
         phoneVerified = phoneResult.verified;
       }
 
-      // --- Website status check ---
-      let websiteReachable = false;
+      // Listings do not authorize separate requests to the listed website.
       const domain = normalizeDomain(c.website);
-      if (c.website) {
-        try {
-          const res = await fetch(/^https?:\/\//i.test(c.website) ? c.website : `https://${c.website}`, {
-            method: "HEAD",
-            signal: AbortSignal.timeout(6000),
-            redirect: "follow",
-          });
-          websiteReachable = res.ok;
-        } catch {
-          websiteReachable = false;
-        }
-      }
 
       // --- Duplicate removal against current batch + existing leads ---
-      if (domain && existingWebsites.has(domain)) continue;
-      const companyKey = String(c.company).toLowerCase().trim();
-      if (existingCompanies.has(companyKey)) continue;
+      if (domain && existingWebsites.has(domain)) { duplicates++; continue; }
+      const companyKey = normalizeOrgName(c.company);
+      if (existingCompanies.has(companyKey)) { duplicates++; continue; }
 
       prepared.push({
         c: { ...c, emailVerified, phoneVerified, websiteSignals: c.websiteSignals ?? [] },
@@ -245,7 +291,7 @@ export async function executeResearchRun(opts: RunResearchOptions): Promise<{
       if (phoneValue) existingPhones.add(phoneValue.replace(/\D/g, ""));
       if (domain) existingWebsites.add(domain);
       existingCompanies.add(companyKey);
-      qualityConfig.websiteReachable = qualityConfig.websiteReachable || websiteReachable;
+
     }
 
     // ---- PASS 2: rank by relevance then quality; keep only the best ----
@@ -254,7 +300,7 @@ export async function executeResearchRun(opts: RunResearchOptions): Promise<{
       limit: maxResults,
     });
 
-    let createdCount = 0;
+
     const createdLeadIds: string[] = [];
 
     for (const rankedItem of ranked) {
@@ -279,29 +325,95 @@ export async function executeResearchRun(opts: RunResearchOptions): Promise<{
         .join(" | ")
         .slice(0, 500) || null;
 
-      const lead = await prisma.lead.create({
-        data: {
-          tenantId,
-          name: String(c.name).slice(0, 200),
-          email: email || null,
-          phone: phoneValue,
-          company: c.title ? `${String(c.company).slice(0, 180)} (${String(c.title).slice(0, 40)})` : String(c.company).slice(0, 200),
-          website: c.website ? String(c.website).slice(0, 500) : null,
-          industry: c.industry ? String(c.industry).slice(0, 100) : profile?.industry ?? null,
-          location: c.location ? String(c.location).slice(0, 200) : null,
-          requirement,
-          status: "new",
-          score: 0,
-          consentMarketing: false,
-          verified: false,
-          emailVerified,
-          phoneVerified,
-          relevanceScore: c.quality.relevanceScore,
-          dataQualityScore: c.quality.dataQualityScore,
-          controlMode: "ai",
-        },
+      const dataOrigin = originForResearch(usedLive, synthetic);
+      const verificationStatus = deriveResearchVerification({
+        usedLive,
+        synthetic,
+        emailVerified,
+        phoneVerified,
       });
 
+      // Master Phase 5: discovery provenance + observed-vs-inferred split.
+      const effectiveType = effectiveDiscoveryType(
+        discoveryType,
+        c.sourcePlatform ?? null,
+        synthetic
+      );
+      const { observed, inferred } = deriveObservedInferred(c, usedLive, synthetic);
+      const recommended = matchOffers(
+        {
+          requirement: c.reason ?? null,
+          industry: c.industry ?? profile?.industry ?? null,
+          company: String(c.company),
+          location: c.location ?? null,
+        },
+        offers
+      ).matches[0]?.offer ?? null;
+      const evidence = JSON.stringify({
+        discoveryType: effectiveType,
+        sourcePlatform: c.sourcePlatform ?? source?.name ?? null,
+        sourceUrl: c.sourceUrl ?? null,
+        externalId: c.externalId ?? null,
+        websiteSignals: c.websiteSignals ?? null,
+        performanceScore: c.performanceScore ?? null,
+        discoveredAt: new Date().toISOString(),
+      });
+
+      let lead;
+      try {
+        lead = await withTenantCapacityLock(tenantId, async (tx) => {
+          // A second worker may have inserted the same business since ranking.
+          await tx.$queryRaw`SELECT id FROM Tenant WHERE id=${tenantId} FOR UPDATE`;
+          const latest=await tx.lead.findMany({where:{tenantId},select:{email:true,phone:true,website:true,company:true}});
+          if(latest.some(l=>assessDuplicate({email,phone:phoneValue,website:c.website,company:c.company},l).isDuplicate)) return null;
+          await assertPlanCapacity(tx, tenantId, "maxLeads");
+          return tx.lead.create({
+            data: {
+              tenantId,
+              name: String(c.name).slice(0, 200),
+              email: email || null,
+              phone: phoneValue,
+              company: c.title ? `${String(c.company).slice(0, 180)} (${String(c.title).slice(0, 40)})` : String(c.company).slice(0, 200),
+              website: c.website ? String(c.website).slice(0, 500) : null,
+              industry: c.industry ? String(c.industry).slice(0, 100) : profile?.industry ?? null,
+              location: c.location ? String(c.location).slice(0, 200) : null,
+              requirement,
+              status: "new",
+              score: 0,
+              consentMarketing: false,
+              verified: false,
+              emailVerified,
+              phoneVerified,
+              dataOrigin,
+              verificationStatus,
+              discoveryType: effectiveType,
+              sourceProvider: c.sourcePlatform ? String(c.sourcePlatform).slice(0, 100) : (source?.name ?? null),
+              sourceUrl: c.sourceUrl ? String(c.sourceUrl).slice(0, 500) : null,
+              sourcePublishedAt: usedLive && !synthetic ? parseExplicitDate(c.publishedAt) : null,
+              deadline: explicitDeadline(c, usedLive, synthetic),
+              budget: explicitBudget(c, usedLive, synthetic),
+              observedRequirement: observed,
+              inferredRequirement: inferred,
+              evidence,
+              recommendedProduct: recommended ? String(recommended).slice(0, 200) : null,
+              confidenceScore: confidenceScore(c.confidence ?? c.sourceConfidence),
+              lastVerifiedAt: verificationStatus === "verified" ? new Date() : null,
+              relevanceScore: c.quality.relevanceScore,
+              dataQualityScore: c.quality.dataQualityScore,
+              controlMode: "ai",
+            },
+          });
+        });
+      } catch (err) {
+        if (err instanceof PlanLimitError) {
+          liveErrors.push(err.message);
+          break;
+        }
+        throw err;
+      }
+
+      if (!lead) {duplicates++; continue;}
+      createdCount++;
       await prisma.leadSource.create({
         data: {
           tenantId,
@@ -328,6 +440,13 @@ export async function executeResearchRun(opts: RunResearchOptions): Promise<{
             confidence: c.confidence ?? c.sourceConfidence ?? null,
             live: usedLive,
             mock,
+            // Master Phase 3 provenance (explicit; live/mock kept for compat).
+            dataOrigin,
+            verificationStatus,
+            // Master Phase 5 discovery provenance.
+            discoveryType: effectiveType,
+            recommendedProduct: recommended,
+            synthetic,
             relevanceScore: c.quality.relevanceScore,
             dataQualityScore: c.quality.dataQualityScore,
             qualityReasons: c.quality.reasons,
@@ -337,6 +456,22 @@ export async function executeResearchRun(opts: RunResearchOptions): Promise<{
         },
       });
 
+      // Master Phase 9: link campaign-discovered leads to their campaign.
+      const runCampaignId = typeof criteria.campaignId === "string" ? criteria.campaignId : null;
+      if (runCampaignId) {
+        const campaign = await prisma.campaign.findFirst({
+          where: { id: runCampaignId, tenantId },
+          select: { id: true },
+        });
+        if (campaign) {
+          await prisma.campaignLead.upsert({
+            where: { campaignId_leadId: { campaignId: campaign.id, leadId: lead.id } },
+            create: { tenantId, campaignId: campaign.id, leadId: lead.id, status: "discovered" },
+            update: {},
+          }).catch(() => {});
+        }
+      }
+
       await recordLeadActivity({
         tenantId,
         leadId: lead.id,
@@ -344,29 +479,30 @@ export async function executeResearchRun(opts: RunResearchOptions): Promise<{
         activityType: "lead_created",
         payload: {
           source: "research", runId, mock, live: usedLive,
+          dataOrigin, verificationStatus, synthetic, discoveryType: effectiveType,
           relevanceScore: c.quality.relevanceScore,
           dataQualityScore: c.quality.dataQualityScore,
         },
       });
 
       createdLeadIds.push(lead.id);
-      createdCount++;
     }
 
+    const status = discoveryOutcome(candidates.length, createdCount, liveErrors);
+    const message = liveErrors.length ? liveErrors.join(" · ").slice(0, 1500)
+      : !createdCount ? (candidates.length ? `${duplicates} duplicates. Remaining candidates did not pass validation or scoring.` : "No matching records from the completed sources.") : null;
     await prisma.researchRun.update({
       where: { id: runId },
       data: {
-        status: "completed",
+        status,
+        criteria: { ...criteria, diagnostics: { completedSources, errors:liveErrors, synthetic, duplicates,
+          rejected: Math.max(0,candidates.length - duplicates - ranked.length), qualified: ranked.length, createdCount,
+          billing: "unknown" } } as Prisma.InputJsonValue,
         results: ranked as unknown as Prisma.InputJsonValue,
         foundCount: candidates.length,
         createdCount,
         completedAt: new Date(),
-        // Surface live-source failures so the UI can explain why no leads were
-        // created (e.g. Google Places API not enabled) instead of a bare 0.
-        error:
-          createdCount === 0 && liveErrors.length
-            ? liveErrors.join(" · ")
-            : null,
+        error: message,
       },
     });
 
@@ -374,7 +510,7 @@ export async function executeResearchRun(opts: RunResearchOptions): Promise<{
       tenantId,
       actorId: opts.actorId ?? null,
       actorType: "ai",
-      action: "research.completed",
+      action: "research." + status,
       category: "research",
       targetType: "research_run",
       targetId: runId,
@@ -386,30 +522,33 @@ export async function executeResearchRun(opts: RunResearchOptions): Promise<{
         minRelevance,
         mock,
         live: usedLive,
+        synthetic,
+        discoveryType,
+        dataOrigin: originForResearch(usedLive, synthetic),
         liveSources,
         liveErrors,
       },
     });
 
-    return { runId, status: "completed", foundCount: candidates.length, createdCount, liveErrors };
+    return { runId, status, foundCount: candidates.length, createdCount, liveErrors, error: message ?? undefined };
   } catch (err) {
     const e = err as Error;
-    console.error("[research] FAILED:", e.stack || e.message);
-    const msg = e.message;
+    const msg = e instanceof PlanLimitError ? "Subscription limit reached" : "Research processing or persistence failed. Review the run before retrying.";
+    const status=createdCount ? "partial_success" : "failed";
     await prisma.researchRun.update({
       where: { id: runId },
-      data: { status: "failed", error: msg.slice(0, 2000), completedAt: new Date() },
+      data: { status, createdCount, foundCount, error: msg.slice(0, 2000), completedAt: new Date() },
     });
     await recordAudit({
       tenantId,
       actorId: opts.actorId ?? null,
       actorType: "ai",
-      action: "research.failed",
+      action: "research."+status,
       category: "research",
       targetType: "research_run",
       targetId: runId,
       metadata: { error: msg.slice(0, 500) },
     });
-    return { runId, status: "failed", foundCount: 0, createdCount: 0, error: msg };
+    return { runId, status, foundCount, createdCount, error: msg };
   }
 }

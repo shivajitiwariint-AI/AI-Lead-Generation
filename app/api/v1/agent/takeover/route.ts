@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthContext } from "@/lib/auth-helpers";
+import { authorizeTenant } from "@/lib/api-guard";
 import { prisma } from "@/lib/prisma";
 import { recordAudit } from "@/lib/activity";
 
@@ -13,6 +14,8 @@ export async function GET(req: NextRequest) {
       { status: 401 }
     );
   }
+  const denied = authorizeTenant(ctx, { module: "company" });
+  if (denied) return denied;
   const tenant = await prisma.tenant.findUnique({
     where: { id: ctx.tenantId },
     select: { id: true, operatingMode: true, automationPaused: true },
@@ -34,9 +37,12 @@ export async function POST(req: NextRequest) {
       { status: 403 }
     );
   }
+  const denied = authorizeTenant(ctx, { module: "company", permission: "settings:write", activeSubscription:true });
+  if (denied) return denied;
 
   try {
     const body = await req.json().catch(() => ({}));
+    if(body.tenantId && body.tenantId!==ctx.tenantId) return NextResponse.json({error:{message:"Workspace changed"}},{status:409});
     const data: { operatingMode?: string; automationPaused?: boolean } = {};
     if (body.operatingMode) data.operatingMode = body.operatingMode;
     if (typeof body.automationPaused === "boolean") data.automationPaused = body.automationPaused;

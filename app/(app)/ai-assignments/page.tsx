@@ -1,6 +1,9 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { appAlert, appConfirm, appPrompt } from "@/components/app-dialogs";
+import { useState, useEffect, useCallback, useRef } from "react";
+import { effectiveAssignment } from "@/lib/ai/assignments";
+import { isChatCapable, isEmbeddingCapable } from "@/lib/ai/model-capabilities";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -103,8 +106,10 @@ interface Assignment {
 }
 
 interface ModelOption {
+  disabled?: boolean;
   id: string;
   modelKey: string;
+  capabilities?: unknown;
   displayName: string;
   providerKey: string;
   providerDisplayName: string;
@@ -331,6 +336,7 @@ export default function AIAssignmentsPage() {
   const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [models, setModels] = useState<ModelOption[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [editingModule, setEditingModule] = useState<string | null>(null);
   const [selectedModel, setSelectedModel] = useState("");
@@ -347,62 +353,85 @@ export default function AIAssignmentsPage() {
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
   const [scopeTenantId, setScopeTenantId] = useState<string | null>(null); // null = platform
 
-  const fetchAssignments = useCallback(async () => {
+  const [loadError, setLoadError] = useState(false);
+  const requestVersion = useRef(0);
+  const scopeName = scopeTenantId
+    ? companies.find(c => c.id === scopeTenantId)?.name ?? "Selected company"
+    : "Global";
+  const busy = saving || applyingDefaults || applyingRecommendation !== null || testingKey !== null;
+  const resetEditor = () => {
+    setEditingModule(null);
+    setSelectedModel("");
+    setSelectedFallback("");
+    setTestSummary(null);
+    setTestError(null);
+  };
+  const changeScope = (value: string) => {
+    if (busy || !value) return;
+    const next = value === "__platform__" ? null : value;
+    if (next === scopeTenantId) return;
+    requestVersion.current++;
+    resetEditor();
+    setAssignments([]);
     setLoading(true);
-    try {
-      // Detect super admin + load companies
-      const compRes = await fetch("/api/v1/admin/companies").catch(() => null);
-      if (compRes && compRes.ok) {
-        setIsSuperAdmin(true);
-        const cd = await compRes.json();
-        setCompanies((cd.data ?? []).map((c: any) => ({ id: c.id, name: c.name })));
-      } else {
-        setIsSuperAdmin(false);
-        setCompanies([]);
-      }
+    const url = new URL(window.location.href);
+    url.searchParams.set("tenantId", next ?? "platform");
+    window.history.replaceState(window.history.state, "", url);
+    setScopeTenantId(next);
+  };
 
-      const [assignmentsRes, modelsRes] = await Promise.all([
-        fetch("/api/v1/admin/ai/assignments"),
-        fetch("/api/v1/admin/ai/models"),
+  const fetchAssignments = useCallback(async (opts?: { silent?: boolean }) => {
+    const version = ++requestVersion.current;
+    const silent = Boolean(opts?.silent);
+    if (!silent) setLoading(true);
+    else setRefreshing(true);
+    setLoadError(false);
+    try {
+      const query = "?tenantId=" + encodeURIComponent(scopeTenantId ?? "platform");
+      const results = await Promise.all([
+        fetch("/api/v1/admin/companies", { cache: "no-store" }),
+        fetch("/api/v1/admin/ai/assignments" + query, { cache: "no-store" }),
+        fetch("/api/v1/admin/ai/models" + query, { cache: "no-store" }),
       ]);
-      if (assignmentsRes.ok) {
-        const data = await assignmentsRes.json();
-        const isPlatform = (a: any) => a.tenantId === null || a.tenantId === undefined || a.tenantId === "platform";
-        // Filter by selected scope
-        const filtered =
-          scopeTenantId === null
-            ? data.filter(isPlatform)
-            : data.filter((a: any) => a.tenantId === scopeTenantId);
-        // If no tenant-specific rows, fall back to platform rows
-        setAssignments(filtered.length > 0 ? filtered : data.filter(isPlatform));
-      }
-      if (modelsRes.ok) {
-        const data = await modelsRes.json();
-        // The models API nests provider details; flatten for the assignment UI.
-        setModels(
-          (data as any[]).map((m) => ({
-            id: m.id,
-            modelKey: m.modelKey,
-            displayName: m.displayName,
-            providerKey: m.providerKey ?? m.provider?.providerKey ?? "",
-            providerDisplayName:
-              m.providerDisplayName ?? m.provider?.displayName ?? "Unknown provider",
-          }))
-        );
-      }
+      if (results.some(res => !res.ok)) throw new Error();
+      const [companiesData, rows, catalogue] = await Promise.all(results.map(res => res.json()));
+      if (version !== requestVersion.current) return;
+      const options = companiesData.data.map((c: any) => ({ id: c.id, name: c.name }));
+      if (scopeTenantId && !options.some((c: { id: string }) => c.id === scopeTenantId)) throw new Error();
+      setCompanies(options);
+      setIsSuperAdmin(true);
+      setAssignments(MODULES.flatMap(mod => {
+        const row = effectiveAssignment<Assignment>(rows, mod.key, scopeTenantId);
+        return row ? [row] : [];
+      }));
+      setModels(catalogue.map((m: any) => ({
+        id: m.id,
+        modelKey: m.modelKey,
+        displayName: m.displayName,
+        disabled: m.enabled === false || m.provider?.enabled === false || m.tenantEnabled === false,
+        providerKey: m.providerKey ?? m.provider?.providerKey ?? "",
+        providerDisplayName: m.providerDisplayName ?? m.provider?.displayName ?? "Unknown provider",
+        capabilities: m.capabilities ?? null,
+      })));
+    } catch {
+      if (version === requestVersion.current) setLoadError(true);
     } finally {
-      setLoading(false);
+      if (version === requestVersion.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, [scopeTenantId]);
 
   useEffect(() => {
+    const requested = new URLSearchParams(window.location.search).get("tenantId");
+    if (scopeTenantId === null && requested && requested !== "platform") {
+      setScopeTenantId(requested);
+      return;
+    }
     fetchAssignments();
-  }, [fetchAssignments]);
-
-  useEffect(() => {
-    setTestSummary(null);
-    setTestError(null);
-  }, [scopeTenantId]);
+    return () => { requestVersion.current++; };
+  }, [fetchAssignments, scopeTenantId]);
 
   const summarize = (modules: ModuleTestResult[]) => ({
     total: modules.length,
@@ -413,40 +442,52 @@ export default function AIAssignmentsPage() {
   });
 
   const handleSave = async () => {
+    if (busy || !editingModule || !canSave) return;
     setSaving(true);
     try {
-      const payload = {
-        assignments: MODULES.map((mod) => {
-          const existing = assignments.find((a) => a.moduleKey === mod.key);
-          return {
-            moduleKey: mod.key,
-            modelId: selectedModel || (existing?.modelId || ""),
-            fallbackModelId: selectedFallback || (existing?.fallbackModelId || null),
-            tenantId: scopeTenantId, // per-company or platform (null)
-          };
-        }),
-      };
-
       const res = await fetch("/api/v1/admin/ai/assignments", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          assignments: [{
+            moduleKey: editingModule,
+            modelId: selectedModel,
+            fallbackModelId: selectedFallback || null,
+            tenantId: scopeTenantId,
+          }],
+        }),
       });
-
-      if (res.ok) {
-        setEditingModule(null);
-        setSelectedModel("");
-        setSelectedFallback("");
-        // Assignment changed, so previous results are stale.
-        setTestSummary(null);
-        setTestError(null);
-        await fetchAssignments();
-      } else {
+      if (!res.ok) {
         const d = await res.json().catch(() => null);
         toast.error(d?.error?.message || "Failed to save assignment");
+        return;
       }
+      toast.success(`Saved ${MODULES.find(m => m.key === editingModule)?.label} for ${scopeName}`);
+      resetEditor();
+      await fetchAssignments({ silent: true });
     } catch {
-      // Error handled silently
+      toast.error("Could not confirm the save. Reload before trying again.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const restoreGlobal = async (moduleKey: string) => {
+    if (!scopeTenantId || busy) return;
+    setSaving(true);
+    try {
+      if (!await appConfirm(`Remove the ${MODULES.find(m => m.key === moduleKey)?.label} override for ${scopeName}? This module will follow the global setting, which may be unassigned.`)) return;
+      const res = await fetch("/api/v1/admin/ai/assignments", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ moduleKey, tenantId: scopeTenantId }),
+      });
+      if (!res.ok) throw new Error();
+      resetEditor();
+      await fetchAssignments({ silent: true });
+      toast.success("This module now follows the global setting.");
+    } catch {
+      toast.error("Could not confirm the reset. Reload before trying again.");
     } finally {
       setSaving(false);
     }
@@ -456,14 +497,31 @@ export default function AIAssignmentsPage() {
     const existing = assignments.find((a) => a.moduleKey === moduleKey);
     setEditingModule(moduleKey);
     setSelectedModel(existing?.modelId || "");
-    setSelectedFallback(existing?.fallbackModelId || "");
+    // Embeddings has no fallback by design.
+    setSelectedFallback(moduleKey === "embeddings" ? "" : existing?.fallbackModelId || "");
   };
 
   const getModelOption = (modelId: string) =>
     models.find((m) => m.id === modelId);
 
-  const primaryOptions = models.filter((m) => m.id !== selectedFallback);
-  const fallbackOptions = models.filter((m) => m.id !== selectedModel);
+  const enabledModels = models.filter(m => !m.disabled);
+  const isEmbeddingModule = editingModule === "embeddings";
+  const canSave = enabledModels.some(
+    m =>
+      m.id === selectedModel &&
+      (isEmbeddingModule ? isEmbeddingCapable(m) : isChatCapable(m))
+  ) &&
+    (isEmbeddingModule
+      ? !selectedFallback
+      : !selectedFallback ||
+        (selectedFallback !== selectedModel &&
+          enabledModels.some(m => m.id === selectedFallback && isChatCapable(m))));
+  const primaryOptions = enabledModels
+    .filter((m) => m.id !== selectedFallback)
+    .filter((m) => (isEmbeddingModule ? isEmbeddingCapable(m) : isChatCapable(m)));
+  const fallbackOptions = isEmbeddingModule
+    ? []
+    : enabledModels.filter((m) => m.id !== selectedModel && isChatCapable(m));
 
   const getGroupedModels = (list: ModelOption[]) => {
     const map = new Map<string, ModelOption[]>();
@@ -481,7 +539,10 @@ export default function AIAssignmentsPage() {
     if (!advice) return null;
 
     const pick = (hints: ModelHint[], excludeId?: string) => {
-      const best = models
+      const pool = moduleKey === "embeddings"
+        ? enabledModels.filter(isEmbeddingCapable)
+        : enabledModels.filter(isChatCapable);
+      const best = pool
         .filter((m) => m.id !== excludeId)
         .map((m) => ({ model: m, score: rankByHints(m, hints) }))
         .filter((entry) => entry.score > 0)
@@ -493,7 +554,7 @@ export default function AIAssignmentsPage() {
     };
 
     const primary = pick(advice.primary);
-    const fallback = pick(advice.fallback, primary?.id);
+    const fallback = moduleKey === "embeddings" ? null : pick(advice.fallback, primary?.id);
     return { advice, primary, fallback };
   };
 
@@ -508,6 +569,7 @@ export default function AIAssignmentsPage() {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
+        bulk: entries.length > 1,
         assignments: entries.map((e) => ({
           moduleKey: e.moduleKey,
           modelId: e.primary.id,
@@ -531,21 +593,26 @@ export default function AIAssignmentsPage() {
     setSelectedFallback("");
     setTestSummary(null);
     setTestError(null);
-    await fetchAssignments();
+    await fetchAssignments({ silent: true });
     return true;
   };
 
-  const applyRecommendation = async (moduleKey: string) => {
+  const applyRecommendation = async (moduleKey: string, fillForm = false) => {
     const rec = recommendationFor(moduleKey);
     if (!rec?.primary) {
-      toast.error("No recommended model is configured. Add one in AI Models first.");
+      if (!fillForm) {
+        toast.error("No recommended model is configured. Add one in AI Models first.");
+      }
+      return;
+    }
+    if (fillForm) {
+      setSelectedModel(rec.primary.id);
+      setSelectedFallback(rec.fallback?.id ?? "");
       return;
     }
     setApplyingRecommendation(moduleKey);
     try {
-      await saveRecommendations([
-        { moduleKey, primary: rec.primary, fallback: rec.fallback },
-      ]);
+      await saveRecommendations([{ moduleKey, primary: rec.primary, fallback: rec.fallback }]);
     } catch {
       toast.error("Could not apply recommendation");
     } finally {
@@ -553,21 +620,10 @@ export default function AIAssignmentsPage() {
     }
   };
 
-  const useRecommendation = (moduleKey: string, fillForm: boolean) => {
-    const rec = recommendationFor(moduleKey);
-    if (!rec?.primary) return;
-    if (fillForm) {
-      setSelectedModel(rec.primary.id);
-      setSelectedFallback(rec.fallback?.id ?? "");
-      return;
-    }
-    applyRecommendation(moduleKey);
-  };
-
   const applyAllRecommendations = async () => {
     if (
-      !confirm(
-        "Apply the recommended model family to every module in this scope? Existing assignments will be replaced."
+      !await appConfirm(
+        `Apply recommendations to all matching modules for ${scopeName}? This replaces their existing assignments.`
       )
     ) {
       return;
@@ -603,8 +659,8 @@ export default function AIAssignmentsPage() {
 
   const applyDefaults = async () => {
     if (
-      !confirm(
-        "Set every module in this scope to Groq (primary) + Ollama (fallback)?"
+      !await appConfirm(
+        `Replace all seven chat-module assignments for ${scopeName} with Groq (primary) and an Ollama chat fallback? The Embeddings assignment is left unchanged.`
       )
     ) {
       return;
@@ -614,7 +670,7 @@ export default function AIAssignmentsPage() {
       const res = await fetch("/api/v1/admin/ai/assignments/defaults", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tenantId: scopeTenantId }),
+        body: JSON.stringify({ tenantId: scopeTenantId, bulk: true }),
       });
       const d = await res.json().catch(() => null);
       if (!res.ok) {
@@ -626,7 +682,7 @@ export default function AIAssignmentsPage() {
       );
       setEditingModule(null);
       setTestSummary(null);
-      await fetchAssignments();
+      await fetchAssignments({ silent: true });
     } catch {
       toast.error("Could not apply defaults");
     } finally {
@@ -650,7 +706,7 @@ export default function AIAssignmentsPage() {
 
       if (pending.length === 0) {
         if (
-          !confirm(
+          !await appConfirm(
             "All modules already have test results. Re-test all of them and use tokens again?"
           )
         ) {
@@ -700,7 +756,13 @@ export default function AIAssignmentsPage() {
     }
   };
 
-  if (loading) {
+  if (loadError) return <div role="alert" className="space-y-3">
+    <p>Could not load assignments for {scopeName}. Editing is paused.</p>
+    <Button onClick={() => fetchAssignments()}>Retry</Button>
+    {scopeTenantId && <Button variant="outline" onClick={() => changeScope("__platform__")}>Return to global</Button>}
+  </div>;
+
+  if (loading && assignments.length === 0) {
     return (
       <div className="w-full">
         <div className="flex items-center justify-center h-64">
@@ -718,15 +780,19 @@ export default function AIAssignmentsPage() {
           <div>
             <h1 className="text-3xl font-semibold tracking-tight">AI Module Assignments</h1>
             <p className="text-muted-foreground">
-              Assign models to each application module. Fallback models are used when the primary is unavailable.
-              {isSuperAdmin && " Scope the assignment to a specific company or leave as platform default."}
+              Save each module independently. Setup tests check both the primary and fallback models.
+              {isSuperAdmin && " Company overrides take priority over global defaults."}
+            </p>
+            <p className="mt-2 text-sm">
+              Editing <strong>{scopeName}</strong> ·{" "}
+              <a className="text-primary underline" href={`/admin/ai-credentials?tenantId=${encodeURIComponent(scopeTenantId ?? "platform")}`}>Manage LLM keys for this scope</a>
             </p>
           </div>
           <div className="flex flex-wrap items-end gap-2">
             <Button
               variant="outline"
               onClick={applyAllRecommendations}
-              disabled={applyingRecommendation !== null || applyingDefaults || testingKey !== null}
+              disabled={busy || !!editingModule}
               title="Apply the best model family for each module"
             >
               {applyingRecommendation === "__all__" ? (
@@ -741,7 +807,7 @@ export default function AIAssignmentsPage() {
             <Button
               variant="outline"
               onClick={applyDefaults}
-              disabled={applyingDefaults || applyingRecommendation !== null || testingKey !== null}
+              disabled={busy || !!editingModule}
               title="Set every module to Groq primary + Ollama fallback"
             >
               {applyingDefaults ? (
@@ -753,7 +819,7 @@ export default function AIAssignmentsPage() {
             </Button>
             <Button
               onClick={() => runTest()}
-              disabled={testingKey !== null || applyingDefaults || applyingRecommendation !== null}
+              disabled={busy || !!editingModule}
             >
               {testingKey === "__all__" ? (
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -773,13 +839,14 @@ export default function AIAssignmentsPage() {
                 <Label className="text-xs">Scope</Label>
                 <Select
                   value={scopeTenantId ?? "__platform__"}
-                  onValueChange={(v: any) => setScopeTenantId(v === "__platform__" ? null : v)}
+                  disabled={busy}
+                  onValueChange={changeScope}
                 >
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="__platform__">Platform (default)</SelectItem>
+                    <SelectItem value="__platform__">Global (default)</SelectItem>
                     {companies.map((c) => (
                       <SelectItem key={c.id} value={c.id}>
                         {c.name}
@@ -1017,6 +1084,7 @@ export default function AIAssignmentsPage() {
         <div className="space-y-4">
           {MODULES.map((mod) => {
             const existing = assignments.find((a) => a.moduleKey === mod.key);
+            const ownOverride = !!scopeTenantId && existing?.tenantId === scopeTenantId;
             const isEditing = editingModule === mod.key;
             const modelOpt = existing ? getModelOption(existing.modelId) : null;
             const fallbackOpt = existing?.fallbackModelId
@@ -1029,12 +1097,15 @@ export default function AIAssignmentsPage() {
             const recPrimary = rec?.primary ?? null;
 
             return (
-              <Card key={mod.key} className="border-l-2 border-l-primary">
+              <Card data-module={mod.key} key={mod.key} className="border-l-2 border-l-primary">
                 <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                   <div className="flex items-center gap-3">
                     <mod.icon className="h-5 w-5 text-muted-foreground" />
                     <div>
                       <CardTitle className="text-sm">{mod.label}</CardTitle>
+                      <p className="text-xs font-medium text-primary">
+                        {!scopeTenantId ? "Global default" : ownOverride ? `Override · ${scopeName}` : existing ? "Inherited from global" : "No global default"}
+                      </p>
                       <p className="text-xs text-muted-foreground">
                         {mod.description}
                       </p>
@@ -1047,7 +1118,7 @@ export default function AIAssignmentsPage() {
                         size="sm"
                         variant="outline"
                         onClick={() => runTest(mod.key)}
-                        disabled={testingKey !== null || applyingDefaults}
+                        disabled={busy || !!editingModule}
                       >
                         {testingKey === mod.key ? (
                           <Loader2 className="h-3 w-3 animate-spin" />
@@ -1064,7 +1135,7 @@ export default function AIAssignmentsPage() {
                         size="sm"
                         variant="outline"
                         onClick={handleSave}
-                        disabled={saving}
+                        disabled={busy || !canSave}
                       >
                         <Save className="h-3 w-3 mr-1" />
                         {saving ? "Saving..." : "Save"}
@@ -1072,6 +1143,7 @@ export default function AIAssignmentsPage() {
                     ) : (
                       <Button
                         size="sm"
+                        disabled={busy || !!editingModule}
                         onClick={() => handleSelectModule(mod.key)}
                       >
                         <Settings className="h-3 w-3 mr-1" />
@@ -1105,9 +1177,9 @@ export default function AIAssignmentsPage() {
                         <Button
                           size="sm"
                           variant="outline"
-                          onClick={() => useRecommendation(mod.key, isEditing)}
+                          onClick={() => applyRecommendation(mod.key, isEditing)}
                           disabled={
-                            applyingRecommendation !== null ||
+                            (!!editingModule && !isEditing) || applyingRecommendation !== null ||
                             saving ||
                             applyingDefaults ||
                             testingKey !== null
@@ -1140,7 +1212,7 @@ export default function AIAssignmentsPage() {
                         <div>
                           <p className="text-xs text-muted-foreground uppercase tracking-wider">Fallback</p>
                           <p className="text-sm font-medium">
-                            {fallbackOpt.displayName}
+                            {fallbackOpt.displayName} ({fallbackOpt.providerDisplayName})
                           </p>
                         </div>
                       )}
@@ -1179,8 +1251,12 @@ export default function AIAssignmentsPage() {
                   {isEditing && (
                     <div className="p-4 space-y-4">
                       <div className="space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="text-sm">Editing {mod.label} for <strong>{scopeName}</strong></p>
+                          {ownOverride && <Button size="sm" variant="outline" disabled={busy} onClick={() => restoreGlobal(mod.key)}>Use global default</Button>}
+                        </div>
                         <Label>Primary Model</Label>
-                        <Select value={selectedModel} onValueChange={(v: any) => setSelectedModel(v)}>
+                        <Select disabled={busy} value={selectedModel} onValueChange={(v: any) => setSelectedModel(v)}>
                           <SelectTrigger>
                             <SelectValue placeholder="Select primary model" />
                           </SelectTrigger>
@@ -1190,7 +1266,7 @@ export default function AIAssignmentsPage() {
                                 <SelectLabel>{provider}</SelectLabel>
                                 {items.map((m) => (
                                   <SelectItem key={m.id} value={m.id}>
-                                    {m.displayName}
+                                    {m.displayName} · {provider}
                                   </SelectItem>
                                 ))}
                               </SelectGroup>
@@ -1204,35 +1280,47 @@ export default function AIAssignmentsPage() {
                         </Select>
                       </div>
 
-                      <div className="space-y-2">
-                        <Label>Fallback Model</Label>
-                        <Select
-                          value={selectedFallback}
-                          onValueChange={(v: any) => setSelectedFallback(v === "__none__" ? "" : v)}
-                        >
-                          <SelectTrigger>
-                            <SelectValue placeholder="Select fallback model (optional)" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="__none__">No fallback</SelectItem>
-                            {getGroupedModels(fallbackOptions).map(([provider, items]) => (
-                              <SelectGroup key={provider}>
-                                <SelectLabel>{provider}</SelectLabel>
-                                {items.map((m) => (
-                                  <SelectItem key={m.id} value={m.id}>
-                                    {m.displayName}
-                                  </SelectItem>
-                                ))}
-                              </SelectGroup>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
+                      {isEmbeddingModule ? (
+                        <div className="space-y-2">
+                          <Label>Fallback Model</Label>
+                          <p className="text-xs text-muted-foreground">
+                            Embeddings does not support a fallback model - vector dimensions and
+                            models must never mix.
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="space-y-2">
+                          <Label>Fallback Model</Label>
+                          <Select
+                            disabled={busy}
+                            value={selectedFallback || "__none__"}
+                            onValueChange={(v: any) => setSelectedFallback(v === "__none__" ? "" : v)}
+                          >
+                            <SelectTrigger>
+                              <SelectValue placeholder="Select fallback model (optional)" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="__none__">No fallback</SelectItem>
+                              {getGroupedModels(fallbackOptions).map(([provider, items]) => (
+                                <SelectGroup key={provider}>
+                                  <SelectLabel>{provider}</SelectLabel>
+                                  {items.map((m) => (
+                                    <SelectItem key={m.id} value={m.id}>
+                                      {m.displayName} · {provider}
+                                    </SelectItem>
+                                  ))}
+                                </SelectGroup>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      )}
 
                       <div className="flex items-center justify-between pt-2">
                         <Button
                           size="sm"
                           variant="outline"
+                          disabled={busy}
                           onClick={() => {
                             setEditingModule(null);
                             setSelectedModel("");
@@ -1244,7 +1332,7 @@ export default function AIAssignmentsPage() {
                         <Button
                           size="sm"
                           onClick={handleSave}
-                          disabled={saving || !selectedModel}
+                          disabled={busy || !canSave}
                         >
                           {saving ? "Saving..." : "Save Assignment"}
                         </Button>
@@ -1263,7 +1351,7 @@ export default function AIAssignmentsPage() {
               <Cpu className="h-8 w-8 mx-auto mb-3 opacity-50" />
               <p className="text-sm">No models configured yet.</p>
               <p className="text-xs mt-1">
-                Go to <a href="/ai-models" className="text-primary hover:underline">AI Models</a> to add models first.
+                Go to <a href="/ai-models" className="text-primary ">AI Models</a> to add models first.
               </p>
             </CardContent>
           </Card>

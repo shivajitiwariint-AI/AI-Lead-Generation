@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getAuthContext } from "@/lib/auth-helpers";
+import { authorizeTenant } from "@/lib/api-guard";
 import { prisma } from "@/lib/prisma";
 import { SOFTWARE_DEFAULTS, getSoftwareConfig } from "@/lib/ai/software-outreach";
 import { recordAudit } from "@/lib/activity";
@@ -28,6 +29,8 @@ export async function GET(req: NextRequest) {
   if (!ctx.isAuthenticated) {
     return NextResponse.json({ error: { code: "UNAUTHENTICATED", message: "Sign in required" } }, { status: 401 });
   }
+  const denied = authorizeTenant(ctx, { module: "company" });
+  if (denied) return denied;
   const tenantId = new URL(req.url).searchParams.get("tenantId") ?? ctx.tenantId;
   if (!tenantId) return NextResponse.json({ error: { code: "VALIDATION_ERROR", message: "tenantId required" } }, { status: 400 });
   if (!ctx.isSuperAdmin && ctx.tenantId !== tenantId) return NextResponse.json({ error: { code: "FORBIDDEN", message: "Cannot view another company" } }, { status: 403 });
@@ -39,6 +42,8 @@ export async function PUT(req: NextRequest) {
   const ctx = await getAuthContext();
   if (!ctx.isAuthenticated) return NextResponse.json({ error: { code: "UNAUTHENTICATED", message: "Sign in required" } }, { status: 401 });
   if (!ctx.permissions.includes("settings:write") && !ctx.isSuperAdmin) return NextResponse.json({ error: { code: "FORBIDDEN", message: "Missing permission: settings:write" } }, { status: 403 });
+  const denied = authorizeTenant(ctx, { module: "company", permission: "settings:write" });
+  if (denied) return denied;
   try {
     const body = bodySchema.parse(await req.json());
     const tenantId = body.tenantId ?? ctx.tenantId;

@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getAuthContext } from "@/lib/auth-helpers";
+import { authorizeTenant } from "@/lib/api-guard";
 import { prisma } from "@/lib/prisma";
 import { generateText } from "@/lib/ai-gateway";
 import { recordAudit, recordLeadActivity } from "@/lib/activity";
@@ -25,6 +26,12 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       { status: 401 }
     );
   }
+  const denied = authorizeTenant(ctx, {
+    module: "conversations",
+    permission: "messages:send",
+    aiAction: true,
+  });
+  if (denied) return denied;
 
   const rl = await checkSharedRateLimit(
     [`conv-chat:tenant:${ctx.tenantId ?? ctx.userId}`, `conv-chat:user:${ctx.userId}`],
@@ -200,6 +207,8 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       { status: 401 }
     );
   }
+  const denied = authorizeTenant(ctx, { module: "conversations", permission: "messages:read" });
+  if (denied) return denied;
   const messages = await prisma.chatMessage.findMany({
     where: { conversationId: params.id, tenantId: ctx.tenantId! },
     orderBy: { createdAt: "asc" },

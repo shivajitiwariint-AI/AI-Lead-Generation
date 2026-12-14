@@ -1,0 +1,26 @@
+{
+  "smtp": {
+    "code": 200,
+    "configured": true,
+    "enabled": true
+  },
+  "jobs": {
+    "code": 200,
+    "total": 0,
+    "pending": 0,
+    "failed": 0,
+    "dead": 0,
+    "completed": 0
+  },
+  "schedule": {
+    "code": 200,
+    "locations": 6,
+    "enabled": 6
+  },
+  "usage": {
+    "code": 200,
+    "logs": 20,
+    "positive": 20,
+    "med": 20
+  }
+}

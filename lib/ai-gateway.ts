@@ -1,13 +1,18 @@
+import { freeOnly, costBlock } from "@/lib/ai/discovery-policy";
+import { requestWorkerCompletion } from "@/lib/ollama-worker";
 import { prisma } from "@/lib/prisma";
 import { decryptSecret, maskSecret } from "@/lib/encryption";
 import { getAuthContext } from "@/lib/auth-helpers";
 import { recordAudit } from "@/lib/activity";
 import { mockGenerate, estimateTokens } from "@/lib/ai/mock-engine";
 import { isAIEnabled, isAITenantEnabled, isModelEnabledForTenant } from "@/lib/ai/settings";
+import { getTenantPlanLimits, tenantAiAccessBlocked } from "@/lib/plan-limits";
+import { evaluateAiQuota, normalizeQuota, quotaMessage, strictestLimit } from "@/lib/ai-quota";
+import { withDbRetry } from "@/lib/db-retry";
+import type { Prisma } from "@prisma/client";
 import {
   resolveProviderCredential,
   saveProviderCredential,
-  envCredentialFor,
 } from "@/lib/ai/credentials";
 import { randomUUID } from "crypto";
 
@@ -76,85 +81,36 @@ export interface AICredentialStore {
   keyVersion: number;
 }
 
-/**
- * Resolve the model to use for a given module and tenant.
- * Falls back to platform-level assignment, then to provider default.
+/** Inherit a global model only when this module has no company override.
+ * Order the canonical global row ahead of legacy NULL rows in MySQL.
  */
 export async function resolveModelForModule(
   moduleKey: AIModuleKey,
   tenantId?: string
 ): Promise<{ model: AIModelConfig; provider: AIProviderConfig } | null> {
-  // Tenant-specific assignment first, honouring per-tenant model overrides
-  if (tenantId) {
-    const assignment = await prisma.aIModuleAssignment.findFirst({
-      where: { tenantId, moduleKey },
-    });
-    if (assignment) {
-      const model = await prisma.aIModel.findUnique({
-        where: { id: assignment.modelId },
-      });
-      if (!model) return null;
-      const provider = await prisma.aIProvider.findUnique({
-        where: { id: model.providerId },
-      });
-      if (!provider) return null;
-      const tenantOk = await isModelEnabledForTenant(tenantId, model);
-      if (tenantOk && model.enabled && provider.enabled) {
-        return {
-          model: {
-            id: model.id,
-            providerId: model.providerId,
-            modelKey: model.modelKey,
-            displayName: model.displayName,
-            capabilities: (model.capabilities as string[]) ?? [],
-            enabled: model.enabled,
-          },
-          provider: {
-            id: provider.id,
-            providerKey: provider.providerKey as string,
-            displayName: provider.displayName,
-            enabled: provider.enabled,
-          },
-        };
-      }
-    }
-  }
-
-  // Try platform-level assignment (tenantId = null or the "platform" sentinel)
-  const platformAssignment = await prisma.aIModuleAssignment.findFirst({
-    where: { OR: [{ tenantId: null }, { tenantId: "platform" }], moduleKey },
+  const company = tenantId && tenantId !== "platform"
+    ? await prisma.aIModuleAssignment.findFirst({ where: { tenantId, moduleKey } })
+    : null;
+  const assignment = company ?? await prisma.aIModuleAssignment.findFirst({
+    where: { moduleKey, OR: [{ tenantId: "platform" }, { tenantId: null }] },
+    orderBy: [{ tenantId: "desc" }, { updatedAt: "desc" }, { id: "asc" }],
   });
-  if (platformAssignment) {
-    const model = await prisma.aIModel.findUnique({
-      where: { id: platformAssignment.modelId },
-    });
-    if (!model) return null;
-    const provider = await prisma.aIProvider.findUnique({
-      where: { id: model.providerId },
-    });
-    if (!provider) return null;
-    const tenantOk = await isModelEnabledForTenant(tenantId, model);
-    if (tenantOk && model.enabled && provider.enabled) {
-      return {
-        model: {
-          id: model.id,
-          providerId: model.providerId,
-          modelKey: model.modelKey,
-          displayName: model.displayName,
-          capabilities: (model.capabilities as string[]) ?? [],
-          enabled: model.enabled,
-        },
-        provider: {
-          id: provider.id,
-          providerKey: provider.providerKey as string,
-          displayName: provider.displayName,
-          enabled: provider.enabled,
-        },
-      };
-    }
-  }
-
-  return null;
+  if (!assignment) return null;
+  const model = await prisma.aIModel.findUnique({ where: { id: assignment.modelId } });
+  if (!model?.enabled || !await isModelEnabledForTenant(tenantId, model)) return null;
+  const provider = await prisma.aIProvider.findUnique({ where: { id: model.providerId } });
+  if (!provider?.enabled) return null;
+  return {
+    model: {
+      id: model.id, providerId: model.providerId, modelKey: model.modelKey,
+      displayName: model.displayName, capabilities: (model.capabilities as string[]) ?? [],
+      enabled: model.enabled,
+    },
+    provider: {
+      id: provider.id, providerKey: provider.providerKey,
+      displayName: provider.displayName, enabled: provider.enabled,
+    },
+  };
 }
 
 /**
@@ -200,20 +156,36 @@ export async function recordAIUsage(params: {
   inputTokens: number;
   outputTokens: number;
   requestId?: string;
+  localInference?: boolean;
+  /** Reservation row created by reserveAiRequest (updated, not duplicated). */
+  reservationId?: string | null;
 }) {
-  await prisma.aIUsageLog.create({
-    data: {
-      tenantId: params.tenantId,
-      providerId: params.providerId,
-      modelId: params.modelId,
-      inputTokens: params.inputTokens,
-      outputTokens: params.outputTokens,
-      requestId: params.requestId ?? null,
-    },
-  });
+  if (params.reservationId) {
+    await prisma.aIUsageLog.update({
+      where: { id: params.reservationId },
+      data: {
+        providerId: params.providerId,
+        modelId: params.modelId,
+        inputTokens: params.inputTokens,
+        outputTokens: params.outputTokens,
+        requestId: params.requestId ?? null,
+      },
+    });
+  } else {
+    await prisma.aIUsageLog.create({
+      data: {
+        tenantId: params.tenantId,
+        providerId: params.providerId,
+        modelId: params.modelId,
+        inputTokens: params.inputTokens,
+        outputTokens: params.outputTokens,
+        requestId: params.requestId ?? null,
+      },
+    });
+  }
 
   // Estimate cost (simple placeholder; real pricing varies by model)
-  const estimatedCost =
+  const estimatedCost = params.localInference ? 0 :
     (params.inputTokens * 0.001 + params.outputTokens * 0.002) / 1000;
 
   await prisma.aICostLog.create({
@@ -240,26 +212,44 @@ export interface BudgetStatus {
   usageRatio: number;
   alertThreshold: number;
   enforce: boolean;
+  /** Subscription-plan quotas (always enforced, independent of `enforce`). */
+  planTokenLimit: number | null;
+  planRequestLimit: number | null;
+  currentMonthRequests: number;
+  subscriptionQuotaExhausted: boolean;
+  quotaReason: "requests" | "tokens" | null;
 }
 
-export async function checkBudget(tenantId: string): Promise<BudgetStatus> {
+export async function checkBudget(
+  tenantId: string,
+  client: Prisma.TransactionClient | typeof prisma = prisma,
+  preset?: {
+    usageLogs: Array<{ inputTokens: number; outputTokens: number }>;
+    costLogs: Array<{ estimatedCost: unknown }>;
+  }
+): Promise<BudgetStatus> {
   const startOfMonth = new Date();
   startOfMonth.setDate(1);
   startOfMonth.setHours(0, 0, 0, 0);
 
-  const [budget, costLogs, usageLogs] = await Promise.all([
-    prisma.aIBudget.findFirst({
+  const [budget, costLogs, usageLogs, planLimits] = await Promise.all([
+    client.aIBudget.findFirst({
       where: { OR: [{ tenantId }, { tenantId: null }] },
       orderBy: { tenantId: "desc" }, // tenant-specific row first (null sorts last in MySQL DESC)
     }),
-    prisma.aICostLog.findMany({
-      where: { tenantId, createdAt: { gte: startOfMonth } },
-      select: { estimatedCost: true },
-    }),
-    prisma.aIUsageLog.findMany({
-      where: { tenantId, createdAt: { gte: startOfMonth } },
-      select: { inputTokens: true, outputTokens: true },
-    }),
+    preset
+      ? Promise.resolve(preset.costLogs)
+      : client.aICostLog.findMany({
+          where: { tenantId, createdAt: { gte: startOfMonth } },
+          select: { estimatedCost: true },
+        }),
+    preset
+      ? Promise.resolve(preset.usageLogs)
+      : client.aIUsageLog.findMany({
+          where: { tenantId, createdAt: { gte: startOfMonth } },
+          select: { inputTokens: true, outputTokens: true },
+        }),
+    getTenantPlanLimits(tenantId, client).catch(() => null),
   ]);
 
   const currentMonthCost = costLogs.reduce(
@@ -270,26 +260,145 @@ export async function checkBudget(tenantId: string): Promise<BudgetStatus> {
     (sum, log) => sum + log.inputTokens + log.outputTokens,
     0
   );
+  const currentMonthRequests = usageLogs.length;
 
   const budgetLimit = budget?.monthlyCostLimit != null ? Number(budget.monthlyCostLimit) : 100;
-  const tokenLimit = budget?.monthlyTokenLimit ?? undefined;
+  const planTokenLimit = normalizeQuota(planLimits?.aiTokensMonthly);
+  const planRequestLimit = normalizeQuota(planLimits?.aiRequestsMonthly);
+  const budgetTokenLimit =
+    budget?.monthlyTokenLimit != null ? normalizeQuota(budget.monthlyTokenLimit) : null;
+  const tokenLimit = strictestLimit(budgetTokenLimit, planTokenLimit);
   const alertThreshold = budget?.alertThreshold ?? 0.8;
   const enforce = budget?.enforce ?? false;
 
+  // Plan quotas are subscription entitlements: they are exhausted when the
+  // limit is 0 or the usage reached it, regardless of the AIBudget.enforce flag.
+  const quota = evaluateAiQuota({
+    requestLimit: planRequestLimit,
+    tokenLimit: planTokenLimit,
+    usedRequests: currentMonthRequests,
+    usedTokens: currentMonthTokens,
+  });
+
   const withinBudget =
     currentMonthCost < budgetLimit &&
-    (tokenLimit == null || currentMonthTokens < tokenLimit);
+    (tokenLimit == null || currentMonthTokens < tokenLimit) &&
+    !quota.exhausted;
 
   return {
     withinBudget,
     currentMonthCost,
     currentMonthTokens,
     budgetLimit,
-    tokenLimit,
+    tokenLimit: tokenLimit ?? undefined,
     usageRatio: budgetLimit > 0 ? currentMonthCost / budgetLimit : 0,
     alertThreshold,
     enforce,
+    planTokenLimit,
+    planRequestLimit,
+    currentMonthRequests,
+    subscriptionQuotaExhausted: quota.exhausted,
+    quotaReason: quota.reason,
   };
+}
+
+/** Thrown when the subscription's monthly AI quota is exhausted. */
+export class AISubscriptionQuotaError extends Error {
+  code = "AI_QUOTA_EXCEEDED";
+  constructor(public reason: "requests" | "tokens" | null) {
+    super(quotaMessage(reason));
+    this.name = "AISubscriptionQuotaError";
+  }
+}
+
+/**
+ * Atomically reserve one AI request before any provider call.
+ *
+ * A per-tenant MySQL advisory lock serializes the check-and-reserve, and the
+ * reservation is written as an AIUsageLog row (request id `reservation:…`,
+ * prompt estimate as input tokens, requested max tokens as output). Because
+ * checkBudget counts those rows, concurrent requests cannot all pass the last
+ * remaining quota. The reservation is finalized with real usage after success
+ * or deleted on failure/mock fallback.
+ */
+/**
+ * Atomically reserve one AI request before any provider call.
+ *
+ * @internal exported for the isolated TiDB concurrency integration test.
+ *
+ * A pessimistic row lock on the tenant row serializes the check-and-reserve,
+ * and the reservation is written as an AIUsageLog row (request id
+ * `reservation:…`, prompt estimate as input tokens, requested max tokens as
+ * output). Because checkBudget counts those rows, concurrent requests cannot
+ * all pass the last remaining quota. The reservation is finalized with real
+ * usage after success or deleted on failure/mock fallback.
+ */
+export async function reserveAiRequest(params: {
+  tenantId: string;
+  prompt: string;
+  maxTokens: number;
+}): Promise<string> {
+  // Bounded retry on transient TiDB lock conflicts; a failed transaction is
+  // rolled back, so retrying cannot double-reserve.
+  return withDbRetry(() => prisma.$transaction(async (tx) => {
+    // TiDB finding: MySQL GET_LOCK is NOT reliable for mutual exclusion inside
+    // Prisma interactive transactions (two connections can both acquire it).
+    // A pessimistic row lock on the tenant row is verified to serialize.
+    await tx.$queryRaw`SELECT id FROM Tenant WHERE id = ${params.tenantId} FOR UPDATE`;
+    // Locking reads of this month's usage: under TiDB's REPEATABLE READ a
+    // plain SELECT would use the stale transaction snapshot and concurrent
+    // requests could all pass the last remaining quota.
+    const monthStart = new Date();
+    monthStart.setDate(1);
+    monthStart.setHours(0, 0, 0, 0);
+    const [usageLogs, costLogs] = await Promise.all([
+      tx.$queryRaw<Array<{ inputTokens: number; outputTokens: number }>>`
+        SELECT inputTokens, outputTokens FROM AIUsageLog
+        WHERE tenantId = ${params.tenantId} AND createdAt >= ${monthStart} FOR UPDATE`,
+      tx.$queryRaw<Array<{ estimatedCost: unknown }>>`
+        SELECT estimatedCost FROM AICostLog
+        WHERE tenantId = ${params.tenantId} AND createdAt >= ${monthStart} FOR UPDATE`,
+    ]);
+    const budget = await checkBudget(params.tenantId, tx, { usageLogs, costLogs });
+    if (budget.subscriptionQuotaExhausted) {
+      throw new AISubscriptionQuotaError(budget.quotaReason);
+    }
+    // Project this reservation so concurrent requests cannot overshoot:
+    // the reservation row counts prompt estimate + requested output tokens.
+    const requestedTokens =
+      estimateTokens(params.prompt) + Math.max(0, Math.floor(params.maxTokens));
+    if (
+      budget.planTokenLimit !== null &&
+      budget.currentMonthTokens + requestedTokens > budget.planTokenLimit
+    ) {
+      throw new AISubscriptionQuotaError("tokens");
+    }
+    if (
+      budget.planRequestLimit !== null &&
+      budget.currentMonthRequests + 1 > budget.planRequestLimit
+    ) {
+      throw new AISubscriptionQuotaError("requests");
+    }
+    if (budget.enforce && !budget.withinBudget) {
+      throw new AIBudgetExceededError(budget.currentMonthCost, budget.budgetLimit);
+    }
+    const reservation = await tx.aIUsageLog.create({
+      data: {
+        tenantId: params.tenantId,
+        providerId: "",
+        modelId: "",
+        inputTokens: estimateTokens(params.prompt),
+        outputTokens: Math.max(0, Math.floor(params.maxTokens)),
+        requestId: `reservation:${randomUUID()}`,
+      },
+      select: { id: true },
+    });
+    return reservation.id;
+  }, { timeout: 20000 }));
+}
+
+async function releaseAiRequest(reservationId: string): Promise<void> {
+  await prisma.aIUsageLog.delete({ where: { id: reservationId } }).catch(() => {});
 }
 
 // ============================================
@@ -316,7 +425,10 @@ export async function testProviderConnection(
     return { success: false, latency: 0, error: "Provider not found" };
   }
 
-  const cred = (await getProviderCredential(providerId, tenantId)) ?? envCredentialFor(provider.providerKey);
+  if (provider.providerKey === "ollama") return testOllamaWorker(tenantId);
+
+  if (await freeOnly(tenantId)) return {success:false, latency:0, error:costBlock};
+  const cred = await getProviderCredential(providerId, tenantId);
   if (!cred) {
     return { success: false, latency: 0, error: "No API key configured" };
   }
@@ -330,37 +442,10 @@ export async function testProviderConnection(
     return { success: false, latency: 0, error: "No models found for this provider" };
   }
 
-  // For Ollama: prefer models actually installed locally (/api/tags), smallest first (loads fastest)
-  let ordered = enabled;
-  if (provider.providerKey === "ollama") {
-    try {
-      const base = cred.replace(/\/$/, "");
-      const tagsRes = await fetch(`${base}/api/tags`, {
-        headers: { "content-type": "application/json" },
-        signal: AbortSignal.timeout(10_000),
-      });
-      const tags = await tagsRes.json().catch(() => null);
-      const installed: { name: string; size: number }[] = (tags?.models ?? []).map((m: any) => ({ name: m.name, size: m.size ?? Infinity }));
-      const sizeOf = (name: string) => installed.find((i) => i.name === name)?.size ?? Infinity;
-      const installedNames = installed.map((i) => i.name);
-      const matched = enabled
-        .filter((m) => installedNames.includes(m.modelKey))
-        .sort((a, b) => sizeOf(a.modelKey) - sizeOf(b.modelKey));
-      if (matched.length > 0) {
-        ordered = matched;
-      } else if (installed.length > 0) {
-        // Use the smallest installed model that isn't seeded in DB yet
-        const smallest = [...installed].sort((a, b) => a.size - b.size)[0];
-        ordered = [{ id: "installed", providerId, modelKey: smallest.name, displayName: smallest.name } as any];
-      }
-    } catch {
-      /* keep enabled list; errors surface below */
-    }
-  }
-
   const start = Date.now();
   const errors: string[] = [];
-  for (const model of ordered) {
+  for (const model of enabled) {
+    if (!await isModelEnabledForTenant(tenantId, model)) continue;
     try {
       const out = await callProvider(provider.providerKey, {
         apiKey: cred,
@@ -382,6 +467,25 @@ export async function testProviderConnection(
     latency: Date.now() - start,
     error: errors.join(" | ").slice(0, 450),
   };
+}
+
+async function testOllamaWorker(tenantId?: string, modelKey?: string) {
+  const start = Date.now();
+  try {
+    const result = await requestWorkerCompletion({
+      tenantId, modelKey, purpose: "test", prompt: "Reply with exactly: OK",
+      temperature: 0, maxTokens: 64,
+    });
+    return {
+      success: true, latency: Date.now() - start, providerKey: "ollama",
+      model: result.modelKey, modelKey: result.modelKey, text: result.text.slice(0, 120),
+    };
+  } catch (err) {
+    return {
+      success: false, latency: Date.now() - start, providerKey: "ollama", modelKey,
+      error: err instanceof Error ? err.message : "Ollama worker test failed",
+    };
+  }
 }
 
 export interface ModelTestResult {
@@ -417,7 +521,7 @@ export async function testModelConnection(
     where: { id: model.providerId },
   });
   if (!provider) return { success: false, latency: 0, error: "Provider not found" };
-  if (!model.enabled || !provider.enabled) {
+  if (!provider.enabled || !await isModelEnabledForTenant(tenantId, model)) {
     return {
       success: false,
       latency: 0,
@@ -425,9 +529,11 @@ export async function testModelConnection(
     };
   }
 
+  if (provider.providerKey === "ollama") return testOllamaWorker(tenantId, model.modelKey);
+
+  if (await freeOnly(tenantId)) return {success:false,latency:0,error:costBlock};
   const cred =
-    (await getProviderCredential(provider.id, tenantId)) ??
-    envCredentialFor(provider.providerKey);
+    await getProviderCredential(provider.id, tenantId);
   if (!cred) {
     return {
       success: false,
@@ -481,6 +587,17 @@ export class AIBudgetExceededError extends Error {
   ) {
     super(`AI budget exceeded: $${usage.toFixed(4)} of $${limit} used this month`);
     this.name = "AIBudgetExceededError";
+  }
+}
+
+/** Thrown when the workspace's subscription does not permit AI execution. */
+export class AISubscriptionBlockedError extends Error {
+  code = "SUBSCRIPTION_INACTIVE";
+  constructor() {
+    super(
+      "Subscription is inactive or expired - AI requests are blocked. Renew or upgrade to continue; existing data stays available."
+    );
+    this.name = "AISubscriptionBlockedError";
   }
 }
 
@@ -621,30 +738,6 @@ async function callProvider(
         };
       }
 
-      case "ollama": {
-        const base = input.apiKey.replace(/\/$/, "");
-        const res = await fetch(`${base}/api/chat`, {
-          method: "POST",
-          signal,
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            model: input.modelKey,
-            stream: false,
-            messages: [
-              ...(input.systemPrompt ? [{ role: "system", content: input.systemPrompt }] : []),
-              { role: "user", content: input.prompt },
-            ],
-          }),
-        });
-        if (!res.ok) throw new Error(`ollama ${res.status}: ${(await res.text()).slice(0, 200)}`);
-        const data = await res.json();
-        return {
-          text: data.message?.content ?? "",
-          inputTokens: data.prompt_eval_count ?? estimateTokens(input.prompt),
-          outputTokens: data.eval_count ?? 0,
-        };
-      }
-
       default:
         throw new Error(`unsupported provider: ${providerKey}`);
     }
@@ -704,33 +797,60 @@ export async function generateText(
     };
   }
 
-  // Requirement 10: enforce persisted usage limits before spending
+  // Subscription gate (S4): an expired/cancelled/suspended plan must not
+  // execute AI requests, including background jobs that bypass API guards.
+  // Checked before any provider call, same as the budget gate.
+  if (tenantId && (await tenantAiAccessBlocked(tenantId))) {
+    await recordAudit({
+      tenantId,
+      actorType: "system",
+      action: "ai.subscription_blocked",
+      category: "ai",
+      metadata: { moduleKey, requestId },
+    }).catch(() => {});
+    throw new AISubscriptionBlockedError();
+  }
+
+  // Subscription-plan quotas + optional AIBudget are enforced atomically
+  // before any provider call or worker enqueue (see reserveAiRequest).
+  let reservationId: string | null = null;
   if (tenantId) {
-    const budget = await checkBudget(tenantId);
-    if (budget.enforce && !budget.withinBudget) {
-      await recordAudit({
-        tenantId,
-        actorType: "system",
-        action: "ai.budget_exceeded",
-        category: "ai",
-        metadata: {
-          moduleKey,
-          monthCost: budget.currentMonthCost,
-          monthTokens: budget.currentMonthTokens,
-          budgetLimit: budget.budgetLimit,
-          tokenLimit: budget.tokenLimit ?? null,
-        },
-      });
-      throw new AIBudgetExceededError(budget.currentMonthCost, budget.budgetLimit);
+    try {
+      reservationId = await reserveAiRequest({ tenantId, prompt, maxTokens });
+    } catch (err) {
+      if (
+        err instanceof AISubscriptionQuotaError ||
+        err instanceof AIBudgetExceededError
+      ) {
+        await recordAudit({
+          tenantId,
+          actorType: "system",
+          action: err instanceof AIBudgetExceededError ? "ai.budget_exceeded" : "ai.quota_blocked",
+          category: "ai",
+          metadata: {
+            moduleKey,
+            requestId,
+            code: (err as any).code ?? null,
+            reason: (err as any).reason ?? null,
+          },
+        }).catch(() => {});
+      }
+      throw err;
     }
   }
 
-  const resolved = await resolveModelForModule(moduleKey, tenantId);
+  let reservationFinalized = false;
+  let providerAttempted = false;
+  try {
+    const resolved = await resolveModelForModule(moduleKey, tenantId);
   const providerKey = resolved?.provider.providerKey ?? null;
   const modelKey = resolved?.model.modelKey ?? null;
 
-  let apiKey = resolved ? await getProviderCredential(resolved.provider.id, tenantId) : null;
-  if (!apiKey && providerKey) apiKey = envCredentialFor(providerKey);
+  const useWorker = providerKey === "ollama";
+  if (resolved && !useWorker && await freeOnly(tenantId)) throw new Error(costBlock);
+  const apiKey = resolved && providerKey && !useWorker
+    ? await getProviderCredential(resolved.provider.id, tenantId)
+    : null;
 
   let text = "";
   let inputTokens = 0;
@@ -738,16 +858,17 @@ export async function generateText(
   let mock = false;
   let fallbackReason: GenerateTextOutput["fallbackReason"];
 
-  if (resolved && providerKey && modelKey && apiKey) {
+  if (resolved && providerKey && modelKey && (useWorker || apiKey)) {
     try {
-      const out = await callProvider(providerKey, {
-        apiKey,
-        modelKey,
-        prompt,
-        systemPrompt,
-        temperature,
-        maxTokens,
-      });
+      const request = { modelKey, prompt, systemPrompt, temperature, maxTokens };
+      providerAttempted = true;
+      const out = useWorker
+        ? await requestWorkerCompletion({ ...request, purpose: "generation", tenantId })
+            .then(({ text }) => ({
+              text, inputTokens: estimateTokens((systemPrompt ?? "") + prompt),
+              outputTokens: estimateTokens(text),
+            }))
+        : await callProvider(providerKey, { ...request, apiKey: apiKey! });
       text = out.text;
       inputTokens = out.inputTokens;
       outputTokens = out.outputTokens || estimateTokens(text);
@@ -758,9 +879,7 @@ export async function generateText(
       text = mockGenerate(moduleKey, prompt, systemPrompt);
       inputTokens = estimateTokens(prompt);
       outputTokens = estimateTokens(text);
-      console.warn(
-        `[ai-gateway] provider call failed (${(err as Error).message}), using local engine`
-      );
+      console.warn("[ai-gateway] Provider unavailable. Using local mock.");
     }
   } else {
     mock = true;
@@ -770,18 +889,21 @@ export async function generateText(
     outputTokens = estimateTokens(text);
   }
 
-  const estimatedCost = (inputTokens * 0.001 + outputTokens * 0.002) / 1000;
+  const estimatedCost = useWorker || mock ? 0 : (inputTokens * 0.001 + outputTokens * 0.002) / 1000;
 
   // Usage/cost logging (only when real provider/model rows were resolved)
-  if (tenantId && resolved) {
+  if (tenantId && resolved && !mock) {
     await recordAIUsage({
       tenantId,
+      localInference: useWorker,
       providerId: resolved.provider.id,
       modelId: resolved.model.id,
       inputTokens,
       outputTokens,
       requestId,
+      reservationId,
     }).catch((err) => console.error("[ai-gateway] usage log failed:", err));
+    reservationFinalized = true;
   }
 
   // Requirement 7: every AI action is visible in the live activity feed
@@ -802,7 +924,7 @@ export async function generateText(
         inputTokens,
         outputTokens,
         requestId,
-        promptPreview: prompt.slice(0, 160),
+        ...(useWorker ? {} : { promptPreview: prompt.slice(0, 160) }),
       },
     });
   }
@@ -818,4 +940,26 @@ export async function generateText(
     mock,
     fallbackReason,
   };
+  } finally {
+    // Mock fallback (no provider call): release the reservation. If a provider
+    // was actually attempted, the request may be billable - keep it counted
+    // with the known prompt tokens instead of discarding it. Crashed requests
+    // are recovered by the cron orphan cleanup.
+    if (reservationId && !reservationFinalized) {
+      if (providerAttempted) {
+        await prisma.aIUsageLog
+          .update({
+            where: { id: reservationId },
+            data: {
+              inputTokens: estimateTokens(prompt),
+              outputTokens: 0,
+              requestId: `provider_failed:${reservationId}`,
+            },
+          })
+          .catch(() => {});
+      } else {
+        await releaseAiRequest(reservationId);
+      }
+    }
+  }
 }

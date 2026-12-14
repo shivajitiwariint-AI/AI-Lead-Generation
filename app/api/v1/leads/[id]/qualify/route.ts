@@ -1,8 +1,10 @@
 export const dynamic = "force-dynamic";
 
+import { logger } from "@/lib/logger";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getAuthContext } from "@/lib/auth-helpers";
+import { authorizeTenant } from "@/lib/api-guard";
 import { prisma } from "@/lib/prisma";
 import { qualifyAndMatchLead } from "@/lib/ai/qualification";
 import { recordAudit } from "@/lib/activity";
@@ -25,6 +27,8 @@ export async function POST(req: NextRequest) {
       { status: 403 }
     );
   }
+  const denied = authorizeTenant(ctx, { module: "leads", permission: "leads:write", aiAction: true });
+  if (denied) return denied;
 
   try {
     const body = await req.json().catch(() => ({}));
@@ -79,7 +83,7 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
-    console.error("Qualification error:", error);
+    logger.error("Qualification error:", error);
     return NextResponse.json(
       { error: { code: "SERVER_ERROR", message: error.message } },
       { status: 500 }
@@ -108,6 +112,8 @@ export async function GET(req: NextRequest) {
       { status: 401 }
     );
   }
+  const denied = authorizeTenant(ctx, { module: "leads", permission: "leads:read" });
+  if (denied) return denied;
 
   const { searchParams } = new URL(req.url);
   const leadId = searchParams.get("leadId");

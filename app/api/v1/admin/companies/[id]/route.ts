@@ -45,7 +45,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       prisma.lead.count({ where: { tenantId: tenant.id } }),
       prisma.lead.count({ where: { tenantId: tenant.id, status: "qualified" } }),
       prisma.lead.count({ where: { tenantId: tenant.id, status: "won" } }),
-      prisma.message.count({ where: { tenantId: tenant.id, channel: "email", status: "sent" } }),
+      prisma.message.count({ where: { tenantId: tenant.id, channel: "email", status: { in: ["sent", "provider_accepted", "delivered"] } } }),
       prisma.meeting.count({ where: { tenantId: tenant.id } }),
       prisma.conversation.count({ where: { tenantId: tenant.id } }),
       prisma.aICostLog.aggregate({ where: { tenantId: tenant.id }, _sum: { estimatedCost: true } }),

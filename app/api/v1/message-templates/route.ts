@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getAuthContext } from "@/lib/auth-helpers";
+import { authorizeTenant } from "@/lib/api-guard";
 import { prisma } from "@/lib/prisma";
 
 const templateSchema = z.object({
@@ -21,6 +22,8 @@ export async function GET() {
       { status: 401 }
     );
   }
+  const denied = authorizeTenant(ctx, { module: "emails", permission: "messages:read" });
+  if (denied) return denied;
 
   const templates = await prisma.messageTemplate.findMany({
     where: { tenantId: ctx.tenantId! },
@@ -38,6 +41,8 @@ export async function POST(req: NextRequest) {
       { status: 401 }
     );
   }
+  const denied = authorizeTenant(ctx, { module: "emails", permission: "messages:send" });
+  if (denied) return denied;
 
   try {
     const body = await req.json();

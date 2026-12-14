@@ -59,14 +59,11 @@ export async function GET(req: NextRequest) {
       })
     );
 
-    const totalInputTokens = usageLogs.reduce(
-      (sum, log) => sum + log.inputTokens,
-      0
-    );
-    const totalOutputTokens = usageLogs.reduce(
-      (sum, log) => sum + log.outputTokens,
-      0
-    );
+    const usageTotals = await prisma.aIUsageLog.aggregate({
+      where,
+      _sum: { inputTokens: true, outputTokens: true },
+      _count: { _all: true },
+    });
 
     const costWhere: any = {};
     if (tenantId) costWhere.tenantId = tenantId;
@@ -84,19 +81,20 @@ export async function GET(req: NextRequest) {
       take: 100,
     });
 
-    const totalEstimatedCost = costLogs.reduce(
-      (sum, log) => sum + Number(log.estimatedCost),
-      0
-    );
+    const costTotals = await prisma.aICostLog.aggregate({
+      where: costWhere,
+      _sum: { estimatedCost: true },
+    });
 
     return NextResponse.json({
       usage: usageWithDetails,
       costs: costLogs,
       summary: {
-        totalInputTokens,
-        totalOutputTokens,
-        totalEstimatedCost,
-        totalRequests: usageLogs.length,
+        // Totals cover the whole filtered range, not only the 100 shown rows.
+        totalInputTokens: usageTotals._sum.inputTokens ?? 0,
+        totalOutputTokens: usageTotals._sum.outputTokens ?? 0,
+        totalEstimatedCost: Number(costTotals._sum.estimatedCost ?? 0),
+        totalRequests: usageTotals._count._all,
       },
     });
   } catch (error: any) {

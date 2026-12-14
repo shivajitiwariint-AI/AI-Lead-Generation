@@ -1,5 +1,6 @@
 "use client";
 
+import { appAlert, appConfirm, appPrompt } from "@/components/app-dialogs";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -11,7 +12,7 @@ export function DeleteLeadButton({ leadId, name }: { leadId: string; name: strin
   const [busy, setBusy] = useState(false);
 
   const del = async () => {
-    if (!confirm(`Delete lead “${name}”? This removes the lead and its emails/activities. This cannot be undone.`)) return;
+    if (!await appConfirm(`Delete lead “${name}”? This removes the lead and its emails/activities. This cannot be undone.`)) return;
     setBusy(true);
     try {
       const res = await fetch(`/api/v1/leads/${leadId}`, { method: "DELETE" });

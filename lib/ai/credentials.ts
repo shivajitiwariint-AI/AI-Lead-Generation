@@ -14,6 +14,7 @@ export interface ProviderKeyStatus {
   enabled: boolean;
   source: CredentialSource;
   inherited: boolean;
+  effectiveSource: CredentialSource;
   maskedSecret: string | null;
   lastFour: string | null;
   keyVersion: number | null;
@@ -79,8 +80,7 @@ export async function resolveProviderCredential(
       where: { tenantId_providerId: { tenantId: scope, providerId } },
     });
     if (companyRow?.enabled) {
-      const secret = safeDecrypt(companyRow.encryptedSecret);
-      if (secret) return secret;
+      return safeDecrypt(companyRow.encryptedSecret);
     }
   }
 
@@ -92,8 +92,7 @@ export async function resolveProviderCredential(
     },
   });
   if (platformRow?.enabled) {
-    const secret = safeDecrypt(platformRow.encryptedSecret);
-    if (secret) return secret;
+    return safeDecrypt(platformRow.encryptedSecret);
   }
 
   return envCredentialFor(provider.providerKey);
@@ -194,21 +193,15 @@ export async function listProviderKeyMatrix(): Promise<ProviderKeyMatrix> {
       const ownRow = credentials.find(
         (c) => c.providerId === provider.id && c.tenantId === scope.id
       );
-      const row = scope.id === PLATFORM_SCOPE ? platformRow : ownRow;
-      const inherited = scope.id !== PLATFORM_SCOPE && !ownRow && Boolean(platformRow);
-      const fromEnv = scope.id === PLATFORM_SCOPE && !row && Boolean(envKey);
-      const source: CredentialSource = ownRow && scope.id !== PLATFORM_SCOPE
-        ? "company"
-        : row
-          ? "platform"
-          : envKey
-            ? "environment"
-            : "none";
-      const masked = row?.lastFour
-        ? `****${row.lastFour}`
-        : envKey && !inherited
-          ? maskSecret(envKey)
-          : null;
+      const row = ownRow ?? (platformRow?.enabled ? platformRow : undefined);
+      const inherited = scope.id !== PLATFORM_SCOPE && !ownRow && !!row;
+      const source: CredentialSource = row
+        ? (row.tenantId === PLATFORM_SCOPE ? "platform" : "company")
+        : envKey ? "environment" : "none";
+      const effectiveSource: CredentialSource = ownRow?.enabled ? source
+        : platformRow?.enabled ? "platform" : envKey ? "environment" : "none";
+      const masked = row ? (row.lastFour ? `****${row.lastFour}` : null)
+        : envKey ? maskSecret(envKey) : null;
 
       statuses.push({
         providerId: provider.id,
@@ -216,7 +209,8 @@ export async function listProviderKeyMatrix(): Promise<ProviderKeyMatrix> {
         scopeId: scope.id,
         configured: Boolean(row || envKey),
         enabled: row ? row.enabled : Boolean(envKey),
-        source: inherited ? "platform" : source,
+        source,
+        effectiveSource,
         inherited,
         maskedSecret: masked,
         lastFour: row?.lastFour ?? null,

@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getAuthContext } from "@/lib/auth-helpers";
+import { authorizeTenant } from "@/lib/api-guard";
 import { prisma } from "@/lib/prisma";
 
 // Only metadata can be edited; document text is chunked once and immutable.
@@ -22,6 +23,8 @@ export async function PATCH(
       { status: 401 }
     );
   }
+  const denied = authorizeTenant(ctx, { module: "knowledge-base", permission: "settings:write" });
+  if (denied) return denied;
 
   try {
     const body = await req.json();
@@ -68,6 +71,8 @@ export async function DELETE(
       { status: 401 }
     );
   }
+  const denied = authorizeTenant(ctx, { module: "knowledge-base", permission: "settings:write" });
+  if (denied) return denied;
 
   const [deleted] = await prisma.$transaction([
     prisma.knowledgeChunk.deleteMany({

@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getAuthContext } from "@/lib/auth-helpers";
+import { authorizeTenant } from "@/lib/api-guard";
 import { prisma } from "@/lib/prisma";
 
 const jobSchema = z.object({
@@ -19,15 +20,60 @@ export async function GET(req: NextRequest) {
       { status: 401 }
     );
   }
+  const denied = authorizeTenant(ctx);
+  if (denied) return denied;
 
   const { searchParams } = new URL(req.url);
-  const tenantId = searchParams.get("tenantId") || ctx.tenantId!;
+  // Never trust a client-supplied tenantId: pin to the caller's workspace.
+  // Super Admin may inspect any company's jobs explicitly.
+  const requestedTenantId = searchParams.get("tenantId");
+  const tenantId = ctx.isSuperAdmin && requestedTenantId ? requestedTenantId : ctx.tenantId!;
   const jobType = searchParams.get("jobType") || undefined;
   const status = searchParams.get("status") || undefined;
 
   const where: any = { tenantId };
   if (jobType) where.jobType = jobType;
   if (status) where.status = status;
+
+  // Master Phase 7 observability: ?summary=1 returns queue counts +
+  // last/next run timestamps for the resolved tenant.
+  if (searchParams.get("summary") === "1") {
+    const [grouped, lastRun, nextRun, total] = await Promise.all([
+      prisma.automationJob.groupBy({
+        by: ["status"],
+        where: { tenantId },
+        _count: { status: true },
+      }),
+      prisma.automationJob.findFirst({
+        where: { tenantId, status: { in: ["completed", "failed", "dead_letter"] } },
+        orderBy: { updatedAt: "desc" },
+        select: { updatedAt: true },
+      }),
+      prisma.automationJob.findFirst({
+        where: { tenantId, status: "pending" },
+        orderBy: { runAt: "asc" },
+        select: { runAt: true },
+      }),
+      prisma.automationJob.count({ where: { tenantId } }),
+    ]);
+    const counts: Record<string, number> = {
+      pending: 0,
+      running: 0,
+      completed: 0,
+      failed: 0,
+      dead_letter: 0,
+      cancelled: 0,
+    };
+    for (const row of grouped) counts[row.status] = row._count.status;
+    return NextResponse.json({
+      summary: {
+        ...counts,
+        total,
+        lastRunAt: lastRun?.updatedAt ?? null,
+        nextRunAt: nextRun?.runAt ?? null,
+      },
+    });
+  }
 
   const jobs = await prisma.automationJob.findMany({
     where,
@@ -46,6 +92,8 @@ export async function POST(req: NextRequest) {
       { status: 401 }
     );
   }
+  const denied = authorizeTenant(ctx, { permission: "settings:write" });
+  if (denied) return denied;
 
   try {
     const body = await req.json();

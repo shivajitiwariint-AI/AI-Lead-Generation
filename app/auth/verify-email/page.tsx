@@ -124,7 +124,7 @@ function VerifyEmailForm() {
               </Button>
               <p className="text-center text-sm text-muted-foreground">
                 Already verified?{" "}
-                <Link href="/auth/signin" className="font-medium text-primary hover:underline">
+                <Link href="/auth/signin" className="font-medium text-primary ">
                   Sign in
                 </Link>
               </p>

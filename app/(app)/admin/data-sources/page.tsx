@@ -1,5 +1,6 @@
 "use client";
 
+import { appAlert, appConfirm, appPrompt } from "@/components/app-dialogs";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,7 +18,14 @@ import {
   Save,
   Trash2,
 } from "lucide-react";
+import { IntegrationHealthSummary } from "@/components/integration-health-summary";
 import { toast } from "sonner";
+import {
+  IntegrationStatusBadge,
+  IntegrationTestDetails,
+  type ConnectionStatus,
+  type TestResultShape,
+} from "@/components/integration-status";
 
 interface Scope {
   id: string;
@@ -48,6 +56,10 @@ interface KeyStatus {
   maskedSecondary: string | null;
   keyVersion: number | null;
   updatedAt: string | null;
+  connectionStatus: ConnectionStatus;
+  lastTestAt: string | null;
+  lastSuccessAt: string | null;
+  lastTestResult: TestResultShape | null;
 }
 
 interface Matrix {
@@ -57,13 +69,6 @@ interface Matrix {
 }
 
 const PLATFORM_SCOPE = "platform";
-
-function statusLabel(status?: KeyStatus): string {
-  if (!status || !status.configured) return "Not configured";
-  if (status.inherited) return status.enabled ? "Inherited from global" : "Inherited (disabled)";
-  if (!status.enabled) return "Disabled";
-  return "Connected";
-}
 
 function sourceLabel(status: KeyStatus | undefined, scopeId: string): string | null {
   if (!status || status.source === "none") return null;
@@ -78,6 +83,12 @@ export default function DataSourcesPage() {
   const [secrets, setSecrets] = useState<Record<string, string>>({});
   const [secondaries, setSecondaries] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
+  const [testAll, setTestAll] = useState<{
+    running: boolean;
+    index: number;
+    total: number;
+    current: string | null;
+  } | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -100,13 +111,7 @@ export default function DataSourcesPage() {
     if (requested) setScopeId(requested);
   }, [load]);
 
-  // A stale ?tenantId (deleted company) must not leave the page in a blank state.
-  useEffect(() => {
-    if (matrix.scopes.length && !matrix.scopes.some((s) => s.id === scopeId)) {
-      setScopeId(PLATFORM_SCOPE);
-    }
-  }, [matrix.scopes, scopeId]);
-
+  const locked = !!busy || !!testAll?.running;
   const scopeValue = (scope: string) => (scope === PLATFORM_SCOPE ? null : scope);
   const activeScope = matrix.scopes.find((s) => s.id === scopeId);
   const statusFor = (providerKey: string) =>
@@ -144,6 +149,74 @@ export default function DataSourcesPage() {
     }
   };
 
+  const test = async (provider: ProviderDefinition) => {
+    setBusy(`${provider.key}:test`);
+    try {
+      const params = new URLSearchParams();
+      if (scopeId !== PLATFORM_SCOPE) params.set("tenantId", scopeId);
+      const suffix = params.toString() ? `?${params.toString()}` : "";
+      const res = await fetch(`/api/v1/admin/data-sources/${provider.key}/test${suffix}`, {
+        method: "POST",
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error?.message || "Connection test failed");
+      const status = String(data?.data?.status ?? "unknown");
+      if (status === "CONNECTED") toast.success(`${provider.label} is connected`);
+      else
+        toast.message(`${provider.label}: ${status.toLowerCase().replace(/_/g, " ")}`, {
+          description: data?.data?.message,
+        });
+      await load();
+    } catch (e: any) {
+      toast.error(e.message || "Connection test failed");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const testAllProviders = async () => {
+    if (testAll?.running) return;
+    const candidates = matrix.providers.filter((provider) => {
+      const status = statusFor(provider.key);
+      return Boolean(status?.configured && status.enabled);
+    });
+    if (!candidates.length) {
+      toast.message("No configured, enabled providers to test");
+      return;
+    }
+    const confirmed = await appConfirm(
+      `Test ${candidates.length} configured integration(s) for ${
+        activeScope?.name ?? "Global"
+      }?\n\n` +
+        candidates.map((c) => `• ${c.label}`).join("\n") +
+        "\n\nAll probes use non-billable endpoints (no search, enrichment or inference is performed)."
+    );
+    if (!confirmed) return;
+
+    setTestAll({ running: true, index: 0, total: candidates.length, current: null });
+    let succeeded = 0;
+    let failed = 0;
+    for (let i = 0; i < candidates.length; i++) {
+      const provider = candidates[i];
+      setTestAll({ running: true, index: i, total: candidates.length, current: provider.label });
+      try {
+        const params = new URLSearchParams();
+        if (scopeId !== PLATFORM_SCOPE) params.set("tenantId", scopeId);
+        const suffix = params.toString() ? `?${params.toString()}` : "";
+        const res = await fetch(`/api/v1/admin/data-sources/${provider.key}/test${suffix}`, {
+          method: "POST",
+        });
+        if (res.ok) succeeded++;
+        else failed++;
+      } catch {
+        failed++;
+      }
+    }
+    setTestAll({ running: false, index: candidates.length, total: candidates.length, current: null });
+    toast.success(`Tested ${candidates.length}: ${succeeded} succeeded, ${failed} failed`);
+    await load();
+  };
+
   const toggle = async (provider: ProviderDefinition, status: KeyStatus) => {
     setBusy(provider.key);
     try {
@@ -165,7 +238,7 @@ export default function DataSourcesPage() {
 
   const remove = async (provider: ProviderDefinition) => {
     const scopeName = scopeId === PLATFORM_SCOPE ? "the global scope" : activeScope?.name ?? "this company";
-    if (!confirm(`Remove the saved ${provider.label} key for ${scopeName}?`)) return;
+    if (!await appConfirm(`Remove the saved ${provider.label} key for ${scopeName}?`)) return;
     setBusy(provider.key);
     try {
       const params = new URLSearchParams();
@@ -195,10 +268,44 @@ export default function DataSourcesPage() {
             at rest and never shown again.
           </p>
         </div>
-        <Button variant="outline" size="sm" onClick={load}>
-          <RefreshCw className="mr-2 h-4 w-4" /> Refresh
-        </Button>
+        <div className="flex items-center gap-2">
+          {testAll && (
+            <span className="text-xs text-muted-foreground">
+              {testAll.running
+                ? `Testing ${testAll.index + 1}/${testAll.total}${testAll.current ? `: ${testAll.current}` : "…"}`
+                : `Last run: ${testAll.total} tested`}
+            </span>
+          )}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={testAllProviders}
+            disabled={locked || !activeScope}
+            title="Test every configured, enabled integration in this scope"
+          >
+            <RefreshCw
+              className={testAll?.running ? "mr-2 h-4 w-4 animate-spin" : "mr-2 h-4 w-4"}
+            />
+            Test All Configured Integrations
+          </Button>
+          <Button variant="outline" size="sm" onClick={load}>
+            <RefreshCw className="mr-2 h-4 w-4" /> Refresh
+          </Button>
+        </div>
       </div>
+
+      <IntegrationHealthSummary
+        statuses={matrix.providers.map(
+          (provider) => statusFor(provider.key)?.connectionStatus ?? "NOT_CONFIGURED"
+        )}
+        lastCheckedAt={
+          matrix.statuses
+            .filter((s) => s.scopeId === scopeId && s.lastTestAt)
+            .map((s) => String(s.lastTestAt))
+            .sort()
+            .pop() ?? null
+        }
+      />
 
       <Card>
         <CardContent className="flex flex-wrap items-end gap-4 py-4">
@@ -207,13 +314,16 @@ export default function DataSourcesPage() {
             <select
               id="scope"
               className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+              disabled={locked}
               value={scopeId}
               onChange={(e) => {
+                setTestAll(null);
                 setScopeId(e.target.value);
                 setSecrets({});
                 setSecondaries({});
               }}
             >
+              {!activeScope && <option value={scopeId} disabled>Select a valid scope</option>}
               {matrix.scopes.map((scope) => (
                 <option key={scope.id} value={scope.id}>
                   {scope.name}
@@ -262,10 +372,11 @@ export default function DataSourcesPage() {
       </Card>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        {matrix.providers.map((provider) => {
+        {activeScope && matrix.providers.map((provider) => {
           const status = statusFor(provider.key);
           const ownKey = Boolean(status?.hasOverride);
           const isBusy = busy === provider.key;
+          const isTesting = busy === `${provider.key}:test`;
 
           return (
             <Card key={provider.key}>
@@ -281,17 +392,7 @@ export default function DataSourcesPage() {
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <Badge
-                      variant={
-                        status?.configured && status.enabled && !status.inherited
-                          ? "default"
-                          : status?.configured
-                            ? "secondary"
-                            : "outline"
-                      }
-                    >
-                      {statusLabel(status)}
-                    </Badge>
+                    {status && <IntegrationStatusBadge status={status.connectionStatus} />}
                     {sourceLabel(status, scopeId) && (
                       <Badge variant="outline">{sourceLabel(status, scopeId)}</Badge>
                     )}
@@ -307,6 +408,12 @@ export default function DataSourcesPage() {
                     {status.keyVersion ? ` · version ${status.keyVersion}` : ""}
                   </p>
                 )}
+
+                <IntegrationTestDetails
+                  result={status?.lastTestResult ?? null}
+                  lastTestAt={status?.lastTestAt ?? null}
+                  lastSuccessAt={status?.lastSuccessAt ?? null}
+                />
 
                 {status?.inherited && (
                   <p className="text-xs text-muted-foreground">
@@ -363,7 +470,7 @@ export default function DataSourcesPage() {
                     <Switch
                       checked={Boolean(status?.enabled && status.configured)}
                       onCheckedChange={() => status && toggle(provider, status)}
-                      disabled={!ownKey || isBusy}
+                      disabled={!ownKey || locked}
                       title={
                         ownKey
                           ? "Turn this saved key on or off"
@@ -377,7 +484,7 @@ export default function DataSourcesPage() {
                       href={provider.docs}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
+                      className="inline-flex items-center gap-1 text-xs text-primary "
                     >
                       Get a key <ExternalLink className="h-3 w-3" />
                     </a>
@@ -386,7 +493,7 @@ export default function DataSourcesPage() {
                         size="sm"
                         variant="destructive"
                         onClick={() => remove(provider)}
-                        disabled={isBusy}
+                        disabled={locked}
                         title={
                           scopeId === PLATFORM_SCOPE
                             ? "Remove the global key"
@@ -398,8 +505,18 @@ export default function DataSourcesPage() {
                     )}
                     <Button
                       size="sm"
+                      variant="outline"
+                      onClick={() => test(provider)}
+                      disabled={locked || !status?.configured}
+                      title="Run a non-chargeable provider connectivity check"
+                    >
+                      <RefreshCw className={isTesting ? "mr-1 h-3.5 w-3.5 animate-spin" : "mr-1 h-3.5 w-3.5"} />
+                      {isTesting ? "Testing…" : "Test"}
+                    </Button>
+                    <Button
+                      size="sm"
                       onClick={() => save(provider)}
-                      disabled={isBusy || !(secrets[provider.key] || "").trim()}
+                      disabled={locked || !(secrets[provider.key] || "").trim()}
                     >
                       <Save className="mr-1 h-3.5 w-3.5" /> {isBusy ? "Saving…" : "Save key"}
                     </Button>

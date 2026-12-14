@@ -1,7 +1,10 @@
 export const dynamic = "force-dynamic";
 
+import { logger } from "@/lib/logger";
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthContext } from "@/lib/auth-helpers";
+import { authorizeTenant } from "@/lib/api-guard";
+import { PlanLimitError, assertPlanCapacity, withTenantCapacityLock } from "@/lib/plan-limits";
 import { prisma } from "@/lib/prisma";
 import { recordAudit } from "@/lib/activity";
 
@@ -20,6 +23,8 @@ export async function POST(req: NextRequest) {
       { status: 403 }
     );
   }
+  const denied = authorizeTenant(ctx, { module: "leads", permission: "leads:write" });
+  if (denied) return denied;
 
   try {
     const formData = await req.formData();
@@ -76,37 +81,52 @@ export async function POST(req: NextRequest) {
     const results: any[] = [];
     const errors: any[] = [];
 
+    // Validate rows first, then create inside one capacity-locked transaction
+    // so a large import cannot race past the plan's lead limit.
+    const parsedRows: Array<{ row: any; line: number }> = [];
     for (let i = 1; i < lines.length; i++) {
       const values = lines[i].split(",").map((v) => v.trim().replace(/"/g, ""));
       const row: any = {};
       headers.forEach((h, idx) => {
         row[h] = values[idx] || null;
       });
-
-      try {
-        if (!row.name) {
-          errors.push({ row: i + 1, error: "Name is required" });
-          continue;
-        }
-
-        const lead = await prisma.lead.create({
-          data: {
-            tenantId: ctx.tenantId!,
-            name: row.name,
-            email: row.email || null,
-            phone: row.phone || null,
-            company: row.company || null,
-            status: "new",
-            sourceId: null,
-            ownerId: ctx.userId,
-          },
-        });
-
-        results.push(lead);
-      } catch (err: any) {
-        errors.push({ row: i + 1, error: err.message });
+      if (!row.name) {
+        errors.push({ row: i + 1, error: "Name is required" });
+        continue;
       }
+      parsedRows.push({ row, line: i + 1 });
     }
+
+    await withTenantCapacityLock(ctx.tenantId!, async (tx) => {
+      for (const { row, line } of parsedRows) {
+        try {
+          await assertPlanCapacity(tx, ctx.tenantId!, "maxLeads");
+        } catch (err: any) {
+          errors.push({ row: line, error: err.message ?? "Lead limit reached" });
+          break;
+        }
+        try {
+          const lead = await tx.lead.create({
+            data: {
+              tenantId: ctx.tenantId!,
+              name: row.name,
+              email: row.email || null,
+              phone: row.phone || null,
+              company: row.company || null,
+              status: "new",
+              sourceId: null,
+              ownerId: ctx.userId,
+              dataOrigin: "csv_import",
+              verificationStatus: "unverified",
+              discoveryType: "manual_imported",
+            },
+          });
+          results.push(lead);
+        } catch (err: any) {
+          errors.push({ row: line, error: err.message });
+        }
+      }
+    });
 
     await recordAudit({
       tenantId: ctx.tenantId,
@@ -125,7 +145,7 @@ export async function POST(req: NextRequest) {
       details: errors,
     });
   } catch (error: any) {
-    console.error("Import error:", error);
+    logger.error("Import error:", error);
     return NextResponse.json(
       { error: { code: "SERVER_ERROR", message: "Import failed" } },
       { status: 500 }

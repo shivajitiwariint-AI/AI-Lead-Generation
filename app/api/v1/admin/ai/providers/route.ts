@@ -19,12 +19,28 @@ const providerSchema = z.object({
   enabled: z.boolean().default(true),
 });
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
-    const ctx = await requireSuperAdmin();
-    const providers = await prisma.aIProvider.findMany({
-      orderBy: [{ displayName: "asc" }],
-    });
+    await requireSuperAdmin();
+    const requestedScope = req.nextUrl.searchParams.get("tenantId")?.trim();
+    const scope = requestedScope && requestedScope !== "platform" ? requestedScope : PLATFORM_SCOPE;
+    if (scope !== PLATFORM_SCOPE) {
+      const tenant = await prisma.tenant.findUnique({
+        where: { id: scope },
+        select: { id: true },
+      });
+      if (!tenant) {
+        return NextResponse.json(
+          { error: { code: "VALIDATION_ERROR", message: "Unknown company scope" } },
+          { status: 400 }
+        );
+      }
+    }
+
+    const [providers, results] = await Promise.all([
+      prisma.aIProvider.findMany({ orderBy: [{ displayName: "asc" }] }),
+      prisma.aITestResult.findMany({ where: { tenantId: scope } }),
+    ]);
 
     // Fetch models and credentials separately for each provider
     const providersWithDetails = await Promise.all(
@@ -38,19 +54,43 @@ export async function GET() {
             enabled: true,
           },
         });
-        const platformCredential = await prisma.aICredential.findUnique({
-          where: {
-            tenantId_providerId: {
-              tenantId: PLATFORM_SCOPE,
-              providerId: provider.id,
+        const [platformCredential, companyCredential] = await Promise.all([
+          prisma.aICredential.findUnique({
+            where: {
+              tenantId_providerId: {
+                tenantId: PLATFORM_SCOPE,
+                providerId: provider.id,
+              },
             },
-          },
-          select: { id: true },
-        });
+            select: { id: true, enabled: true },
+          }),
+          scope === PLATFORM_SCOPE
+            ? Promise.resolve(null)
+            : prisma.aICredential.findUnique({
+                where: {
+                  tenantId_providerId: { tenantId: scope, providerId: provider.id },
+                },
+                select: { id: true, enabled: true },
+              }),
+        ]);
+        const credentialSource =
+          companyCredential?.enabled
+            ? "company"
+            : platformCredential?.enabled
+              ? "platform"
+              : envCredentialFor(provider.providerKey)
+                ? "environment"
+                : "none";
         return {
           ...provider,
           models,
           globalKeyConfigured: Boolean(platformCredential || envCredentialFor(provider.providerKey)),
+          credentialSource,
+          testResult:
+            results.find((r) => r.targetType === "provider" && r.targetId === provider.id) ?? null,
+          modelTestResults: results.filter(
+            (r) => r.targetType === "model" && r.providerId === provider.id
+          ),
           _count: { credentials: platformCredential ? 1 : 0 },
         };
       })

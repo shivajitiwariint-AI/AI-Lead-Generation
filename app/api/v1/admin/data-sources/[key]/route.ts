@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { requireSuperAdmin } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
@@ -84,6 +85,10 @@ export async function POST(
         keyVersion: (existing?.keyVersion ?? 0) + 1,
         lastFour,
         enabled: data.enabled ?? true,
+        // A rotated key invalidates the previous connectivity proof.
+        lastTestStatus: null,
+        lastTestAt: null,
+        lastTestResult: Prisma.DbNull,
         updatedAt: new Date(),
       },
     });
@@ -155,7 +160,13 @@ export async function PATCH(
 
     await prisma.dataSourceCredential.update({
       where: { id: existing.id },
-      data: { enabled: data.enabled, updatedAt: new Date() },
+      data: {
+        enabled: data.enabled,
+        lastTestStatus: null,
+        lastTestAt: null,
+        lastTestResult: Prisma.DbNull,
+        updatedAt: new Date(),
+      },
     });
 
     await recordAudit({

@@ -19,28 +19,37 @@ function secure(res: NextResponse) {
   return res;
 }
 
+/**
+ * Paths served without a session. The API entries authenticate themselves
+ * inside their route handlers (shared secrets, provider signatures or signed
+ * tokens), so middleware must let them through.
+ */
+const PUBLIC_PATHS = [
+  "/auth/signin",
+  "/auth/signup",
+  "/auth/error",
+  "/auth/verify-request",
+  "/auth/new-user",
+  "/api/health",
+  "/api/ready",
+  "/api/webhooks",
+  "/api/v1/public",
+  "/api/cron",
+  "/api/bounce",
+  "/api/calendar",
+] as const;
+
+function isPublicPath(pathname: string): boolean {
+  if (pathname === "/") return true;
+  return PUBLIC_PATHS.some((p) => pathname.startsWith(p));
+}
+
 export default withAuth(
   function middleware(req) {
     const token = req.nextauth.token;
     const pathname = req.nextUrl.pathname;
 
-    // Public paths that don't require auth
-    const publicPaths = [
-      "/",
-      "/auth/signin",
-      "/auth/signup",
-      "/auth/error",
-      "/auth/verify-request",
-      "/auth/new-user",
-      "/api/health",
-      "/api/webhooks",
-      "/api/v1/public",
-    ];
-
-    const isPublic = (p: string, path: string) =>
-      p === "/" ? path === "/" : path.startsWith(p);
-
-    if (publicPaths.some((p) => isPublic(p, pathname))) {
+    if (isPublicPath(pathname)) {
       return secure(NextResponse.next());
     }
 
@@ -83,24 +92,7 @@ export default withAuth(
     },
     callbacks: {
       authorized: ({ token, req }) => {
-        const pathname = req.nextUrl.pathname;
-        const publicPaths = [
-          "/",
-          "/auth/signin",
-          "/auth/signup",
-          "/auth/error",
-          "/auth/verify-request",
-          "/auth/new-user",
-          "/api/health",
-          "/api/webhooks",
-          "/api/v1/public",
-        ];
-        if (
-          publicPaths.some((p) =>
-            p === "/" ? pathname === "/" : pathname.startsWith(p)
-          )
-        )
-          return true;
+        if (isPublicPath(req.nextUrl.pathname)) return true;
         return !!token;
       },
     },
@@ -115,6 +107,8 @@ export const config = {
     "/leads/:path*",
     "/pipeline",
     "/pipeline/:path*",
+    "/revenue",
+    "/revenue/:path*",
     "/conversations",
     "/conversations/:path*",
     "/meetings",

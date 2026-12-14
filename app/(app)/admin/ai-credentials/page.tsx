@@ -1,5 +1,6 @@
 "use client";
 
+import { appAlert, appConfirm, appPrompt } from "@/components/app-dialogs";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -48,6 +49,7 @@ interface KeyStatus {
   enabled: boolean;
   source: "company" | "platform" | "environment" | "none";
   inherited: boolean;
+  effectiveSource: "company" | "platform" | "environment" | "none";
   maskedSecret: string | null;
   lastFour: string | null;
   keyVersion: number | null;
@@ -127,8 +129,9 @@ export default function AiCredentialsPage() {
       });
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.error?.message || "Could not save key");
-      toast.success(`${provider.displayName} key saved (encrypted)`);
+      toast.success(`${provider.displayName} key saved for ${activeScope?.name} (encrypted)`);
       setInputs((prev) => ({ ...prev, [provider.id]: "" }));
+      setTestResults({});
       await load();
     } catch (e: any) {
       toast.error(e.message || "Could not save key");
@@ -152,6 +155,7 @@ export default function AiCredentialsPage() {
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.error?.message || "Could not update key");
       toast.success(`${provider.displayName} key ${status.enabled ? "disabled" : "enabled"}`);
+      setTestResults({});
       await load();
     } catch (e: any) {
       toast.error(e.message || "Could not update key");
@@ -161,17 +165,18 @@ export default function AiCredentialsPage() {
   };
 
   const remove = async (provider: Provider, status: KeyStatus) => {
-    if (!confirm(`Remove the ${provider.displayName} key for this scope?`)) return;
+    if (!await appConfirm(`Remove the ${provider.displayName} key for this scope?`)) return;
     setBusy(provider.id);
     try {
       const params = new URLSearchParams({ providerId: provider.id });
-      if (scopeId !== "platform") params.set("tenantId", scopeId);
+      params.set("tenantId", scopeId);
       const res = await fetch(`/api/v1/admin/ai/credentials?${params.toString()}`, {
         method: "DELETE",
       });
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.error?.message || "Could not remove key");
       toast.success(`${provider.displayName} key removed`);
+      setTestResults({});
       await load();
     } catch (e: any) {
       toast.error(e.message || "Could not remove key");
@@ -194,8 +199,8 @@ export default function AiCredentialsPage() {
       setTestResults((prev) => ({
         ...prev,
         [provider.id]: data.success
-          ? `Connected via ${data.model || "provider"} (${data.latency} ms)`
-          : `Failed: ${data.error || "unknown error"}`,
+          ? `Connected via ${data.modelKey || data.model || "provider"} (${data.latencyMs ?? data.latency ?? "?"} ms)`
+          : `Failed: ${data.error || data.status || "unknown error"}`,
       }));
     } catch (e: any) {
       setTestResults((prev) => ({ ...prev, [provider.id]: e.message || "Test failed" }));
@@ -205,7 +210,7 @@ export default function AiCredentialsPage() {
   };
 
   const activeScope = matrix.scopes.find((s) => s.id === scopeId);
-  const activeProviders = matrix.providers;
+  const activeProviders = activeScope ? matrix.providers : [];
 
   return (
     <div className="space-y-6">
@@ -229,8 +234,17 @@ export default function AiCredentialsPage() {
               id="scope"
               className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
               value={scopeId}
-              onChange={(e) => setScopeId(e.target.value)}
+              disabled={busy !== null}
+              onChange={(e) => {
+                setInputs({});
+                setTestResults({});
+                const url = new URL(window.location.href);
+                url.searchParams.set("tenantId", e.target.value);
+                window.history.replaceState(window.history.state, "", url);
+                setScopeId(e.target.value);
+              }}
             >
+              {!activeScope && <option value={scopeId} disabled>Select a valid scope</option>}
               {matrix.scopes.map((scope) => (
                 <option key={scope.id} value={scope.id}>
                   {scope.name}
@@ -261,7 +275,7 @@ export default function AiCredentialsPage() {
           const ownKey = status && !status.inherited && status.source !== "environment" && status.configured;
 
           return (
-            <Card key={provider.id}>
+            <Card key={`${scopeId}:${provider.id}`}>
               <CardHeader className="pb-3">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex items-center gap-3">
@@ -297,6 +311,12 @@ export default function AiCredentialsPage() {
                     {status.keyVersion ? ` · version ${status.keyVersion}` : ""}
                   </p>
                 )}
+                {ownKey && !status.enabled && (
+                  <p className="text-xs text-muted-foreground">
+                    Saved key disabled. {status.effectiveSource === "platform" ? "Using the global key." :
+                      status.effectiveSource === "environment" ? "Using the environment key." : "No active key."}
+                  </p>
+                )}
                 {status?.inherited && (
                   <p className="text-xs text-muted-foreground">
                     This company inherits the global key. Save a key here to override it.
@@ -306,6 +326,7 @@ export default function AiCredentialsPage() {
                 <div className="space-y-2">
                   <Label>{label.label}</Label>
                   <Input
+                    disabled={busy !== null}
                     type="password"
                     autoComplete="off"
                     placeholder={status?.maskedSecret || label.placeholder}
@@ -330,7 +351,7 @@ export default function AiCredentialsPage() {
                     <Switch
                       checked={Boolean(status?.enabled && status.configured)}
                       onCheckedChange={() => status && toggle(provider, status)}
-                      disabled={!ownKey || busy === provider.id}
+                      disabled={!ownKey || busy !== null}
                       title={
                         ownKey
                           ? "Turn this saved key on or off"
@@ -344,7 +365,7 @@ export default function AiCredentialsPage() {
                       size="sm"
                       variant="outline"
                       onClick={() => test(provider)}
-                      disabled={busy === provider.id}
+                      disabled={busy !== null}
                     >
                       <TestTube2 className="mr-1 h-3.5 w-3.5" /> Test
                     </Button>
@@ -353,7 +374,7 @@ export default function AiCredentialsPage() {
                         size="sm"
                         variant="destructive"
                         onClick={() => remove(provider, status!)}
-                        disabled={busy === provider.id}
+                        disabled={busy !== null}
                         title="Remove saved key"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -362,7 +383,7 @@ export default function AiCredentialsPage() {
                     <Button
                       size="sm"
                       onClick={() => save(provider)}
-                      disabled={busy === provider.id || !(inputs[provider.id] || "").trim()}
+                      disabled={busy !== null || !(inputs[provider.id] || "").trim()}
                       title={
                         (inputs[provider.id] || "").trim()
                           ? "Save this key"

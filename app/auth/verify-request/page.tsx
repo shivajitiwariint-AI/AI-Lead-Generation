@@ -11,11 +11,11 @@ export default function VerifyRequestPage() {
         </div>
         <h2 className="text-2xl font-semibold">Check your email</h2>
         <p className="mt-2 text-muted-foreground">
-          We've sent a verification link to your inbox. Click it to verify your
+          We&apos;ve sent a verification link to your inbox. Click it to verify your
           email address.
         </p>
         <div className="mt-8">
-          <Link href="/auth/signin" className="text-primary font-medium hover:underline">
+          <Link href="/auth/signin" className="text-primary font-medium ">
             Back to sign in
           </Link>
         </div>

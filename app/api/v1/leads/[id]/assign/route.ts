@@ -1,8 +1,10 @@
 export const dynamic = "force-dynamic";
 
+import { logger } from "@/lib/logger";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getAuthContext } from "@/lib/auth-helpers";
+import { authorizeTenant } from "@/lib/api-guard";
 import { prisma } from "@/lib/prisma";
 import { recordAudit } from "@/lib/activity";
 
@@ -29,6 +31,8 @@ export async function POST(
       { status: 403 }
     );
   }
+  const denied = authorizeTenant(ctx, { module: "leads", permission: "leads:write" });
+  if (denied) return denied;
 
   try {
     const body = await req.json();
@@ -100,7 +104,7 @@ export async function POST(
         { status: 400 }
       );
     }
-    console.error("Assign lead error:", error);
+    logger.error("Assign lead error:", error);
     return NextResponse.json(
       { error: { code: "SERVER_ERROR", message: "Failed to assign lead" } },
       { status: 500 }

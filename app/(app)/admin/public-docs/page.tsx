@@ -1,5 +1,6 @@
 "use client";
 
+import { appAlert, appConfirm, appPrompt } from "@/components/app-dialogs";
 import { Suspense, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -91,7 +92,7 @@ function DocsContent() {
   };
 
   const removeDoc = async (id: string, title: string) => {
-    if (!confirm(`Delete public doc "${title}"? The homepage assistant will stop using it.`)) return;
+    if (!await appConfirm(`Delete public doc "${title}"? The homepage assistant will stop using it.`)) return;
     try {
       const res = await fetch(`/api/v1/admin/public-docs/${id}`, { method: "DELETE" });
       const d = await res.json().catch(() => null);
@@ -103,7 +104,7 @@ function DocsContent() {
     }
   };
 
-  if (loading) {
+  if (loading && docs.length === 0) {
     return (
       <div className="flex items-center justify-center h-64">
         <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />

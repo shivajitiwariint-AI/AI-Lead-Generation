@@ -3,6 +3,8 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getAuthContext } from "@/lib/auth-helpers";
+import { authorizeTenant } from "@/lib/api-guard";
+import { PlanLimitError, assertPlanCapacity, withTenantCapacityLock } from "@/lib/plan-limits";
 import { prisma } from "@/lib/prisma";
 
 const documentSchema = z
@@ -51,6 +53,8 @@ export async function GET() {
       { status: 401 }
     );
   }
+  const denied = authorizeTenant(ctx, { module: "knowledge-base" });
+  if (denied) return denied;
 
   const documents = await prisma.knowledgeDocument.findMany({
     where: { tenantId: ctx.tenantId },
@@ -79,6 +83,9 @@ export async function POST(req: NextRequest) {
       { status: 401 }
     );
   }
+  const denied = authorizeTenant(ctx, { module: "knowledge-base", permission: "settings:write" });
+  if (denied) return denied;
+  const tenantId = ctx.tenantId;
 
   try {
     const body = await req.json();
@@ -99,13 +106,16 @@ export async function POST(req: NextRequest) {
     const chunks = chunkText(content);
     const fileRef = data.title?.trim() || data.fileRef?.trim() || "Untitled document";
 
-    const document = await prisma.knowledgeDocument.create({
-      data: {
-        tenantId: ctx.tenantId,
-        chatbotId: data.chatbotId,
-        fileRef,
-        status: content ? (chunks.length ? "completed" : "empty") : data.status ?? "reference",
-      },
+    const document = await withTenantCapacityLock(tenantId, async (tx) => {
+      await assertPlanCapacity(tx, tenantId, "maxDocuments");
+      return tx.knowledgeDocument.create({
+        data: {
+          tenantId,
+          chatbotId: data.chatbotId,
+          fileRef,
+          status: content ? (chunks.length ? "completed" : "empty") : data.status ?? "reference",
+        },
+      });
     });
 
     if (chunks.length > 0) {
@@ -121,6 +131,12 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ ...document, chunkCount: chunks.length });
   } catch (error: any) {
+    if (error instanceof PlanLimitError) {
+      return NextResponse.json(
+        { error: { code: error.code, message: error.message } },
+        { status: error.status }
+      );
+    }
     if (error?.name === "ZodError") {
       return NextResponse.json(
         { error: { code: "VALIDATION_ERROR", message: error.issues?.[0]?.message ?? error.message } },

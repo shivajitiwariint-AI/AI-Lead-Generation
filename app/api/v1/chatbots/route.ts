@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getAuthContext } from "@/lib/auth-helpers";
+import { authorizeTenant } from "@/lib/api-guard";
 import { prisma } from "@/lib/prisma";
 
 const chatbotSchema = z.object({
@@ -19,6 +20,8 @@ export async function GET() {
       { status: 401 }
     );
   }
+  const denied = authorizeTenant(ctx, { module: "chatbots" });
+  if (denied) return denied;
 
   const chatbots = await prisma.chatbot.findMany({
     where: { tenantId: ctx.tenantId! },
@@ -47,6 +50,8 @@ export async function POST(req: NextRequest) {
       { status: 401 }
     );
   }
+  const denied = authorizeTenant(ctx, { module: "chatbots", permission: "settings:write" });
+  if (denied) return denied;
 
   try {
     const body = await req.json();

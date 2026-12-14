@@ -573,7 +573,7 @@ export default function SocialSignalsPage() {
                             href={signal.url}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="line-clamp-2 font-medium hover:underline"
+                            className="line-clamp-2 font-medium "
                           >
                             {signal.title}
                           </a>

@@ -1,5 +1,6 @@
 "use client";
 
+import { appAlert, appConfirm, appPrompt } from "@/components/app-dialogs";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,6 +10,12 @@ import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { Database, ExternalLink, KeyRound, RefreshCw, Save, Trash2 } from "lucide-react";
 import { DATA_SOURCE_PROVIDERS } from "@/lib/data-sources";
+import {
+  IntegrationStatusBadge,
+  IntegrationTestDetails,
+  type ConnectionStatus,
+  type TestResultShape,
+} from "@/components/integration-status";
 import { toast } from "sonner";
 
 interface Status {
@@ -28,6 +35,10 @@ interface Status {
   maskedSecondary: string | null;
   keyVersion: number | null;
   updatedAt: string | null;
+  connectionStatus: ConnectionStatus;
+  lastTestAt: string | null;
+  lastSuccessAt: string | null;
+  lastTestResult: TestResultShape | null;
 }
 
 export function DataSourcesCard() {
@@ -64,6 +75,10 @@ export function DataSourcesCard() {
           maskedSecondary: s.maskedSecondary ?? null,
           keyVersion: s.keyVersion ?? null,
           updatedAt: s.updatedAt ?? null,
+          connectionStatus: (s.connectionStatus ?? "NOT_CONFIGURED") as ConnectionStatus,
+          lastTestAt: s.lastTestAt ?? null,
+          lastSuccessAt: s.lastSuccessAt ?? null,
+          lastTestResult: (s.lastTestResult ?? null) as TestResultShape | null,
         };
       });
       setStatuses(merged);
@@ -107,8 +122,27 @@ export function DataSourcesCard() {
     }
   };
 
-  const toggle = async (s: Status) => {
-    setBusy(s.key);
+  const test = async (s: Status) => {
+    setBusy(`${s.key}:test`);
+    try {
+      const res = await fetch(`/api/v1/data-sources/${s.key}/test`, { method: "POST" });
+      const d = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(d?.error?.message || "Connection test failed");
+      const status = String(d?.data?.status ?? "unknown");
+      if (status === "CONNECTED") toast.success(`${s.label} is connected`);
+      else
+        toast.message(`${s.label}: ${status.toLowerCase().replace(/_/g, " ")}`, {
+          description: d?.data?.message,
+        });
+      await load();
+    } catch (e: any) {
+      toast.error(e.message || "Connection test failed");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const toggle = async (s: Status) => {    setBusy(s.key);
     try {
       const res = await fetch(`/api/v1/data-sources/${s.key}`, {
         method: "PATCH",
@@ -127,7 +161,7 @@ export function DataSourcesCard() {
   };
 
   const remove = async (s: Status) => {
-    if (!confirm(`Remove the saved ${s.label} key for this workspace?`)) return;
+    if (!await appConfirm(`Remove the saved ${s.label} key for this workspace?`)) return;
     setBusy(s.key);
     try {
       const res = await fetch(`/api/v1/data-sources/${s.key}`, { method: "DELETE" });
@@ -157,6 +191,7 @@ export function DataSourcesCard() {
       {statuses.map((s) => {
         const ownKey = s.hasOverride;
         const isBusy = busy === s.key;
+        const isTesting = busy === `${s.key}:test`;
         return (
           <Card key={s.key}>
             <CardHeader className="pb-3">
@@ -171,9 +206,7 @@ export function DataSourcesCard() {
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <Badge variant={s.configured && s.enabled ? "default" : "outline"}>
-                    {s.configured && s.enabled ? "Connected" : s.configured ? "Disabled" : "Not configured"}
-                  </Badge>
+                  <IntegrationStatusBadge status={s.connectionStatus} />
                   {s.inherited && <Badge variant="secondary">Inherited from global</Badge>}
                   {!s.inherited && s.source === "env" && <Badge variant="outline">Environment</Badge>}
                 </div>
@@ -193,6 +226,11 @@ export function DataSourcesCard() {
                   {s.keyVersion ? ` · version ${s.keyVersion}` : ""}
                 </p>
               )}
+              <IntegrationTestDetails
+                result={s.lastTestResult}
+                lastTestAt={s.lastTestAt}
+                lastSuccessAt={s.lastSuccessAt}
+              />
               <div className="space-y-2">
                 <Label>{s.secretLabel}</Label>
                 <Input
@@ -230,7 +268,7 @@ export function DataSourcesCard() {
                     href={s.docs}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
+                    className="inline-flex items-center gap-1 text-xs text-primary "
                   >
                     Get a key <ExternalLink className="h-3 w-3" />
                   </a>
@@ -239,7 +277,7 @@ export function DataSourcesCard() {
                       size="sm"
                       variant="destructive"
                       onClick={() => remove(s)}
-                      disabled={isBusy}
+                      disabled={isBusy || isTesting}
                       title="Remove saved key"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -247,8 +285,18 @@ export function DataSourcesCard() {
                   )}
                   <Button
                     size="sm"
+                    variant="outline"
+                    onClick={() => test(s)}
+                    disabled={isBusy || isTesting || !s.configured}
+                    title="Run a non-chargeable provider connectivity check"
+                  >
+                    <RefreshCw className={isTesting ? "mr-1 h-3.5 w-3.5 animate-spin" : "mr-1 h-3.5 w-3.5"} />
+                    {isTesting ? "Testing…" : "Test"}
+                  </Button>
+                  <Button
+                    size="sm"
                     onClick={() => save(s)}
-                    disabled={isBusy || !(secrets[s.key] || "").trim()}
+                    disabled={isBusy || isTesting || !(secrets[s.key] || "").trim()}
                   >
                     <Save className="mr-1 h-3.5 w-3.5" /> {isBusy ? "Saving…" : "Save key"}
                   </Button>

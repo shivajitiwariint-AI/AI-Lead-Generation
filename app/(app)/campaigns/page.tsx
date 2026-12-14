@@ -1,5 +1,6 @@
 "use client";
 
+import { appAlert, appConfirm, appPrompt } from "@/components/app-dialogs";
 import { useState, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -31,7 +32,15 @@ export default function CampaignsPage() {
     status: "draft",
     category: "",
     targetAudience: "",
+    productName: "",
+    industries: "",
+    keywords: "",
+    countries: "",
+    dailyDiscoveryLimit: "20",
+    dailyCommunicationLimit: "10",
   });
+
+  const splitCsv = (v: string) => v.split(",").map((s) => s.trim()).filter(Boolean);
 
   const fetchCampaigns = useCallback(async () => {
     setLoading(true);
@@ -59,11 +68,25 @@ export default function CampaignsPage() {
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify(newCampaign),
+        body: JSON.stringify({
+          name: newCampaign.name,
+          objective: newCampaign.objective,
+          status: "draft",
+          category: newCampaign.category,
+          targetAudience: newCampaign.targetAudience,
+          settings: {
+            productName: newCampaign.productName || null,
+            industries: splitCsv(newCampaign.industries),
+            keywords: splitCsv(newCampaign.keywords),
+            countries: splitCsv(newCampaign.countries),
+            dailyDiscoveryLimit: Number(newCampaign.dailyDiscoveryLimit) || 20,
+            dailyCommunicationLimit: Number(newCampaign.dailyCommunicationLimit) || 10,
+          },
+        }),
       });
       if (res.ok) {
         setShowForm(false);
-        setNewCampaign({ name: "", objective: "", status: "draft", category: "", targetAudience: "" });
+        setNewCampaign({ name: "", objective: "", status: "draft", category: "", targetAudience: "", productName: "", industries: "", keywords: "", countries: "", dailyDiscoveryLimit: "20", dailyCommunicationLimit: "10" });
         await fetchCampaigns();
       }
     } finally {
@@ -87,7 +110,7 @@ export default function CampaignsPage() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this campaign?")) return;
+    if (!await appConfirm("Are you sure you want to delete this campaign?")) return;
     try {
       const res = await fetch(`/api/v1/campaigns/${id}`, {
         method: "DELETE",
@@ -107,7 +130,7 @@ export default function CampaignsPage() {
     }
   };
 
-  if (loading) {
+  if (loading && campaigns.length === 0) {
     return (
       <div className="w-full">
         <div className="flex items-center justify-center h-64">
@@ -186,6 +209,65 @@ export default function CampaignsPage() {
                   }
                 />
               </div>
+              <div className="space-y-2">
+                <Label>Product / offer (from your catalogue)</Label>
+                <Input
+                  placeholder="e.g. Real Estate CRM"
+                  value={newCampaign.productName}
+                  onChange={(e) => setNewCampaign({ ...newCampaign, productName: e.target.value })}
+                />
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label>Industries (comma separated)</Label>
+                  <Input
+                    placeholder="e.g. realestate, softwareit"
+                    value={newCampaign.industries}
+                    onChange={(e) => setNewCampaign({ ...newCampaign, industries: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Countries / locations (comma separated)</Label>
+                  <Input
+                    placeholder="e.g. India, UAE"
+                    value={newCampaign.countries}
+                    onChange={(e) => setNewCampaign({ ...newCampaign, countries: e.target.value })}
+                  />
+                </div>
+              </div>
+              <div className="space-y-2">
+                <Label>Search keywords (comma separated)</Label>
+                <Input
+                  placeholder="e.g. ERP, CRM, automation"
+                  value={newCampaign.keywords}
+                  onChange={(e) => setNewCampaign({ ...newCampaign, keywords: e.target.value })}
+                />
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label>Daily discovery limit</Label>
+                  <Input
+                    type="number"
+                    min={1}
+                    max={100}
+                    value={newCampaign.dailyDiscoveryLimit}
+                    onChange={(e) => setNewCampaign({ ...newCampaign, dailyDiscoveryLimit: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Daily communication limit</Label>
+                  <Input
+                    type="number"
+                    min={1}
+                    max={500}
+                    value={newCampaign.dailyCommunicationLimit}
+                    onChange={(e) => setNewCampaign({ ...newCampaign, dailyCommunicationLimit: e.target.value })}
+                  />
+                </div>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Activating snapshots the matching audience. Every outreach draft still needs human approval before sending.
+              </p>
               <Button type="submit" disabled={creating}>
                 {creating ? "Creating..." : "Create Campaign"}
               </Button>
@@ -213,8 +295,8 @@ export default function CampaignsPage() {
                   </p>
                 )}
                 <div className="flex items-center justify-between text-sm mt-2">
-                  <span className="text-muted-foreground">Leads</span>
-                  <span className="font-medium">{campaign._count.campaignLeads}</span>
+                  <span className="text-muted-foreground">Audience snapshot</span>
+                  <span className="font-medium">{campaign._count?.campaignLeads ?? 0} lead(s)</span>
                 </div>
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-muted-foreground">Category</span>
@@ -235,7 +317,7 @@ export default function CampaignsPage() {
                     asChild
                   >
                     <Link href={`/campaigns/${campaign.id}`}>
-                      Messages
+                      Details
                     </Link>
                   </Button>
                   <Button

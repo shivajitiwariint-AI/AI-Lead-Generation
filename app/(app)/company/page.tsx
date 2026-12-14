@@ -10,8 +10,27 @@ import { Plus, Trash2, Save } from "lucide-react";
 import { toast } from "sonner";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { INDUSTRY_OPTIONS, formatIndustry } from "@/lib/industry";
+import { Switch } from "@/components/ui/switch";
 
-type Offer = { name: string; description?: string; keywords?: string[] };
+type Offer = {
+  name: string;
+  description?: string;
+  keywords?: string[];
+  industry?: string;
+  targetCustomer?: string;
+  problemSolved?: string;
+  features?: string[];
+  demoUrl?: string;
+  screenshots?: string[];
+  videoDemoUrl?: string;
+  startingPrice?: number | null;
+  currency?: string;
+  billingModel?: string;
+  monthlySubscription?: boolean;
+  serviceScope?: string;
+  proposalTemplate?: string;
+  active?: boolean;
+};
 type Objective = { objective: string; targetMetric?: string; horizon?: string };
 
 type Property = { key: string; value: string };
@@ -83,7 +102,143 @@ export default function CompanyPage() {
   const removeItem = (key: "products" | "services", i: number) =>
     update({ [key]: (profile[key] ?? []).filter((_, idx) => idx !== i) } as any);
 
-  if (loading) {
+  const splitCsv = (v: string) => v.split(",").map((s) => s.trim()).filter(Boolean);
+
+  // Shared Products/Services catalogue editor (Master Phase 4 fields).
+  // Inactive offerings are kept in the catalogue but excluded from matching.
+  const renderOfferList = (key: "products" | "services", label: string) => {
+    const items = profile[key] ?? [];
+    const setField = (i: number, patch: Partial<Offer>) => {
+      const next = [...items];
+      next[i] = { ...next[i], ...patch };
+      update({ [key]: next } as any);
+    };
+    return (
+      <div className="space-y-3">
+        {items.length === 0 && (
+          <p className="text-sm text-muted-foreground">No {label.toLowerCase()} yet.</p>
+        )}
+        {items.map((item, i) => (
+          <div key={i} className="space-y-2 rounded-lg border border-border p-3">
+            <div className="grid gap-2 sm:grid-cols-3">
+              <Input
+                placeholder={`${label.slice(0, -1)} name`}
+                value={item.name}
+                onChange={(e: any) => setField(i, { name: e.target.value })}
+              />
+              <Input
+                placeholder="Description"
+                value={item.description ?? ""}
+                onChange={(e: any) => setField(i, { description: e.target.value })}
+              />
+              <div className="flex gap-2">
+                <Input
+                  placeholder="Keywords (comma)"
+                  value={(item.keywords ?? []).join(", ")}
+                  onChange={(e: any) => setField(i, { keywords: splitCsv(e.target.value) })}
+                />
+                <Button size="icon" variant="ghost" onClick={() => removeItem(key, i)}>
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </div>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-3">
+              <Input
+                placeholder="Industry (optional)"
+                value={item.industry ?? ""}
+                onChange={(e: any) => setField(i, { industry: e.target.value })}
+              />
+              <Input
+                placeholder="Target customer"
+                value={item.targetCustomer ?? ""}
+                onChange={(e: any) => setField(i, { targetCustomer: e.target.value })}
+              />
+              <Input
+                placeholder="Problem solved"
+                value={item.problemSolved ?? ""}
+                onChange={(e: any) => setField(i, { problemSolved: e.target.value })}
+              />
+            </div>
+            <div className="grid gap-2 sm:grid-cols-3">
+              <Input
+                placeholder="Features (comma separated)"
+                value={(item.features ?? []).join(", ")}
+                onChange={(e: any) => setField(i, { features: splitCsv(e.target.value) })}
+              />
+              <Input
+                placeholder="Demo URL (optional)"
+                value={item.demoUrl ?? ""}
+                onChange={(e: any) => setField(i, { demoUrl: e.target.value })}
+              />
+              <Input
+                placeholder="Video demo URL (optional)"
+                value={item.videoDemoUrl ?? ""}
+                onChange={(e: any) => setField(i, { videoDemoUrl: e.target.value })}
+              />
+            </div>
+            <div className="grid gap-2 sm:grid-cols-4">
+              <Input
+                placeholder="Starting price (optional)"
+                type="number"
+                min="0"
+                value={item.startingPrice ?? ""}
+                onChange={(e: any) =>
+                  setField(i, {
+                    startingPrice: e.target.value === "" ? null : Number(e.target.value),
+                  })
+                }
+              />
+              <Input
+                placeholder="Currency (e.g. INR)"
+                value={item.currency ?? ""}
+                onChange={(e: any) => setField(i, { currency: e.target.value })}
+              />
+              <Input
+                placeholder="Billing model (e.g. subscription)"
+                value={item.billingModel ?? ""}
+                onChange={(e: any) => setField(i, { billingModel: e.target.value })}
+              />
+              <Input
+                placeholder="Screenshots (comma-separated URLs)"
+                value={(item.screenshots ?? []).join(", ")}
+                onChange={(e: any) => setField(i, { screenshots: splitCsv(e.target.value) })}
+              />
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Input
+                placeholder="Service scope"
+                value={item.serviceScope ?? ""}
+                onChange={(e: any) => setField(i, { serviceScope: e.target.value })}
+              />
+              <Input
+                placeholder="Proposal template notes (optional)"
+                value={item.proposalTemplate ?? ""}
+                onChange={(e: any) => setField(i, { proposalTemplate: e.target.value })}
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-6 pt-1">
+              <label className="flex items-center gap-2 text-sm">
+                <Switch
+                  checked={item.active !== false}
+                  onCheckedChange={(v: boolean) => setField(i, { active: v })}
+                />
+                Active (used for matching)
+              </label>
+              <label className="flex items-center gap-2 text-sm">
+                <Switch
+                  checked={item.monthlySubscription === true}
+                  onCheckedChange={(v: boolean) => setField(i, { monthlySubscription: v })}
+                />
+                Monthly subscription
+              </label>
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  };
+
+  if (loading && Object.keys(profile).length === 0) {
     return (
       <div className="flex items-center justify-center h-64">
         <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
@@ -234,50 +389,7 @@ export default function CompanyPage() {
             <Plus className="mr-1 h-4 w-4" /> Add
           </Button>
         </CardHeader>
-        <CardContent className="space-y-3">
-          {(profile.products ?? []).length === 0 && (
-            <p className="text-sm text-muted-foreground">No products yet.</p>
-          )}
-          {(profile.products ?? []).map((p, i) => (
-            <div key={i} className="grid gap-2 rounded-lg border border-border p-3 sm:grid-cols-3">
-              <Input
-                placeholder="Product name"
-                value={p.name}
-                onChange={(e: any) => {
-                  const next = [...(profile.products ?? [])];
-                  next[i] = { ...next[i], name: e.target.value };
-                  update({ products: next });
-                }}
-              />
-              <Input
-                placeholder="Description"
-                value={p.description ?? ""}
-                onChange={(e: any) => {
-                  const next = [...(profile.products ?? [])];
-                  next[i] = { ...next[i], description: e.target.value };
-                  update({ products: next });
-                }}
-              />
-              <div className="flex gap-2">
-                <Input
-                  placeholder="Keywords (comma)"
-                  value={(p.keywords ?? []).join(", ")}
-                  onChange={(e: any) => {
-                    const next = [...(profile.products ?? [])];
-                    next[i] = {
-                      ...next[i],
-                      keywords: e.target.value.split(",").map((s: string) => s.trim()).filter(Boolean),
-                    };
-                    update({ products: next });
-                  }}
-                />
-                <Button size="icon" variant="ghost" onClick={() => removeItem("products", i)}>
-                  <Trash2 className="h-4 w-4" />
-                </Button>
-              </div>
-            </div>
-          ))}
-        </CardContent>
+        <CardContent className="space-y-3">{renderOfferList("products", "Products")}</CardContent>
       </Card>
 
       <Card>
@@ -294,50 +406,7 @@ export default function CompanyPage() {
             <Plus className="mr-1 h-4 w-4" /> Add
           </Button>
         </CardHeader>
-        <CardContent className="space-y-3">
-          {(profile.services ?? []).length === 0 && (
-            <p className="text-sm text-muted-foreground">No services yet.</p>
-          )}
-          {(profile.services ?? []).map((s, i) => (
-            <div key={i} className="grid gap-2 rounded-lg border border-border p-3 sm:grid-cols-3">
-              <Input
-                placeholder="Service name"
-                value={s.name}
-                onChange={(e: any) => {
-                  const next = [...(profile.services ?? [])];
-                  next[i] = { ...next[i], name: e.target.value };
-                  update({ services: next });
-                }}
-              />
-              <Input
-                placeholder="Description"
-                value={s.description ?? ""}
-                onChange={(e: any) => {
-                  const next = [...(profile.services ?? [])];
-                  next[i] = { ...next[i], description: e.target.value };
-                  update({ services: next });
-                }}
-              />
-              <div className="flex gap-2">
-                <Input
-                  placeholder="Keywords (comma)"
-                  value={(s.keywords ?? []).join(", ")}
-                  onChange={(e: any) => {
-                    const next = [...(profile.services ?? [])];
-                    next[i] = {
-                      ...next[i],
-                      keywords: e.target.value.split(",").map((x: string) => x.trim()).filter(Boolean),
-                    };
-                    update({ services: next });
-                  }}
-                />
-                <Button size="icon" variant="ghost" onClick={() => removeItem("services", i)}>
-                  <Trash2 className="h-4 w-4" />
-                </Button>
-              </div>
-            </div>
-          ))}
-        </CardContent>
+        <CardContent className="space-y-3">{renderOfferList("services", "Services")}</CardContent>
       </Card>
 
       <Card>

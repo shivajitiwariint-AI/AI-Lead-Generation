@@ -13,6 +13,8 @@ interface FollowupTask {
   leadId: string;
   dueAt: string;
   status: string;
+  outcome?: string | null;
+  messageId?: string | null;
   createdAt: string;
   lead?: { id: string; name: string; company?: string | null; email?: string | null; status?: string } | null;
 }
@@ -66,7 +68,7 @@ export default function FollowupsPage() {
     }
   };
 
-  if (loading) {
+  if (loading && followups.length === 0) {
     return (
       <div className="w-full">
         <div className="flex items-center justify-center h-64">
@@ -124,14 +126,18 @@ export default function FollowupsPage() {
                   followups.map((f) => (
                     <tr key={f.id} className="border-b border-border">
                       <td className="py-3">
-                        <Link href={`/leads/${f.leadId}`} className="hover:underline font-medium">
+                        <Link href={`/leads/${f.leadId}`} className=" font-medium">
                           {f.lead?.name ?? f.leadId.slice(0, 8)}
                         </Link>
                         {f.lead?.company && <span className="text-muted-foreground"> · {f.lead.company}</span>}
                       </td>
                       <td className="py-3 text-muted-foreground">{new Date(f.dueAt).toLocaleString()}</td>
                       <td className="py-3">
-                        <Badge variant={f.status === "completed" ? "secondary" : f.status === "canceled" ? "destructive" : "outline"}>{f.status}</Badge>
+                        <Badge variant={f.status === "completed" ? "secondary" : f.status === "canceled" || f.status === "failed" ? "destructive" : "outline"}>{f.status.replace(/_/g, " ")}</Badge>
+                        {f.outcome && <div className="mt-1 text-xs text-muted-foreground">{f.outcome}</div>}
+                        {f.status === "pending_approval" && (
+                          <div className="mt-1 text-xs text-muted-foreground">Draft awaiting approval in Emails</div>
+                        )}
                       </td>
                       <td className="py-3 text-right space-x-1">
                         {f.status === "pending" && (

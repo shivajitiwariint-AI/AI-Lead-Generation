@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getAuthContext } from "@/lib/auth-helpers";
+import { authorizeTenant } from "@/lib/api-guard";
 import { getSchedules, setSchedules } from "@/lib/ai/search-schedule";
 import { recordAudit } from "@/lib/activity";
 
@@ -25,6 +26,8 @@ export async function GET(req: NextRequest) {
       { status: 401 }
     );
   }
+  const denied = authorizeTenant(ctx, { module: "company" });
+  if (denied) return denied;
   const tenantId = new URL(req.url).searchParams.get("tenantId") ?? ctx.tenantId;
   if (!tenantId) {
     return NextResponse.json(
@@ -57,6 +60,8 @@ export async function PUT(req: NextRequest) {
       { status: 403 }
     );
   }
+  const denied = authorizeTenant(ctx, { module: "company", permission: "settings:write" });
+  if (denied) return denied;
 
   try {
     const body = bodySchema.parse(await req.json());

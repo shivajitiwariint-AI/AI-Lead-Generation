@@ -1,4 +1,6 @@
+import { safeProviderError } from "@/lib/ai/discovery-outcome";
 import { resolveDataSource } from "@/lib/data-sources";
+import { meteredDataSourceCall } from "@/lib/data-source-usage";
 
 /**
  * Real-data discovery adapters. Only official APIs are used — no scraping of
@@ -25,17 +27,15 @@ export interface DiscoveredCandidate {
   linkedin?: string | null;
   verified: boolean;
   confidence?: number | null;
-}
-
-export interface WebsiteAnalysis {
-  signals: string[];
-  summary: string;
-  performanceScore: number | null;
-  hasViewport: boolean;
-  technologies: string[];
+  /** Explicitly carried by the source payload only; never inferred. */
+  publishedAt?: string | null;
+  deadline?: string | null;
+  budget?: string | null;
+  propertyInterest?: string | null;
 }
 
 export interface DiscoverOptions {
+  allowedProviders: string[];
   tenantId?: string | null;
   query: string;
   location?: string | null;
@@ -44,6 +44,7 @@ export interface DiscoverOptions {
 }
 
 export interface DiscoverResult {
+  completed: string[];
   candidates: DiscoveredCandidate[];
   sources: string[];
   errors: string[];
@@ -70,12 +71,15 @@ function domainOf(value?: string | null): string | null {
 async function fetchJson(url: string, init?: RequestInit, timeoutMs = 12000): Promise<any> {
   const res = await fetch(url, {
     ...init,
+    redirect:"error",
     signal: AbortSignal.timeout(timeoutMs),
   });
   if (!res.ok) {
     throw new Error(`HTTP ${res.status}`);
   }
-  return res.json();
+  const data=await res.json();
+  if (!data || typeof data!=="object" || data.error || data.errors?.length) throw new Error("Invalid provider response");
+  return data;
 }
 
 function splitName(value: string): { first: string; last: string } {
@@ -119,7 +123,7 @@ async function searchGooglePlaces(
 
   const places: any[] = Array.isArray(data?.places) ? data.places : [];
   return places.map((place) => {
-    const name = String(place?.displayName?.text ?? " Unknown business").trim();
+    const name = String(place?.displayName?.text ?? "").trim();
     const rating = typeof place?.rating === "number" ? ` · ${place.rating.toFixed(1)}★` : "";
     const reviews =
       typeof place?.userRatingCount === "number"
@@ -144,123 +148,6 @@ async function searchGooglePlaces(
   });
 }
 
-/* -------------------------- Website checks -------------------------- */
-
-export async function analyzeWebsite(
-  rawUrl: string,
-  tenantId?: string | null
-): Promise<WebsiteAnalysis> {
-  const url = normalizeWebsite(rawUrl)!;
-  const signals: string[] = [];
-  const technologies: string[] = [];
-  let html = "";
-  let hasViewport = false;
-  let loadMs: number | null = null;
-  let performanceScore: number | null = null;
-
-  const started = Date.now();
-  try {
-    const res = await fetch(url, {
-      headers: { "User-Agent": "Mozilla/5.0 (compatible; LeadResearch/1.0)" },
-      signal: AbortSignal.timeout(8000),
-    });
-    html = (await res.text()).slice(0, 300000);
-    loadMs = Date.now() - started;
-  } catch {
-    signals.push("poor performance");
-  }
-
-  hasViewport = /name\s*=\s*["']viewport["']/i.test(html) || /width\s*=\s*device-width/i.test(html);
-  if (!hasViewport) signals.push("no mobile responsiveness");
-
-  const hasAdmin = /admin|login|dashboard|portal|staff\s+login|student\s+login|manage/i.test(html);
-  if (!hasAdmin) signals.push("missing dashboard/admin features");
-
-  const hasInventory = /inventory|stock|sku|product\s+catalog/i.test(html);
-  if (!hasInventory) signals.push("no inventory tracking");
-
-  const hasAppointment = /appointment|book\s+now|booking|calendly|practo/i.test(html);
-  if (!hasAppointment) signals.push("no appointment system");
-
-  const hasErp = /erp|crm|automation|workflow|business\s+management/i.test(html);
-  if (!hasErp) {
-    signals.push("no ERP functionality");
-    signals.push("no automation");
-  }
-
-  if (/bootstrap[/@\s]?3|jquery[-/]?1\.|flash|wordpress[/=]?[0-4]\.|weebly|wix\.com/i.test(html)) {
-    signals.push("outdated UI");
-  }
-
-  const oldTech = html.match(/(?:jquery|bootstrap|wordpress|angular|react|php)[\s/@-]*\d+\.\d+/gi) ?? [];
-  for (const t of oldTech.slice(0, 8)) {
-    const clean = t.trim();
-    if (!technologies.includes(clean)) technologies.push(clean);
-  }
-
-  // PageSpeed Insights gives a real mobile performance score when configured.
-  const psi = await resolveDataSource("pagespeed", tenantId).catch(() => null);
-  const places = psi?.secret ? null : await resolveDataSource("google_places", tenantId).catch(() => null);
-  const key = psi?.secret || places?.secret;
-  if (key) {
-    try {
-      const psiUrl = `https://www.googleapis.com/pagespeedonline/v5/runPagespeed?url=${encodeURIComponent(url)}&strategy=mobile&category=performance&key=${encodeURIComponent(key)}`;
-      const data = await fetchJson(psiUrl, undefined, 20000);
-      const score = data?.lighthouseResult?.categories?.performance?.score;
-      if (typeof score === "number") {
-        performanceScore = Math.round(score * 100);
-        if (score < 0.5 && !signals.includes("poor performance")) {
-          signals.push("poor performance");
-        }
-      }
-    } catch {
-      // Website checks still work without the PageSpeed score.
-    }
-  } else if (loadMs != null && loadMs > 5000 && !signals.includes("poor performance")) {
-    signals.push("poor performance");
-  }
-
-  // Optional technology lookup to support the "outdated UI" signal.
-  const builtWith = await resolveDataSource("builtwith", tenantId).catch(() => null);
-  const domain = domainOf(url);
-  if (builtWith?.secret && domain) {
-    try {
-      const data = await fetchJson(
-        `https://api.builtwith.com/v20/api.json?KEY=${encodeURIComponent(builtWith.secret)}&LOOKUP=${encodeURIComponent(domain)}`,
-        undefined,
-        12000
-      );
-      const names: string[] = [];
-      for (const result of data?.Results ?? []) {
-        for (const path of result?.Result ?? []) {
-          for (const tech of path?.Techniques ?? []) {
-            if (tech?.Name) names.push(String(tech.Name));
-          }
-        }
-      }
-      for (const name of names.slice(0, 10)) {
-        if (!technologies.includes(name)) technologies.push(name);
-      }
-      if (/jquery 1|bootstrap 3|flash|old/i.test(names.join(" ")) && !signals.includes("outdated UI")) {
-        signals.push("outdated UI");
-      }
-    } catch {
-      // Ignore optional enrichment failures.
-    }
-  }
-
-  const uniqueSignals = Array.from(new Set(signals));
-  return {
-    signals: uniqueSignals,
-    summary: uniqueSignals.length
-      ? `Detected: ${uniqueSignals.join(", ")}`
-      : "No obvious website problems detected",
-    performanceScore,
-    hasViewport,
-    technologies,
-  };
-}
-
 /* --------------------------- Enrichment ----------------------------- */
 
 async function enrichWithApollo(
@@ -271,7 +158,7 @@ async function enrichWithApollo(
   const domain = domainOf(candidate.website);
   if (!domain) return candidate;
   const { first, last } = splitName(candidate.name);
-  try {
+  {
     const data = await fetchJson(
       "https://api.apollo.io/api/v1/people/match",
       {
@@ -295,8 +182,6 @@ async function enrichWithApollo(
       linkedin: candidate.linkedin || person.linkedin_url || null,
       phone: candidate.phone || phone?.sanitized_number || phone?.raw_number || null,
     };
-  } catch {
-    return candidate;
   }
 }
 
@@ -308,7 +193,7 @@ async function enrichWithHunter(
   const domain = domainOf(candidate.website);
   if (!domain) return candidate;
   const { first, last } = splitName(candidate.name);
-  try {
+  {
     const params = new URLSearchParams({ domain, api_key: apiKey });
     if (first) params.set("first_name", first);
     if (last) params.set("last_name", last);
@@ -321,8 +206,6 @@ async function enrichWithHunter(
       linkedin: candidate.linkedin || found.linkedin || null,
       confidence: found.score != null ? Number(found.score) / 100 : candidate.confidence,
     };
-  } catch {
-    return candidate;
   }
 }
 
@@ -354,6 +237,7 @@ async function searchX(apiKey: string, opts: DiscoverOptions): Promise<Discovere
       sourcePlatform: "X",
       sourceUrl: `https://x.com/${handle}/status/${tweet.id}`,
       externalId: String(tweet.id),
+      publishedAt: tweet.created_at ? String(tweet.created_at) : null,
       linkedin: null,
       verified: false,
       confidence: 0.4,
@@ -381,6 +265,7 @@ async function searchYouTube(apiKey: string, opts: DiscoverOptions): Promise<Dis
       sourcePlatform: "YouTube",
       sourceUrl: channelId ? `https://www.youtube.com/channel/${channelId}` : null,
       externalId: channelId || null,
+      publishedAt: item?.snippet?.publishedAt ? String(item.snippet.publishedAt) : null,
       verified: false,
       confidence: 0.4,
     };
@@ -399,6 +284,7 @@ async function searchReddit(
       Authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString("base64")}`,
       "User-Agent": "LeadResearch/1.0",
     },
+    redirect:"error",
     body: "grant_type=client_credentials",
     signal: AbortSignal.timeout(12000),
   });
@@ -425,6 +311,10 @@ async function searchReddit(
       sourcePlatform: "Reddit",
       sourceUrl: post.permalink ? `https://www.reddit.com${post.permalink}` : null,
       externalId: String(post.id ?? ""),
+      publishedAt:
+        typeof post.created_utc === "number"
+          ? new Date(post.created_utc * 1000).toISOString()
+          : null,
       verified: false,
       confidence: 0.35,
     };
@@ -437,81 +327,97 @@ export async function discoverRealCandidates(opts: DiscoverOptions): Promise<Dis
   const candidates: DiscoveredCandidate[] = [];
   const sources: string[] = [];
   const errors: string[] = [];
+  const completed: string[] = [];
 
-  const places = await resolveDataSource("google_places", opts.tenantId).catch(() => null);
-  if (places?.secret) {
+  async function source(key:string) {
+    if (!opts.allowedProviders.includes(key)) return null;
+    try {
+      const value=await resolveDataSource(key,opts.tenantId);
+      if (!value.enabled || !value.secret || (key==="reddit" && !value.secondary)) {
+        errors.push(key+": credential unavailable or disabled");
+        return null;
+      }
+      return value;
+    } catch { errors.push(key+": credential resolution failed"); return null; }
+  }
+  const places = await source("google_places");
+  if (places?.secret && (await meteredDataSourceCall(opts.tenantId, "google_places"))) {
     try {
       const found = await searchGooglePlaces(places.secret, opts);
       candidates.push(...found);
+      completed.push("Google Maps");
       if (found.length) sources.push("Google Maps");
     } catch (e: any) {
-      errors.push(`Google Places: ${e.message}`);
+      errors.push(`Google Places: ${safeProviderError(e)}`);
     }
-  }
+  } else if (places?.secret) errors.push("Places quota or configuration blocked the request.");
 
-  // Enrich and inspect websites for the discovered businesses.
-  const apollo = await resolveDataSource("apollo", opts.tenantId).catch(() => null);
-  const hunter = await resolveDataSource("hunter", opts.tenantId).catch(() => null);
+  // Enrichment is separately approved and metered.
+  const apollo = await source("apollo");
+  const hunter = await source("hunter");
 
   for (const candidate of candidates.slice(0, 20)) {
-    if (candidate.website) {
-      try {
-        const analysis = await analyzeWebsite(candidate.website, opts.tenantId);
-        candidate.websiteSignals = analysis.signals;
-        candidate.websiteAnalysis = analysis.summary;
-        candidate.performanceScore = analysis.performanceScore;
-      } catch (e: any) {
-        errors.push(`Website check (${candidate.company}): ${e.message}`);
-      }
-    }
+    // No automatic requests to arbitrary business sites from provider results.
     if (apollo?.secret && candidate.website) {
-      const enriched = await enrichWithApollo(candidate, apollo.secret);
-      Object.assign(candidate, enriched);
+      if(!await meteredDataSourceCall(opts.tenantId,"apollo")) errors.push("Apollo quota or configuration blocked the request.");
+      else
+      try { Object.assign(candidate, await enrichWithApollo(candidate, apollo.secret)); }
+      catch(e) { errors.push("Apollo: "+safeProviderError(e)); }
     }
-    if (hunter?.secret && candidate.website && !candidate.email) {
-      const enriched = await enrichWithHunter(candidate, hunter.secret);
-      Object.assign(candidate, enriched);
+    if (
+      hunter?.secret &&
+      candidate.website &&
+      !candidate.email
+    ) {
+      if(!await meteredDataSourceCall(opts.tenantId,"hunter")) errors.push("Hunter quota or configuration blocked the request.");
+      else
+      try { Object.assign(candidate, await enrichWithHunter(candidate, hunter.secret)); }
+      catch(e) { errors.push("Hunter: "+safeProviderError(e)); }
     }
   }
 
   // Intent sources are opt-in and return signals, not verified contacts.
-  const x = await resolveDataSource("x", opts.tenantId).catch(() => null);
-  if (x?.secret) {
+  const x = await source("x");
+  if (x?.secret && (await meteredDataSourceCall(opts.tenantId, "x"))) {
     try {
       const found = await searchX(x.secret, opts);
       candidates.push(...found);
+      completed.push("X");
       if (found.length) sources.push("X");
     } catch (e: any) {
-      errors.push(`X API: ${e.message}`);
+      errors.push(`X API: ${safeProviderError(e)}`);
     }
-  }
+  } else if (x?.secret) errors.push("X quota or configuration blocked the request.");
 
-  const youtube = await resolveDataSource("youtube", opts.tenantId).catch(() => null);
-  if (youtube?.secret) {
+  const youtube = await source("youtube");
+  if (youtube?.secret && (await meteredDataSourceCall(opts.tenantId, "youtube"))) {
     try {
       const found = await searchYouTube(youtube.secret, opts);
       candidates.push(...found);
+      completed.push("YouTube");
       if (found.length) sources.push("YouTube");
     } catch (e: any) {
-      errors.push(`YouTube API: ${e.message}`);
+      errors.push(`YouTube API: ${safeProviderError(e)}`);
     }
-  }
+  } else if (youtube?.secret) errors.push("YouTube quota or configuration blocked the request.");
 
-  const reddit = await resolveDataSource("reddit", opts.tenantId).catch(() => null);
-  if (reddit?.secret && reddit.secondary) {
+  const reddit = await source("reddit");
+  if (reddit?.secret && reddit.secondary && (await meteredDataSourceCall(opts.tenantId, "reddit"))) {
     try {
       const found = await searchReddit(reddit.secret, reddit.secondary, opts);
       candidates.push(...found);
+      completed.push("Reddit");
       if (found.length) sources.push("Reddit");
     } catch (e: any) {
-      errors.push(`Reddit API: ${e.message}`);
+      errors.push(`Reddit API: ${safeProviderError(e)}`);
     }
-  }
+  } else if (reddit?.secret) errors.push("Reddit quota or configuration blocked the request.");
 
   return {
     candidates: candidates.slice(0, Math.min(Math.max(opts.maxResults, 1), 20)),
     sources,
     errors,
+    completed,
     usedLive: candidates.length > 0,
   };
 }
