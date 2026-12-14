@@ -41,17 +41,23 @@ export default function CampaignsPage() {
     icpIds: [] as string[],
   });
   const [approvedIcps, setApprovedIcps] = useState<Array<{ id: string; name: string }>>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const splitCsv = (v: string) => v.split(",").map((s) => s.trim()).filter(Boolean);
 
   const fetchCampaigns = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const res = await fetch("/api/v1/campaigns");
-      if (res.ok) {
-        const data = await res.json();
-        setCampaigns(data);
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(data?.error?.message || `Could not load campaigns (HTTP ${res.status})`);
       }
+      setCampaigns(Array.isArray(data) ? data : []);
+    } catch (err: any) {
+      // Never show "No campaigns" when the request failed.
+      setLoadError(err?.message || "Could not load campaigns");
     } finally {
       setLoading(false);
     }
@@ -381,6 +387,16 @@ export default function CampaignsPage() {
               </CardContent>
             </Card>
           ))
+        ) : loadError ? (
+          <Card className="mt-6 border-destructive/40">
+            <CardContent className="py-10 text-center">
+              <h3 className="text-sm font-medium text-destructive">Could not load campaigns</h3>
+              <p className="mt-1 text-xs text-muted-foreground">{loadError}</p>
+              <Button className="mt-3" size="sm" variant="outline" onClick={fetchCampaigns}>
+                Retry
+              </Button>
+            </CardContent>
+          </Card>
         ) : (
           <Card className="mt-6">
             <CardContent className="text-center py-12 text-muted-foreground">

@@ -40,6 +40,7 @@ interface FormState {
   positiveKeywords: string;
   negativeKeywords: string;
   excludedIndustries: string[];
+  intentSignals: string;
   scoreThreshold: number;
 }
 
@@ -54,6 +55,7 @@ const emptyForm: FormState = {
   positiveKeywords: "",
   negativeKeywords: "",
   excludedIndustries: [],
+  intentSignals: "",
   scoreThreshold: 40,
 };
 
@@ -72,6 +74,7 @@ function toForm(icp: Icp): FormState {
     positiveKeywords: (icp.positiveKeywords ?? []).join(", "),
     negativeKeywords: (icp.negativeKeywords ?? []).join(", "),
     excludedIndustries: icp.excludedIndustries ?? [],
+    intentSignals: ((icp as { intentSignals?: string[] }).intentSignals ?? []).join(", "),
     scoreThreshold: icp.scoreThreshold ?? 40,
   };
 }
@@ -87,6 +90,7 @@ function payload(form: FormState) {
     positiveKeywords: csv(form.positiveKeywords),
     negativeKeywords: csv(form.negativeKeywords),
     excludedIndustries: form.excludedIndustries,
+    intentSignals: csv(form.intentSignals),
     scoreThreshold: form.scoreThreshold,
   };
 }
@@ -99,16 +103,19 @@ export default function IcpsPage() {
   const [saving, setSaving] = useState(false);
   const [previewing, setPreviewing] = useState(false);
   const [preview, setPreview] = useState<{ queries: Array<{ query: string; rationale: string }>; summary: string } | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
+      setLoadError(null);
       const res = await fetch("/api/v1/icps", { cache: "no-store" });
       const json = await res.json().catch(() => null);
       if (!res.ok) throw new Error(json?.error?.message || "Could not load ICP profiles");
       setIcps(Array.isArray(json?.data) ? json.data : []);
       setCatalogue(Array.isArray(json?.catalogueProducts) ? json.catalogueProducts : []);
     } catch (err: any) {
+      setLoadError(err?.message || "Could not load ICP profiles");
       toast.error(err?.message || "Could not load ICP profiles");
     } finally {
       setLoading(false);
@@ -250,7 +257,14 @@ export default function IcpsPage() {
             {loading ? (
               <div className="flex justify-center py-6"><Loader2 className="h-4 w-4 animate-spin" /></div>
             ) : activeList.length === 0 ? (
-              <p className="py-4 text-sm text-muted-foreground">No profiles yet. Create your first one.</p>
+              loadError ? (
+                <div className="space-y-2 py-4">
+                  <p className="text-sm text-destructive">{loadError}</p>
+                  <Button size="sm" variant="outline" onClick={load}>Retry</Button>
+                </div>
+              ) : (
+                <p className="py-4 text-sm text-muted-foreground">No profiles yet. Create your first one.</p>
+              )
             ) : (
               activeList.map((icp) => (
                 <div
@@ -295,7 +309,7 @@ export default function IcpsPage() {
                   <Input id="icp-name" value={form.name} maxLength={150} onChange={(e) => setForm({ ...form, name: e.target.value })} />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="icp-threshold">Minimum score ({form.scoreThreshold})</Label>
+                  <Label htmlFor="icp-threshold">Minimum qualification score: <output htmlFor="icp-threshold" className="font-semibold text-foreground">{form.scoreThreshold}</output></Label>
                   <Input id="icp-threshold" type="range" min={0} max={100} value={form.scoreThreshold} onChange={(e) => setForm({ ...form, scoreThreshold: Number(e.target.value) })} />
                 </div>
               </div>
@@ -305,8 +319,8 @@ export default function IcpsPage() {
               </div>
 
               <div className="space-y-2">
-                <Label>Target customer industries (buyer side)</Label>
-                <div className="flex flex-wrap gap-1.5">
+                <Label id="target-industries-label">Target customer industries (buyer side)</Label>
+                <div role="group" aria-labelledby="target-industries-label" className="flex flex-wrap gap-1.5">
                   {INDUSTRY_OPTIONS.map((option) => (
                     <button
                       key={option.value}
@@ -321,8 +335,8 @@ export default function IcpsPage() {
               </div>
 
               <div className="space-y-2">
-                <Label>Excluded industries</Label>
-                <div className="flex flex-wrap gap-1.5">
+                <Label id="excluded-industries-label">Excluded industries</Label>
+                <div role="group" aria-labelledby="excluded-industries-label" className="flex flex-wrap gap-1.5">
                   {INDUSTRY_OPTIONS.filter((option) => !form.targetIndustries.includes(option.value)).map((option) => (
                     <button
                       key={option.value}
@@ -337,11 +351,11 @@ export default function IcpsPage() {
               </div>
 
               <div className="space-y-2">
-                <Label>Associated products</Label>
+                <Label id="associated-products-label">Associated products and services</Label>
                 {catalogue.length === 0 ? (
                   <p className="text-xs text-muted-foreground">Add products on the Company page first.</p>
                 ) : (
-                  <div className="flex flex-wrap gap-1.5">
+                  <div role="group" aria-labelledby="associated-products-label" className="flex flex-wrap gap-1.5">
                     {catalogue.map((product) => (
                       <button
                         key={product}
@@ -372,6 +386,11 @@ export default function IcpsPage() {
                 <div className="space-y-1.5">
                   <Label htmlFor="icp-negative">Negative keywords</Label>
                   <Input id="icp-negative" placeholder="job vacancy, internship" value={form.negativeKeywords} onChange={(e) => setForm({ ...form, negativeKeywords: e.target.value })} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="icp-intent">Buying intent signals</Label>
+                  <Input id="icp-intent" placeholder="request for quotation, implementation required" value={form.intentSignals} onChange={(e) => setForm({ ...form, intentSignals: e.target.value })} />
+                  <p className="text-[11px] text-muted-foreground">Comma-separated phrases that indicate a real buying signal.</p>
                 </div>
               </div>
 

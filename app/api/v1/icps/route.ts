@@ -17,7 +17,7 @@ export async function GET() {
       { status: 401 }
     );
   }
-  const denied = authorizeTenant(ctx, { module: "company", permission: "settings:read" });
+  const denied = authorizeTenant(ctx, { module: "company", permission: ["settings:read", "settings:write"] });
   if (denied) return denied;
 
   const [icps, products] = await Promise.all([

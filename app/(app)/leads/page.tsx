@@ -172,6 +172,7 @@ function LeadsContent() {
     setSelectedIds(new Set());
   }, [search, statusFilter, sourceFilter, page, pageSize]);
 
+  const [loadError, setLoadError] = useState<string | null>(null);
   const fetchLeads = useCallback(
     async (signal?: AbortSignal) => {
       const params = new URLSearchParams();
@@ -184,14 +185,19 @@ function LeadsContent() {
       setFetching(true);
       try {
         const res = await fetch(`/api/v1/leads?${params.toString()}`, { signal });
-        if (res.ok) {
-          const data = await res.json();
-          if (signal?.aborted) return;
-          setLeads(data.data || []);
-          setTotal(data.meta?.total || 0);
+        if (signal?.aborted) return;
+        if (!res.ok) {
+          const body = await res.json().catch(() => null);
+          throw new Error(body?.error?.message || `Could not load leads (HTTP ${res.status})`);
         }
+        const data = await res.json();
+        if (signal?.aborted) return;
+        setLoadError(null);
+        setLeads(data.data || []);
+        setTotal(data.meta?.total || 0);
       } catch (err: any) {
         if (err?.name !== "AbortError") {
+          setLoadError(err?.message || "Could not load leads");
           toast.error("Could not load leads. Check your connection and try again.");
         }
       } finally {
@@ -788,6 +794,15 @@ function LeadsContent() {
                 ) : (
                   <TableRow>
                     <TableCell className="h-40 text-center" colSpan={12}>
+                      {loadError ? (
+                        <div className="flex flex-col items-center justify-center gap-2 text-destructive">
+                          <p className="text-sm font-medium">Could not load leads</p>
+                          <p className="max-w-md text-xs">{loadError}</p>
+                          <Button size="sm" variant="outline" onClick={() => fetchLeads()}>
+                            Retry
+                          </Button>
+                        </div>
+                      ) : (
                       <div className="flex flex-col items-center justify-center gap-3 text-muted-foreground">
                         <Target className="h-8 w-8 opacity-50" />
                         <div>
@@ -815,6 +830,7 @@ function LeadsContent() {
                           </div>
                         )}
                       </div>
+                      )}
                     </TableCell>
                   </TableRow>
                 )}
