@@ -33,6 +33,14 @@ describe("dedicated ICP module backfill", () => {
     expect(alreadyApplied).toHaveLength(0);
   });
 
+  it("never re-enables ICP for a tenant that was backfilled and then explicitly disabled", () => {
+    const changes = planIcpBackfill([
+      { id: "1", slug: "explicitly-disabled", enabledModules: ["company", "leads"], previouslyBackfilled: true },
+      { id: "2", slug: "never-migrated", enabledModules: ["company", "leads"], previouslyBackfilled: false },
+    ]);
+    expect(changes.map((change) => change.slug)).toEqual(["never-migrated"]);
+  });
+
   it("distinguishes company-based access from no access", () => {
     expect(hadEffectiveIcpAccess(["company"])).toBe(true);
     expect(hadEffectiveIcpAccess(null)).toBe(true);

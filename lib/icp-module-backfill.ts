@@ -12,6 +12,8 @@ export interface BackfillTenant {
   id: string;
   slug: string;
   enabledModules: unknown;
+  /** True when an earlier backfill run already recorded this tenant. */
+  previouslyBackfilled?: boolean;
 }
 
 export interface BackfillChange {
@@ -20,6 +22,11 @@ export interface BackfillChange {
   before: string[];
   after: string[];
 }
+
+/** Audit action written after a tenant is backfilled (migration marker). */
+export const ICP_BACKFILL_AUDIT_ACTION = "icp.module_backfilled";
+/** Audit action the admin UI/operations should write when ICP is intentionally disabled. */
+export const ICP_MODULE_DISABLED_AUDIT_ACTION = "icp.module_disabled";
 
 export const DEFAULT_MODULES_WITH_COMPANY = ["leads", "company", "pipeline", "emails", "activity"];
 
@@ -38,18 +45,32 @@ export function hadEffectiveIcpAccess(enabledModules: unknown): boolean {
 }
 
 /**
+ * Whether this tenant should receive the backfill.
+ *
+ * A tenant that was already backfilled once and no longer has `icps` has had
+ * it explicitly disabled afterwards - the migration must not silently turn it
+ * back on.
+ */
+export function shouldBackfill(tenant: BackfillTenant): boolean {
+  if (!hadEffectiveIcpAccess(tenant.enabledModules)) return false;
+  const list = moduleList(tenant.enabledModules);
+  if (list !== null && list.includes("icps")) return false;
+  if (tenant.previouslyBackfilled) return false;
+  return true;
+}
+
+/**
  * Plan the backfill. Tenants that already have `icps` are unchanged; tenants
  * that never had ICP access are left alone (the Super Admin can enable it).
  */
 export function planIcpBackfill(tenants: BackfillTenant[]): BackfillChange[] {
   const changes: BackfillChange[] = [];
   for (const tenant of tenants) {
+    if (!shouldBackfill(tenant)) continue;
     const list = moduleList(tenant.enabledModules);
     // null means "unconfigured" -> the limited default set applies. Writing an
     // explicit list must include those defaults, never replace them.
     const before = list ?? [...DEFAULT_MODULES_WITH_COMPANY];
-    if (!hadEffectiveIcpAccess(tenant.enabledModules)) continue;
-    if (list !== null && list.includes("icps")) continue;
     changes.push({
       tenantId: tenant.id,
       slug: tenant.slug,

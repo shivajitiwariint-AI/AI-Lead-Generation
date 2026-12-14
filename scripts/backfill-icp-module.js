@@ -26,13 +26,15 @@ function hadEffectiveIcpAccess(enabledModules) {
   return enabledModules.includes("company") || enabledModules.includes("icps") || enabledModules.includes("*");
 }
 
-function plan(tenants, onlySlug) {
+function plan(tenants, onlySlug, backfilledTenantIds = new Set()) {
   const changes = [];
   for (const tenant of tenants) {
     if (onlySlug && tenant.slug !== onlySlug) continue;
     const list = Array.isArray(tenant.enabledModules) ? tenant.enabledModules.map(String) : null;
     if (!hadEffectiveIcpAccess(tenant.enabledModules)) continue;
     if (list !== null && list.includes("icps")) continue;
+    // Already migrated once and since disabled on purpose -> leave it off.
+    if (backfilledTenantIds.has(tenant.id)) continue;
     const before = list ?? [];
     const base = list ?? ["leads", "company", "pipeline", "emails", "activity"];
     changes.push({ tenant, before, after: Array.from(new Set([...base, "icps"])) });
@@ -54,7 +56,13 @@ function plan(tenants, onlySlug) {
     select: { id: true, name: true, slug: true, enabledModules: true },
     orderBy: { name: "asc" },
   });
-  const changes = plan(tenants, onlySlug);
+  const markers = await prisma.auditLog.findMany({
+    where: { action: "icp.module_backfilled" },
+    select: { tenantId: true },
+    take: 1000,
+  });
+  const backfilledTenantIds = new Set(markers.map((row) => row.tenantId).filter(Boolean));
+  const changes = plan(tenants, onlySlug, backfilledTenantIds);
   console.log(
     `${execute ? "WRITING" : "DRY RUN - no changes"}: ${changes.length} tenant(s) would get the ICP module${onlySlug ? ` (limited to ${onlySlug})` : ""}`
   );
@@ -66,6 +74,20 @@ function plan(tenants, onlySlug) {
       data: { enabledModules: change.after },
     });
     console.log(`  updated ${result.count} row(s)`);
+    if (result.count > 0) {
+      // Migration marker: a later run must not re-enable an explicit disable.
+      await prisma.auditLog.create({
+        data: {
+          tenantId: change.tenant.id,
+          actorType: "system",
+          action: "icp.module_backfilled",
+          category: "config",
+          targetType: "tenant",
+          targetId: change.tenant.id,
+          metadata: { added: ["icps"], before: change.before },
+        },
+      });
+    }
   }
   if (onlySlug && !tenants.some((tenant) => tenant.slug === onlySlug)) {
     throw new Error(`No workspace with slug "${onlySlug}"`);
