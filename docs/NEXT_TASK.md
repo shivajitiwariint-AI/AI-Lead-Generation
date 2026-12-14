@@ -180,3 +180,11 @@ Next queued items:
 - Evidence: `docs/EVIDENCE_AUTO_FILL_IMPLEMENTATION_REPORT.md`, `docs/EVIDENCE_AUTO_FILL_ACCEPTANCE_REPORT.md`, `docs/AUTOMATED_REQUIREMENT_DISCOVERY_REPORT.md`, `docs/EVIDENCE_AUTOFILL_BROWSER_RESULTS.json`, `docs/evidence-autofill/`.
 - No migration and no paid API spend. Not verified live: a real third-party requirement feed (owner authorization) and authenticated production verification (owner session).
 - Next: commit and deploy this validated release, verify production health/ready, then obtain the owner feed authorization and ICP approvals.
+
+## Deployment (2026-12-14)
+
+- Commit `2c9275c`; deployed `dpl_93YRMkTdLCqJY5zmYxFcBVrwDqGg` (production READY, 1m 20s build) and aliased to `https://ai-lead-generation-lac.vercel.app`.
+- Post-deploy checks: `/api/health` 200, `/api/ready` 200 (`database ok`, 8 ms), `/auth/signin` 200, `/` 200, and an unauthenticated `POST /api/v1/research/evidence/extract` returned the intended JSON `401 UNAUTHENTICATED` (confirming the new route and middleware fix are live).
+- Rollback target: the previous production deployment. No migration to reverse.
+- Remaining owner actions: authorized requirement feed(s), approval of the six Medhavya ICP drafts, an owner session for authenticated production verification.
+
