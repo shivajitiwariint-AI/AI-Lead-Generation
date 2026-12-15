@@ -1,0 +1,1099 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
+import { appConfirm } from "@/components/app-dialogs";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { formatIndustry } from "@/lib/industry";
+import { evidenceKinds } from "@/lib/ai/discovery-strategy";
+import type {
+  SmartCandidate,
+  SmartDraft,
+  SmartRejected,
+  SmartStats,
+} from "@/lib/ai/smart-discovery";
+
+const endpoint = "/api/v1/research/discovery";
+
+type IcpRow = {
+  id: string;
+  name: string;
+  version: number;
+  status: string;
+  targetIndustries?: string[];
+  locations?: Array<{ locality?: string; city?: string; state?: string; country?: string }>;
+  positiveKeywords?: string[];
+  negativeKeywords?: string[];
+  products?: string[];
+  scoreThreshold?: number;
+};
+
+type FeedRow = {
+  id: string;
+  name: string;
+  url: string;
+  authorizedBy?: string | null;
+  authorizedAt?: string | null;
+};
+
+type SmartRunRow = {
+  id: string;
+  status: string;
+  error: string | null;
+  createdAt: string;
+  foundCount: number;
+  createdCount: number;
+  results: SmartCandidate[] | null;
+  criteria: {
+    version?: string;
+    search?: { mode?: string; location?: string };
+    diagnostics?: {
+      duplicates?: Array<{ company: string; reason: string }>;
+      rejected?: Record<string, number>;
+      checkedAt?: string;
+      queries?: string[];
+    };
+    smart?: {
+      stats?: SmartStats;
+      rejected?: SmartRejected[];
+      duplicates?: Array<{ company: string; reason: string }>;
+      warnings?: string[];
+      usage?: Record<string, number>;
+      icpIds?: string[];
+      icpVersions?: Array<{ id: string; version: number; name?: string }>;
+      feeds?: Array<{ id: string; name: string; url: string }>;
+      sources?: string[];
+    };
+  };
+};
+
+type DiscoveryData = {
+  owner: boolean;
+  scope: string;
+  industry: string;
+  offers: string[];
+  profile?: {
+    version: string;
+    products: string[];
+    minimum?: number;
+    template?: { name?: string };
+    locations?: string[];
+  };
+  feeds: FeedRow[];
+  runs: SmartRunRow[];
+};
+
+type FeedEntry = {
+  id?: string;
+  title: string;
+  url: string;
+  summary: string;
+  published?: string;
+  feedUrl: string;
+};
+
+type ReviewForm = {
+  company: string;
+  title: string;
+  industry: string;
+  location: string;
+  url: string;
+  evidence: string;
+  kind: string;
+  published: string;
+  deadline: string;
+  budget: string;
+  eligibility: string;
+  quantity: string;
+  contactChannel: string;
+  explicit: boolean;
+  withdrawn: boolean;
+  authorized: boolean;
+};
+
+const locationLabel = (location: { locality?: string; city?: string; state?: string; country?: string }) =>
+  [location.locality, location.city, location.state, location.country].filter(Boolean).join(", ");
+
+const classificationLabel = (value: string) =>
+  value.startsWith("explicit")
+    ? "Verified requirement"
+    : value === "inferred"
+      ? "Inferred potential customer"
+      : value === "insufficient_evidence"
+        ? "Insufficient evidence"
+        : value === "withdrawn"
+          ? "Withdrawn"
+          : value === "expired"
+            ? "Expired"
+            : value;
+
+const reviewStatusLabel = (value: string) =>
+  value === "pending"
+    ? "Pending human review"
+    : value === "approved"
+      ? "Evidence approved"
+      : value === "rejected"
+        ? "Rejected"
+        : value === "in_crm"
+          ? "Already in CRM"
+          : value;
+
+function Stat({ label, value, hint }: { label: string; value: number | string; hint?: string }) {
+  return (
+    <div className="rounded-md border border-border px-3 py-2" data-stat={label.toLowerCase().replace(/\s+/g, "-")}>
+      <p className="text-lg font-semibold">{value}</p>
+      <p className="text-[11px] text-muted-foreground">{label}</p>
+      {hint && <p className="text-[10px] text-muted-foreground">{hint}</p>}
+    </div>
+  );
+}
+
+/**
+ * Smart Discovery: the default Research experience.
+ *
+ * Select an approved ICP -> Find Customers -> review relevant opportunities ->
+ * approve. It orchestrates the existing profile, ICP merge, evidence engine,
+ * feed reader and approval workflow; it never approves evidence or certifies a
+ * source on its own.
+ */
+export function SmartDiscovery() {
+  const [data, setData] = useState<DiscoveryData | null>(null);
+  const [icps, setIcps] = useState<IcpRow[]>([]);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [location, setLocation] = useState("");
+  const [locationTouched, setLocationTouched] = useState(false);
+  const [limit, setLimit] = useState(5);
+  const [feedIds, setFeedIds] = useState<string[]>([]);
+  const [feedsTouched, setFeedsTouched] = useState(false);
+  const [running, setRunning] = useState(false);
+  const [stage, setStage] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [runId, setRunId] = useState<string | null>(null);
+  const [notices, setNotices] = useState<string[]>([]);
+  const [review, setReview] = useState<SmartCandidate | null>(null);
+  const [reviewForm, setReviewForm] = useState<ReviewForm | null>(null);
+  const [reviewError, setReviewError] = useState<string | null>(null);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiNotice, setAiNotice] = useState<string | null>(null);
+  const [checked, setChecked] = useState<string[]>([]);
+  const [busyAction, setBusyAction] = useState(false);
+  const [newFeed, setNewFeed] = useState({ url: "", authorized: false });
+  const [feedBusy, setFeedBusy] = useState(false);
+  const abortRef = useRef<AbortController | null>(null);
+
+  const load = useCallback(async () => {
+    const [discovery, profiles] = await Promise.all([
+      fetch(endpoint, { cache: "no-store" }).then((res) => (res.ok ? res.json() : null)),
+      fetch("/api/v1/icps", { cache: "no-store" }).then((res) => (res.ok ? res.json() : null)),
+    ]);
+    if (discovery) setData(discovery);
+    const rows: IcpRow[] = Array.isArray(profiles?.data) ? profiles.data : [];
+    setIcps(rows);
+    const approved = rows.filter((row) => row.status === "approved");
+    setSelected((current) => {
+      const valid = current.filter((id) => approved.some((row) => row.id === id));
+      return valid.length ? valid : approved.slice(0, 1).map((row) => row.id);
+    });
+    setFeedIds((current) => {
+      const feeds: FeedRow[] = discovery?.feeds ?? [];
+      const valid = current.filter((id) => feeds.some((feed) => feed.id === id));
+      return valid.length || feedsTouched ? valid : feeds.map((feed) => feed.id);
+    });
+  }, [feedsTouched]);
+
+  useEffect(() => {
+    load().catch(() => setError("Smart Discovery could not load. Check your workspace and permissions."));
+  }, [load]);
+
+  useEffect(() => {
+    const refresh = () => load().catch(() => undefined);
+    window.addEventListener("discovery-profile-updated", refresh);
+    return () => window.removeEventListener("discovery-profile-updated", refresh);
+  }, [load]);
+
+  const approvedIcps = useMemo(() => icps.filter((icp) => icp.status === "approved"), [icps]);
+  const drafts = useMemo(() => icps.filter((icp) => icp.status !== "approved"), [icps]);
+  const feeds = data?.feeds ?? [];
+  const selectedIcps = approvedIcps.filter((icp) => selected.includes(icp.id));
+
+  useEffect(() => {
+    if (locationTouched || !selectedIcps.length) return;
+    setLocation(
+      selectedIcps
+        .flatMap((icp) => (icp.locations ?? []).map(locationLabel))
+        .find(Boolean) ?? ""
+    );
+  }, [selectedIcps, locationTouched]);
+
+  const smartRuns = useMemo(
+    () => (data?.runs ?? []).filter((run) => !!run.criteria?.smart),
+    [data]
+  );
+  const activeRun = useMemo(
+    () => smartRuns.find((run) => run.id === runId) ?? smartRuns[0],
+    [smartRuns, runId]
+  );
+  const stats = useMemo(() => {
+    const stored = activeRun?.criteria.smart?.stats;
+    if (!stored) return undefined;
+    const results = activeRun?.results ?? [];
+    return {
+      ...stored,
+      pendingReview: results.filter((item) => item.reviewStatus === "pending").length,
+      approvedQualified: results.filter(
+        (item) => item.reviewStatus === "approved" || item.reviewStatus === "in_crm"
+      ).length,
+    };
+  }, [activeRun]);
+  const candidates = useMemo(
+    () => (activeRun?.results ?? []).filter((item) => item.reviewStatus !== "rejected"),
+    [activeRun]
+  );
+  const rejectedCandidates = useMemo(
+    () => (activeRun?.results ?? []).filter((item) => item.reviewStatus === "rejected"),
+    [activeRun]
+  );
+  const verified = candidates.filter((item) => item.classification.startsWith("explicit"));
+  const inferred = candidates.filter((item) => !item.classification.startsWith("explicit"));
+  const rejected = activeRun?.criteria.smart?.rejected ?? [];
+  const duplicates = activeRun?.criteria.smart?.duplicates ?? [];
+  const icpName = (id?: string) =>
+    activeRun?.criteria.smart?.icpVersions?.find((icp) => icp.id === id)?.name ??
+    approvedIcps.find((icp) => icp.id === id)?.name ??
+    "Approved ICP";
+
+  const findCustomers = async () => {
+    if (!selected.length) return toast.error("Select an approved ICP first.");
+    if (!data?.profile) return toast.error("Approve the free-only discovery profile in Advanced settings first.");
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setRunning(true);
+    setError(null);
+    setNotices([]);
+    setReview(null);
+    try {
+      const entries: FeedEntry[] = [];
+      const feedWarnings: string[] = [];
+      const chosenFeeds = feeds.filter((feed) => feedIds.includes(feed.id));
+      if (chosenFeeds.length) {
+        setStage("Retrieving authorized requirement feeds…");
+        for (const feed of chosenFeeds) {
+          const res = await fetch("/api/v1/research/evidence/feed", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ url: feed.url, authorized: true }),
+            signal: controller.signal,
+          });
+          const json = await res.json().catch(() => null);
+          if (!res.ok) {
+            feedWarnings.push(`${feed.name}: ${json?.error?.message ?? "could not be retrieved"}`);
+            continue;
+          }
+          for (const entry of (json.entries ?? []) as FeedEntry[]) {
+            entries.push({ ...entry, feedUrl: feed.url });
+          }
+        }
+      }
+      setStage("Filtering, extracting and ranking against your approved ICP…");
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "smart",
+          icpIds: selected,
+          location: location.trim() || undefined,
+          limit,
+          entries,
+          scope: data.scope,
+          version: data.profile.version,
+        }),
+        signal: controller.signal,
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(json?.error?.message || "Smart Discovery failed");
+      setRunId(json.runId);
+      setNotices([...feedWarnings, ...(json.warnings ?? [])]);
+      setStage("Completed");
+      await load();
+      if (json.duplicateRequest) toast.info("An identical search just ran - its saved results were reused.");
+      else
+        toast.success(
+          `${json.stats.relevant} relevant requirement(s) · ${json.stats.pendingReview} pending review`
+        );
+    } catch (err) {
+      if (err instanceof Error && err.name === "AbortError") {
+        setStage("");
+        setError("Search cancelled. Any completed stage remains in Research history.");
+        await load().catch(() => undefined);
+      } else {
+        setStage("");
+        setError(err instanceof Error ? err.message : "Smart Discovery failed");
+      }
+    } finally {
+      setRunning(false);
+      abortRef.current = null;
+    }
+  };
+
+  const openReview = (candidate: SmartCandidate) => {
+    setReview(candidate);
+    setReviewError(null);
+    setAiNotice(null);
+    const draft: Partial<SmartDraft> = candidate.draft ?? {};
+    setReviewForm({
+      company: candidate.company ?? draft.company ?? "",
+      title: candidate.title ?? draft.title ?? "",
+      industry: candidate.industry ?? draft.industry ?? "",
+      location: candidate.location ?? draft.location ?? "",
+      url: candidate.url ?? draft.url ?? "",
+      evidence: candidate.evidence ?? draft.evidence ?? "",
+      kind: candidate.kind ?? draft.kind ?? "request",
+      published: candidate.published ?? draft.published ?? "",
+      deadline: candidate.deadline ?? draft.deadline ?? "",
+      budget: candidate.budget ?? draft.budget ?? "",
+      eligibility: candidate.eligibility ?? draft.eligibility ?? "",
+      quantity: candidate.quantity ?? draft.quantity ?? "",
+      contactChannel: candidate.contactChannel ?? draft.contactChannel ?? "",
+      explicit: !!candidate.explicit,
+      withdrawn: !!candidate.withdrawn,
+      authorized: false,
+    });
+  };
+
+  const action = async (payload: Record<string, unknown>, success: string) => {
+    if (busyAction) return;
+    setBusyAction(true);
+    try {
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...payload, scope: data?.scope, version: data?.profile?.version }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(json?.error?.message || "Request failed");
+      toast.success(success);
+      await load();
+      return json;
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Request failed");
+      return null;
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const approve = async () => {
+    if (!activeRun || !review || !reviewForm) return;
+    if (!reviewForm.authorized) {
+      setReviewError("Confirm you verified the source and have permission to store these facts.");
+      return;
+    }
+    setReviewError(null);
+    const json = await action(
+      {
+        action: "approve-evidence",
+        runId: activeRun.id,
+        draftId: review.id,
+        confirm: true,
+        values: {
+          company: reviewForm.company,
+          title: reviewForm.title,
+          industry: reviewForm.industry,
+          location: reviewForm.location,
+          url: reviewForm.url,
+          evidence: reviewForm.evidence,
+          kind: reviewForm.kind,
+          published: reviewForm.published || undefined,
+          deadline: reviewForm.deadline || undefined,
+          budget: reviewForm.budget || undefined,
+          eligibility: reviewForm.eligibility || undefined,
+          quantity: reviewForm.quantity || undefined,
+          contactChannel: reviewForm.contactChannel || undefined,
+          explicit: reviewForm.explicit,
+          withdrawn: reviewForm.withdrawn,
+        },
+      },
+      "Evidence approved"
+    );
+    if (json) {
+      setReview(null);
+      setReviewForm(null);
+    }
+  };
+
+  const reject = async (candidate: SmartCandidate) => {
+    if (!activeRun) return;
+    if (!(await appConfirm("Reject this requirement? The decision is kept for audit."))) return;
+    const json = await action(
+      { action: "reject-evidence", runId: activeRun.id, draftId: candidate.id, confirm: true },
+      "Requirement rejected"
+    );
+    if (json && review?.id === candidate.id) {
+      setReview(null);
+      setReviewForm(null);
+    }
+  };
+
+  const accept = async (candidate: SmartCandidate) => {
+    if (!activeRun) return;
+    if (!(await appConfirm("Add this organization to CRM for manual review without sending a message?")))
+      return;
+    await action(
+      { action: "accept", runId: activeRun.id, evidenceId: candidate.id, confirm: true },
+      "Lead added for manual review"
+    );
+  };
+
+  const batchReject = async () => {
+    if (!activeRun || !checked.length) return;
+    if (!(await appConfirm(`Reject ${checked.length} selected requirement(s)?`))) return;
+    for (const id of checked) {
+      await action(
+        { action: "reject-evidence", runId: activeRun.id, draftId: id, confirm: true },
+        "Requirement rejected"
+      );
+    }
+    setChecked([]);
+  };
+
+  const localAi = async () => {
+    if (!reviewForm) return;
+    setAiBusy(true);
+    setAiNotice(null);
+    try {
+      const res = await fetch("/api/v1/research/evidence/extract", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text: `${reviewForm.title}\n\n${reviewForm.evidence}`,
+          ...(reviewForm.url ? { sourceUrl: reviewForm.url } : {}),
+          useLocalAi: true,
+        }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(json?.error?.message || "Extraction failed");
+      const fields = json.data ?? {};
+      const next = { ...reviewForm };
+      const map: Array<[keyof ReviewForm, string]> = [
+        ["company", "organization"],
+        ["industry", "buyerIndustry"],
+        ["location", "location"],
+        ["published", "published"],
+        ["deadline", "deadline"],
+        ["budget", "budget"],
+        ["eligibility", "eligibility"],
+        ["quantity", "quantity"],
+        ["contactChannel", "channel"],
+      ];
+      let filled = 0;
+      for (const [key, field] of map) {
+        const value = fields[field]?.value;
+        if (value && !String(next[key] ?? "")) {
+          (next as Record<string, unknown>)[key] = value;
+          filled++;
+        }
+      }
+      if (fields.explicitDemand?.value === "true") next.explicit = true;
+      if (fields.withdrawn?.value === "true") next.withdrawn = true;
+      setReviewForm(next);
+      setAiNotice(
+        `${json.aiNotice ?? json.note ?? "Local AI extraction completed."} ${filled} empty field(s) filled; existing values were kept.`
+      );
+    } catch (err) {
+      setAiNotice(err instanceof Error ? err.message : "Local AI extraction failed.");
+    } finally {
+      setAiBusy(false);
+    }
+  };
+
+  const saveFeed = async () => {
+    if (!newFeed.url.trim() || !newFeed.authorized) return;
+    setFeedBusy(true);
+    try {
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "feed-save",
+          url: newFeed.url.trim(),
+          authorized: true,
+          scope: data?.scope,
+        }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(json?.error?.message || "Could not save the feed");
+      setNewFeed({ url: "", authorized: false });
+      setFeedsTouched(false);
+      toast.success("Authorized feed saved");
+      await load();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not save the feed");
+    } finally {
+      setFeedBusy(false);
+    }
+  };
+
+  const revokeFeed = async (feed: FeedRow) => {
+    if (!(await appConfirm(`Revoke authorization for ${feed.name}? Smart Discovery will stop retrieving it.`)))
+      return;
+    setFeedBusy(true);
+    try {
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "feed-revoke", feedId: feed.id, confirm: true, scope: data?.scope }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(json?.error?.message || "Could not revoke the feed");
+      toast.success("Feed authorization revoked");
+      setFeedsTouched(false);
+      await load();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not revoke the feed");
+    } finally {
+      setFeedBusy(false);
+    }
+  };
+
+  const usage = activeRun?.criteria.smart?.usage;
+  const nextPending = candidates.find(
+    (candidate) => candidate.reviewStatus === "pending" && candidate.id !== review?.id
+  );
+
+  return (
+    <Card id="smart-discovery" className="border-primary/40">
+      <CardHeader className="space-y-2">
+        <CardTitle>Smart Discovery</CardTitle>
+        <p className="text-sm text-muted-foreground">
+          Select an approved ICP, click once, and review only the requirements that fit your business.
+          Sources stay authorized and every opportunity needs your approval before it reaches CRM.
+        </p>
+        {data?.profile && (
+          <p className="text-xs text-muted-foreground" data-testid="smart-context">
+            {formatIndustry(data.industry)} · approved products: {data.profile.products.join(", ") || "none"} ·
+            approved ICPs: {approvedIcps.length} · qualification threshold {data.profile.minimum ?? 0}/100
+          </p>
+        )}
+      </CardHeader>
+      <CardContent className="space-y-4 text-sm">
+        <div className="grid gap-3 md:grid-cols-3">
+          <div className="space-y-1.5 md:col-span-1">
+            <p className="text-sm font-medium">Approved ICP or product</p>
+            {approvedIcps.length === 0 && drafts.length === 0 && (
+              <p className="text-xs text-muted-foreground">No ICP profiles yet. Create one on the ICP Profiles page.</p>
+            )}
+            <div className="max-h-44 space-y-1 overflow-y-auto rounded-md border border-border p-2">
+              {approvedIcps.map((icp) => (
+                <label key={icp.id} className="flex cursor-pointer items-start gap-2 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={selected.includes(icp.id)}
+                    onChange={(event) =>
+                      setSelected((current) =>
+                        event.target.checked
+                          ? [...current, icp.id].slice(0, 5)
+                          : current.filter((id) => id !== icp.id)
+                      )
+                    }
+                  />
+                  <span>
+                    {icp.name} <span className="text-muted-foreground">v{icp.version}</span>
+                  </span>
+                </label>
+              ))}
+              {drafts.map((icp) => (
+                <label key={icp.id} className="flex items-start gap-2 text-xs text-muted-foreground" title="Approve this ICP before it can run">
+                  <input type="checkbox" disabled />
+                  <span>
+                    {icp.name} <span>({icp.status} - not available)</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+          </div>
+          <label className="space-y-1">
+            Target location
+            <Input
+              id="smart-location"
+              value={location}
+              placeholder="Defaults from the selected ICP"
+              onChange={(event) => {
+                setLocation(event.target.value);
+                setLocationTouched(true);
+              }}
+            />
+            <span className="text-[11px] text-muted-foreground">Used for geographic relevance; clear it to use the approved profile locations.</span>
+          </label>
+          <label className="space-y-1">
+            Maximum number of results
+            <select
+              id="smart-limit"
+              className="block h-10 w-full rounded-md border bg-background px-3"
+              value={limit}
+              onChange={(event) => setLimit(Number(event.target.value))}
+            >
+              {[1, 3, 5, 10, 20].map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+            <span className="text-[11px] text-muted-foreground">At most five can be accepted into CRM per search.</span>
+          </label>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Button id="smart-find" type="button" onClick={findCustomers} disabled={running || !selected.length}>
+            {running ? "Finding customers…" : "Find Customers with AI"}
+          </Button>
+          {running && (
+            <>
+              <span id="smart-stage" className="text-xs text-muted-foreground" role="status">
+                {stage}
+              </span>
+              <div className="h-1.5 w-40 overflow-hidden rounded-full bg-muted">
+                <div className="h-full w-1/2 animate-pulse rounded-full bg-primary" />
+              </div>
+              <Button type="button" size="sm" variant="outline" onClick={() => abortRef.current?.abort()}>
+                Cancel
+              </Button>
+            </>
+          )}
+          {activeRun && !running && (
+            <Button type="button" size="sm" variant="outline" onClick={findCustomers}>
+              Retry
+            </Button>
+          )}
+        </div>
+        {error && (
+          <p role="alert" className="text-xs text-destructive">
+            {error}
+          </p>
+        )}
+        {!!notices.length && (
+          <ul className="list-disc space-y-0.5 pl-5 text-xs text-amber-700">
+            {notices.map((notice) => (
+              <li key={notice}>{notice}</li>
+            ))}
+          </ul>
+        )}
+
+        <details className="rounded-md border border-border p-3" data-testid="smart-sources">
+          <summary className="cursor-pointer text-xs font-medium">
+            Sources used automatically · reviewed evidence · first-party enquiries · {feeds.length} authorized
+            feed(s)
+          </summary>
+          <div className="mt-3 space-y-2 text-xs">
+            <p className="text-muted-foreground">
+              Approved evidence and permitted first-party enquiries are always reviewed. Feeds are retrieved only
+              after an owner saves and authorizes them; nothing is scraped and entry links are not followed.
+            </p>
+            {feeds.length === 0 && (
+              <p className="text-muted-foreground">
+                No authorized requirement feed saved. Add one below to discover new requirements automatically.
+              </p>
+            )}
+            {feeds.map((feed) => (
+              <div key={feed.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-border/70 p-2">
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={feedIds.includes(feed.id)}
+                    onChange={(event) => {
+                      setFeedsTouched(true);
+                      setFeedIds((current) =>
+                        event.target.checked ? [...current, feed.id] : current.filter((id) => id !== feed.id)
+                      );
+                    }}
+                  />
+                  <span>
+                    {feed.name} · <span className="text-muted-foreground">{feed.url}</span>
+                  </span>
+                </label>
+                {data?.owner && (
+                  <Button type="button" size="sm" variant="outline" disabled={feedBusy} onClick={() => revokeFeed(feed)}>
+                    Revoke
+                  </Button>
+                )}
+              </div>
+            ))}
+            {data?.owner && (
+              <div className="space-y-2 rounded border border-dashed border-border p-2">
+                <Input
+                  id="smart-feed-url"
+                  placeholder="https://buyer.example/requirements.xml (RSS, Atom or JSON)"
+                  value={newFeed.url}
+                  onChange={(event) => setNewFeed({ ...newFeed, url: event.target.value })}
+                />
+                <label className="flex items-start gap-2">
+                  <input
+                    type="checkbox"
+                    checked={newFeed.authorized}
+                    onChange={(event) => setNewFeed({ ...newFeed, authorized: event.target.checked })}
+                  />{" "}
+                  I am authorized to retrieve this feed and its entries for evidence review, with permission to
+                  store and use the facts. No login, CAPTCHA or paywall is bypassed.
+                </label>
+                <Button
+                  id="smart-feed-save"
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={feedBusy || !newFeed.url.trim() || !newFeed.authorized}
+                  onClick={saveFeed}
+                >
+                  Save authorized feed
+                </Button>
+              </div>
+            )}
+          </div>
+        </details>
+
+        {activeRun && stats && (
+          <div className="space-y-3" data-testid="smart-dashboard">
+            <div className="grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-6">
+              <Stat label="Total scanned" value={stats.scanned} />
+              <Stat label="Relevant" value={stats.relevant} hint={`${stats.verified} verified · ${stats.inferred} inferred`} />
+              <Stat label="Rejected" value={stats.rejected} />
+              <Stat label="Duplicates" value={stats.duplicates} />
+              <Stat label="Pending review" value={stats.pendingReview} />
+              <Stat label="Approved qualified" value={stats.approvedQualified} />
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Run {activeRun.status.replace(/_/g, " ")} · {new Date(activeRun.createdAt).toLocaleString()} ·
+              {usage
+                ? ` ${usage.feedRequests ?? 0} feed request(s), ${usage.aiCalls ?? 0} AI call(s), INR ${usage.costINR ?? 0} cost`
+                : " no external cost"}{" "}
+              · Scores measure fit, not purchase probability.
+            </p>
+            {!!activeRun.criteria.smart?.warnings?.length && (
+              <ul className="list-disc space-y-0.5 pl-5 text-xs text-amber-700">
+                {activeRun.criteria.smart.warnings.map((warning) => (
+                  <li key={warning}>{warning}</li>
+                ))}
+              </ul>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-sm font-medium">Verified requirement candidates ({verified.length})</h3>
+              {activeRun.criteria.smart?.icpIds?.map((id) => (
+                <span key={id} className="rounded-full border px-2 py-0.5 text-[10px]">
+                  ICP {icpName(id)}
+                </span>
+              ))}
+            </div>
+            {verified.length === 0 && (
+              <p className="text-xs text-muted-foreground">No entry passed as an explicit requirement yet.</p>
+            )}
+            {verified.map((candidate) => (
+              <CandidateCard
+                key={candidate.id}
+                candidate={candidate}
+                owner={!!data?.owner}
+                checked={checked.includes(candidate.id)}
+                onCheck={(on) =>
+                  setChecked((current) => (on ? [...current, candidate.id] : current.filter((id) => id !== candidate.id)))
+                }
+                onReview={() => openReview(candidate)}
+                onReject={() => reject(candidate)}
+                onAccept={() => accept(candidate)}
+              />
+            ))}
+
+            <h3 className="pt-2 text-sm font-medium">Inferred potential customers ({inferred.length})</h3>
+            <p className="text-xs text-muted-foreground">
+              These match your product or keywords but do not show explicit buying intent. They are not requirements.
+            </p>
+            {inferred.map((candidate) => (
+              <CandidateCard
+                key={candidate.id}
+                candidate={candidate}
+                owner={!!data?.owner}
+                checked={checked.includes(candidate.id)}
+                onCheck={(on) =>
+                  setChecked((current) => (on ? [...current, candidate.id] : current.filter((id) => id !== candidate.id)))
+                }
+                onReview={() => openReview(candidate)}
+                onReject={() => reject(candidate)}
+                onAccept={() => accept(candidate)}
+              />
+            ))}
+
+            {rejectedCandidates.length > 0 && (
+              <details className="rounded-md border border-border p-3" data-testid="smart-rejected-reviewed">
+                <summary className="cursor-pointer text-xs font-medium">
+                  Rejected after review ({rejectedCandidates.length})
+                </summary>
+                <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
+                  {rejectedCandidates.map((candidate) => (
+                    <li key={candidate.id}>
+                      {candidate.company || "Unknown company"} · {candidate.title} · rejected by reviewer
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+
+            <details className="rounded-md border border-border p-3" data-testid="smart-rejected">
+              <summary className="cursor-pointer text-xs font-medium">
+                Filtered out automatically ({rejected.length}) - expand to see why
+              </summary>
+              <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
+                {rejected.slice(0, 100).map((item, index) => (
+                  <li key={`${item.title}-${index}`}>
+                    <span className="font-medium">{item.company || "Unknown company"}</span> · {item.title} ·{" "}
+                    <span className="text-amber-700">{item.reject ?? "rejected"}</span>
+                    {item.reasons?.length ? ` · ${item.reasons.slice(0, 3).join("; ")}` : ""}
+                  </li>
+                ))}
+              </ul>
+            </details>
+
+            {duplicates.length > 0 && (
+              <details className="rounded-md border border-border p-3" data-testid="smart-duplicates">
+                <summary className="cursor-pointer text-xs font-medium">Duplicates skipped ({duplicates.length})</summary>
+                <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
+                  {duplicates.map((item, index) => (
+                    <li key={index}>
+                      {item.company} · {item.reason}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+
+            {checked.length > 0 && data?.owner && (
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" size="sm" variant="outline" disabled={busyAction} onClick={batchReject}>
+                  Reject selected ({checked.length})
+                </Button>
+              </div>
+            )}
+            {nextPending && (
+              <Button type="button" size="sm" variant="outline" onClick={() => openReview(nextPending)}>
+                Review next pending
+              </Button>
+            )}
+          </div>
+        )}
+
+        {review && reviewForm && (
+          <div id="smart-review" className="space-y-3 rounded-md border border-primary/30 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-medium">
+                Review requirement · {review.company || "Unknown company"} · {review.score}/100 ·{" "}
+                {classificationLabel(review.classification)}
+              </h3>
+              <div className="flex gap-2">
+                <a href={review.url} target="_blank" rel="noopener noreferrer" className="text-xs underline">
+                  Open original source
+                </a>
+                <Button type="button" size="sm" variant="ghost" onClick={() => { setReview(null); setReviewForm(null); }}>
+                  Close
+                </Button>
+              </div>
+            </div>
+            {!!review.reasons?.length && (
+              <ul className="list-disc space-y-0.5 pl-5 text-xs text-muted-foreground">
+                {review.reasons.map((reason) => (
+                  <li key={reason}>{reason}</li>
+                ))}
+              </ul>
+            )}
+            {!!review.missing?.length && (
+              <p className="text-xs text-amber-700">Missing information: {review.missing.join(", ")}</p>
+            )}
+            <div className="grid gap-3 md:grid-cols-3">
+              {(
+                [
+                  ["company", "Organization"],
+                  ["title", "Requirement title"],
+                  ["industry", "Buyer industry"],
+                  ["location", "Location"],
+                  ["url", "Public HTTPS source"],
+                  ["published", "Published"],
+                  ["deadline", "Closing date"],
+                  ["budget", "Published budget"],
+                  ["eligibility", "Eligibility"],
+                  ["quantity", "Quantity"],
+                  ["contactChannel", "Permitted channel"],
+                ] as Array<[keyof ReviewForm, string]>
+              ).map(([key, label]) => (
+                <label key={key} className="space-y-1 text-xs">
+                  {label}
+                  <Input
+                    name={key}
+                    type={key === "url" ? "url" : key === "published" || key === "deadline" ? "date" : "text"}
+                    value={String(reviewForm[key] ?? "")}
+                    onChange={(event) => setReviewForm({ ...reviewForm, [key]: event.target.value })}
+                  />
+                  {review.draft?.excerpts?.[key === "company" ? "organization" : key === "industry" ? "buyerIndustry" : key === "contactChannel" ? "channel" : key] && (
+                    <span className="block text-[10px] text-muted-foreground">
+                      Source excerpt:{" "}
+                      {review.draft.excerpts[
+                        key === "company" ? "organization" : key === "industry" ? "buyerIndustry" : key === "contactChannel" ? "channel" : key
+                      ]}
+                    </span>
+                  )}
+                </label>
+              ))}
+              <label className="space-y-1 text-xs">
+                Source type
+                <select
+                  name="kind"
+                  className="block h-10 w-full rounded-md border bg-background px-3"
+                  value={reviewForm.kind}
+                  onChange={(event) => setReviewForm({ ...reviewForm, kind: event.target.value })}
+                >
+                  {evidenceKinds.map((kind) => (
+                    <option key={kind} value={kind}>
+                      {kind}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <label className="block space-y-1 text-xs">
+              Evidence summary
+              <textarea
+                name="evidence"
+                className="block min-h-[80px] w-full rounded-md border bg-background p-2"
+                value={reviewForm.evidence}
+                onChange={(event) => setReviewForm({ ...reviewForm, evidence: event.target.value })}
+              />
+            </label>
+            <div className="flex flex-wrap gap-3 text-xs">
+              <label className="flex items-center gap-1">
+                <input
+                  type="checkbox"
+                  name="explicit"
+                  checked={reviewForm.explicit}
+                  onChange={(event) => setReviewForm({ ...reviewForm, explicit: event.target.checked })}
+                />
+                The buyer explicitly requested this work
+              </label>
+              <label className="flex items-center gap-1">
+                <input
+                  type="checkbox"
+                  name="withdrawn"
+                  checked={reviewForm.withdrawn}
+                  onChange={(event) => setReviewForm({ ...reviewForm, withdrawn: event.target.checked })}
+                />
+                Cancelled or withdrawn
+              </label>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" size="sm" variant="outline" disabled={aiBusy} onClick={localAi}>
+                {aiBusy ? "Extracting with local AI…" : "Extract with local AI"}
+              </Button>
+              <Button type="button" size="sm" variant="outline" disabled={busyAction} onClick={() => reject(review)}>
+                Reject
+              </Button>
+              {data?.owner && review.reviewStatus === "pending" && (
+                <Button id="smart-approve" type="button" size="sm" disabled={busyAction} onClick={approve}>
+                  Approve evidence
+                </Button>
+              )}
+              {review.reviewStatus === "approved" && !review.existingLead && (
+                <Button type="button" size="sm" variant="outline" disabled={busyAction} onClick={() => accept(review)}>
+                  Add to lead workflow
+                </Button>
+              )}
+            </div>
+            {aiNotice && <p className="text-xs text-muted-foreground">{aiNotice}</p>}
+            <label className="flex items-start gap-2 text-xs">
+              <input
+                type="checkbox"
+                name="authorized"
+                checked={reviewForm.authorized}
+                onChange={(event) => setReviewForm({ ...reviewForm, authorized: event.target.checked })}
+              />{" "}
+              I verified the original source and have permission to store and use these facts.
+            </label>
+            {reviewError && (
+              <p role="alert" className="text-xs text-destructive">
+                {reviewError}
+              </p>
+            )}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function CandidateCard({
+  candidate,
+  owner,
+  checked,
+  onCheck,
+  onReview,
+  onReject,
+  onAccept,
+}: {
+  candidate: SmartCandidate;
+  owner: boolean;
+  checked: boolean;
+  onCheck: (checked: boolean) => void;
+  onReview: () => void;
+  onReject: () => void;
+  onAccept: () => void;
+}) {
+  const product = candidate.rankings?.[0]?.product ?? "No product";
+  const matches = candidate.rankings?.[0]?.matches ?? [];
+  return (
+    <div
+      className="space-y-1 rounded-md border border-border p-3"
+      data-smart-candidate={candidate.id}
+      data-classification={candidate.classification}
+      data-company={candidate.company}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <label className="flex items-center gap-2 text-sm font-medium">
+          {candidate.reviewStatus === "pending" && owner && (
+            <input
+              type="checkbox"
+              checked={checked}
+              aria-label={`Select ${candidate.company}`}
+              onChange={(event) => onCheck(event.target.checked)}
+            />
+          )}
+          {candidate.company || "Unknown company"} · {candidate.score}/100
+        </label>
+        <span className="rounded-full border px-2 py-0.5 text-[10px]">{reviewStatusLabel(candidate.reviewStatus)}</span>
+      </div>
+      <p className="text-sm">{candidate.title}</p>
+      <p className="text-xs text-muted-foreground">
+        {classificationLabel(candidate.classification)} · product {product}
+        {matches.length ? ` (${matches.slice(0, 3).join(", ")})` : ""} · location{" "}
+        {candidate.location || "unknown"} · closing {candidate.deadline ?? "unknown"}
+      </p>
+      {!!candidate.reasons?.length && (
+        <p className="text-xs text-muted-foreground">{candidate.reasons.slice(0, 4).join(" · ")}</p>
+      )}
+      {!!candidate.missing?.length && (
+        <p className="text-xs text-amber-700">Missing information: {candidate.missing.join(", ")}</p>
+      )}
+      <div className="flex flex-wrap gap-2 pt-1">
+        <a href={candidate.url} target="_blank" rel="noopener noreferrer" className="text-xs underline">
+          Open original source
+        </a>
+        <Button type="button" size="sm" variant="outline" onClick={onReview}>
+          Review requirement
+        </Button>
+        {owner && candidate.reviewStatus === "pending" && (
+          <Button type="button" size="sm" variant="outline" onClick={onReject}>
+            Reject
+          </Button>
+        )}
+        {candidate.reviewStatus === "approved" && !candidate.existingLead && (
+          <Button type="button" size="sm" onClick={onAccept}>
+            Add to lead workflow
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -239,3 +239,11 @@ Master Phase 14 (production hardening) is complete and deployed to production (V
 - Validation: type-check passed; `npm test` 390 passed / 1 skipped (45 files); isolated TiDB integration 13/13 (2 files); production build 58/58 pages; browser acceptance 21/21 on a clean scratch database. Evidence: `docs/EVIDENCE_AUTO_FILL_IMPLEMENTATION_REPORT.md`, `docs/EVIDENCE_AUTO_FILL_ACCEPTANCE_REPORT.md`, `docs/AUTOMATED_REQUIREMENT_DISCOVERY_REPORT.md` and `docs/evidence-autofill/`.
 - Not verified live: a genuine third-party requirement feed (owner authorization required) and authenticated production verification (owner session required). No production data was modified and no outreach was sent.
 - Deployed 2026-12-14 as `dpl_93YRMkTdLCqJY5zmYxFcBVrwDqGg` (commit `2c9275c`), aliased to `https://ai-lead-generation-lac.vercel.app`. Post-deploy: health 200, ready 200 (`database ok`), sign-in page 200, unauthenticated evidence extraction returns JSON 401. No migration.
+
+## Smart Discovery - one-click Research (2026-12-15)
+
+- Research now opens with Smart Discovery: approved ICP selection (all approved profiles, unapproved disabled), ICP-defaulted location, maximum results and Find Customers with AI. The complete prior workbench, sources, schedules and run history are preserved under Advanced settings.
+- Authorized requirement feeds are saved per tenant (`discovery_feed` ResearchSource rows), reused automatically, explicitly authorized, revocable and audited. Feed entries are filtered by the existing engine; rejected entries keep their reasons. Relevant entries become unapproved evidence drafts; owner approval requires explicit source authorization, and CRM acceptance reuses the existing capacity/duplicate/audit paths.
+- Bounded async runs expose stages, progress, cancel, retry, duplicate protection and zero-cost usage; no paid provider is called and nothing is approved automatically.
+- Validation: type-check passed; 397 unit tests passed (1 opt-in Ollama test skipped); 13 isolated TiDB integration tests passed; production build 58/58 pages; Smart browser acceptance 11/11; Evidence Auto-Fill regression 21/21. Evidence: `docs/SMART_DISCOVERY_ACCEPTANCE_REPORT.md`, `docs/SMART_DISCOVERY_BROWSER_RESULTS.json`, `docs/smart-discovery/`.
+- NOT deployed; awaiting owner approval.

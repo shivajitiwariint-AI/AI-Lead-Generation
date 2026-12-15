@@ -1,0 +1,50 @@
+{
+  "base": "http://127.0.0.1:3002",
+  "ranAt": "2026-12-15T02:10:25.909Z",
+  "steps": [
+    {
+      "name": "Smart Discovery is the default experience and Advanced settings starts collapsed",
+      "status": "passed"
+    },
+    {
+      "name": "Approve the free-only discovery profile in Advanced settings",
+      "status": "passed"
+    },
+    {
+      "name": "Approved ICP is selectable, unapproved ICP is unavailable, location defaults",
+      "status": "passed"
+    },
+    {
+      "name": "Save an authorized feed and reuse it without pasting the URL again",
+      "status": "passed"
+    },
+    {
+      "name": "Find Customers filters irrelevant entries and ranks relevant ones",
+      "status": "passed"
+    },
+    {
+      "name": "Rejected entries stay available with their reasons",
+      "status": "passed"
+    },
+    {
+      "name": "Review and approve evidence - approval is never automatic",
+      "status": "passed"
+    },
+    {
+      "name": "Reject an inferred listing",
+      "status": "passed"
+    },
+    {
+      "name": "Approved evidence can be added to the lead workflow",
+      "status": "passed"
+    },
+    {
+      "name": "Advanced settings keep the full workbench accessible",
+      "status": "passed"
+    },
+    {
+      "name": "Feed authorization is revocable",
+      "status": "passed"
+    }
+  ]
+}

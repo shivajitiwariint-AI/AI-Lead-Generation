@@ -53,7 +53,12 @@ export function searchEvidence(
       duplicates.push({
         id: item.id,
         company: item.company,
-        reason: item.existingLead || names.has(key) ? "Already in CRM or this search" : "Duplicate source URL",
+        reason:
+          item.existingLead || names.has(key)
+            ? "Already in CRM or this search"
+            : batch.has(key)
+              ? "Duplicate organization in this search"
+              : "Duplicate source URL",
       });
       return false;
     }

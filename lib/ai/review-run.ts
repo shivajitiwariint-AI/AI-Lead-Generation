@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@prisma/client";
 import { evidenceInput, planSearch, type Search, type Strategy } from "./discovery-strategy";
 import { searchEvidence, type EvidenceRecord } from "./evidence-search";
+import { loadInboundEvidence } from "./inbound-evidence";
 
 export async function runReview(
   tenantId: string,
@@ -22,28 +23,12 @@ export async function runReview(
     prisma.lead.findMany({ where: { tenantId }, select: { company: true, sourceUrl: true }, take: 5001 }),
   ]);
   const overflow = existing.length > 5000;
-  const live:EvidenceRecord[]=[];
-  const inboundEnabled=plan.sources.includes("inbound") && ["requirement","inbound","hybrid"].includes(search.mode);
-  let skipped=0;
-  if(inboundEnabled && !overflow) {
-    const enquiries=await prisma.lead.findMany({
-      where:{tenantId,discoveryType:"inbound_enquiries",dataOrigin:{in:["webhook","inbound_enquiry"]},
-        verificationStatus:{not:"invalid"},status:{notIn:["lost","won","unsubscribed","do_not_contact"]},requirement:{not:null}},
-      select:{id:true,company:true,requirement:true,location:true,industry:true,createdAt:true,deadline:true},
-      orderBy:{createdAt:"desc"},take:101,
-    });
-    for(const lead of enquiries){
-      if(!lead.company?.trim()||!lead.location?.trim()||!lead.requirement?.trim()){skipped++;continue;}
-      const evidence=lead.requirement.replace(/\S+@\S+/g,"[email]").replace(/\+?\d[\d ()-]{7,}\d/g,"[phone]").slice(0,1800);
-      // Existing enquiries link to their CRM record. A submission alone never establishes buying intent.
-      live.push({id:lead.id,existingLead:true,row:{company:lead.company,title:"First-party enquiry",
-        evidence,industry:lead.industry??"",location:lead.location,kind:"inbound",url:"/leads/"+encodeURIComponent(lead.id),
-        explicit:/\b(need|needs|require|requires|required|request|seeking|looking for|quote|proposal|interested in|want)\b/i.test(evidence)
-          && !/\b(not interested|do not|don't|unsubscribe|no longer|no need|no requirement|stop contacting)\b/i.test(evidence),
-        published:lead.createdAt.toISOString().slice(0,10),deadline:lead.deadline?.toISOString().slice(0,10),
-        attributes:{},withdrawn:false,authorized:true}});
-    }
-  }
+  const { records: live, skipped } = await loadInboundEvidence({
+    tenantId,
+    sources: plan.sources,
+    search,
+    overflow,
+  });
   const result = searchEvidence(
     profile,
     search,

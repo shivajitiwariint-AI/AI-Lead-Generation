@@ -212,6 +212,11 @@ export const evidenceInput = z
     "Check the publication and closing dates.",
   );
 export type Evidence = z.infer<typeof evidenceInput>;
+/**
+ * Structural evidence used by the evaluator. Authorized evidence satisfies it,
+ * and an unapproved draft can be evaluated too without claiming authorization.
+ */
+export type EvidenceRow = Omit<Evidence, "authorized"> & { authorized: boolean };
 export type Strategy = z.infer<typeof profileInput> & {
   template: Template;
   offers: OfferDefinition[];
@@ -315,7 +320,7 @@ export function canonicalUrl(value: string) {
 function contains(value: string, term: string) {
   return !!normalize(term) && (" " + normalize(value) + " ").includes(" " + normalize(term) + " ");
 }
-export function evaluateEvidence(row: Evidence, profile: Strategy, input: Search, today: string) {
+export function evaluateEvidence(row: EvidenceRow, profile: Strategy, input: Search, today: string) {
   const plan = planSearch(profile, input);
   const text = [row.title, row.evidence, ...Object.values(row.attributes)].join(" ");
 

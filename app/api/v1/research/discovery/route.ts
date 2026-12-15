@@ -24,8 +24,18 @@ import {
   type Strategy,
 } from "@/lib/ai/discovery-strategy";
 import { searchEvidence } from "@/lib/ai/evidence-search";
-import { applyIcpsToSearch } from "@/lib/icp";
+import { applyIcpsToSearch, type IcpSearchMergeInput } from "@/lib/icp";
 import { isModuleAllowedForTenant } from "@/lib/module-access";
+import {
+  MAX_SMART_ENTRIES,
+  smartFeedEntry,
+} from "@/lib/ai/smart-discovery";
+import {
+  approveSmartEvidence,
+  rejectSmartEvidence,
+  runSmartDiscovery,
+} from "@/lib/ai/smart-discovery-run";
+import { validateHttpsUrl } from "@/lib/ai/safe-url";
 
 export const dynamic = "force-dynamic";
 const id = z.string().min(1).max(36);
@@ -50,6 +60,35 @@ const action = z.discriminatedUnion("action", [
     evidenceId: id,
     rating: z.enum(["relevant", "irrelevant"]),
   }),
+  // Smart Discovery reuses the approved profile, approved ICPs and saved feeds.
+  z.object({
+    action: z.literal("smart"),
+    icpIds: z.array(z.string().min(1).max(36)).min(1).max(5),
+    location: z.string().trim().max(120).optional(),
+    limit: z.number().int().min(1).max(20).default(5),
+    entries: z.array(smartFeedEntry).max(MAX_SMART_ENTRIES).default([]),
+  }),
+  z.object({
+    action: z.literal("feed-save"),
+    url: z.string().trim().url().max(1000),
+    name: z.string().trim().min(1).max(200).optional(),
+    authorized: z.literal(true),
+  }),
+  z.object({ action: z.literal("feed-revoke"), feedId: id, confirm: z.literal(true) }),
+  z.object({
+    action: z.literal("approve-evidence"),
+    runId: id,
+    draftId: id,
+    values: z.record(z.string(), z.unknown()).default({}),
+    confirm: z.literal(true),
+  }),
+  z.object({
+    action: z.literal("reject-evidence"),
+    runId: id,
+    draftId: id,
+    note: z.string().trim().max(300).optional(),
+    confirm: z.literal(true),
+  }),
 ]);
 const json = (value: unknown) => NextResponse.json(value, { headers: { "Cache-Control": "no-store" } });
 const fail = (message: string, status = 400) => NextResponse.json({ error: { message } }, { status });
@@ -65,6 +104,46 @@ const readProfile = async (tenantId: string) =>
       where: { tenantId, sourceType: "discovery_profile", approved: true },
     })
   )?.config as unknown as Strategy | undefined;
+
+/**
+ * Approved ICP profiles for a tenant, limited to products in the approved
+ * catalogue. Returns null when any requested id is unknown, unapproved or from
+ * another tenant.
+ */
+async function loadApprovedIcps(
+  tenantId: string,
+  requested: string[],
+  catalogue: string[]
+): Promise<IcpSearchMergeInput[] | null> {
+  const ids = Array.from(new Set(requested));
+  const [rows, links] = await Promise.all([
+    prisma.idealCustomerProfile.findMany({
+      where: { tenantId, id: { in: ids }, status: "approved" },
+      select: {
+        id: true, version: true, targetIndustries: true, locations: true,
+        positiveKeywords: true, negativeKeywords: true, scoreThreshold: true,
+      },
+    }),
+    prisma.iCPProduct.findMany({
+      where: { tenantId, icpId: { in: ids } },
+      select: { icpId: true, productName: true },
+    }),
+  ]);
+  if (rows.length !== ids.length) return null;
+  return rows.map((row) => ({
+    id: row.id,
+    version: row.version,
+    targetIndustries: Array.isArray(row.targetIndustries) ? row.targetIndustries.map(String) : [],
+    locations: Array.isArray(row.locations) ? (row.locations as any[]) : [],
+    positiveKeywords: Array.isArray(row.positiveKeywords) ? row.positiveKeywords.map(String) : [],
+    negativeKeywords: Array.isArray(row.negativeKeywords) ? row.negativeKeywords.map(String) : [],
+    scoreThreshold: row.scoreThreshold ?? undefined,
+    products: links
+      .filter((link) => link.icpId === row.id)
+      .map((link) => link.productName)
+      .filter((product) => catalogue.includes(product)),
+  }));
+}
 const asJson = (obj: unknown): Prisma.InputJsonValue => JSON.parse(JSON.stringify(obj));
 const availableOffers = (profile: Parameters<typeof loadOffers>[0]) =>
   loadOffers(profile).filter((o) => o.offerType !== "property" || !!o.description);
@@ -80,7 +159,8 @@ export async function GET() {
   const denied = validateContext(ctx);
   if (denied) return denied;
   const tenantId = ctx.tenantId!;
-  const [company, templates, profile, draft, plans, count, runs, campaigns, ratings] = await Promise.all([
+  const [company, templates, profile, draft, plans, count, runs, campaigns, ratings, feedRows] =
+    await Promise.all([
     prisma.companyProfile.findUnique({ where: { tenantId } }),
     discoveryTemplates(),
     readProfile(tenantId),
@@ -108,6 +188,12 @@ export async function GET() {
       ...sourceQuery(tenantId, "discovery_feedback"),
       take: 200,
       select: { config: true },
+    }),
+    prisma.researchSource.findMany({
+      where: { tenantId, sourceType: "discovery_feed", approved: true },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: 20,
+      select: { id: true, name: true, url: true, config: true, createdAt: true },
     }),
   ]);
   const feedback: Record<string, { relevant: number; irrelevant: number }> = {};
@@ -142,6 +228,14 @@ export async function GET() {
     count,
     runs,
     campaigns,
+    feeds: feedRows.map((feed) => ({
+      id: feed.id,
+      name: feed.name,
+      url: feed.url,
+      createdAt: feed.createdAt,
+      authorizedBy: (feed.config as { authorizedBy?: string } | null)?.authorizedBy ?? null,
+      authorizedAt: (feed.config as { authorizedAt?: string } | null)?.authorizedAt ?? null,
+    })),
   });
 }
 
@@ -171,7 +265,12 @@ export async function POST(req: Request) {
       targetType: "discovery",
       targetId,
     });
-  if (["draft", "approve", "evidence", "csv", "website", "accept"].includes(body.action) && !owner(ctx)) {
+  if (
+    ["draft", "approve", "evidence", "csv", "website", "accept", "feed-save", "feed-revoke", "approve-evidence", "reject-evidence"].includes(
+      body.action
+    ) &&
+    !owner(ctx)
+  ) {
     return fail("Company Owner approval required.", 403);
   }
   try {
@@ -245,6 +344,53 @@ export async function POST(req: Request) {
       });
       await audit(source.id);
       return json({ ok: true, approved });
+    }
+    if (body.action === "feed-save" || body.action === "feed-revoke") {
+      if (body.action === "feed-save") {
+        let url: string;
+        try {
+          url = validateHttpsUrl(body.url).href;
+        } catch (error) {
+          return fail(error instanceof Error ? error.message : "Use a public HTTPS feed URL.");
+        }
+        const existing = await prisma.researchSource.findFirst({
+          where: { tenantId, sourceType: "discovery_feed", approved: true, url },
+        });
+        if (existing) return json({ id: existing.id, name: existing.name, url: existing.url, existing: true });
+        const saved = await prisma.researchSource.create({
+          data: {
+            tenantId,
+            name: body.name ?? new URL(url).hostname,
+            sourceType: "discovery_feed",
+            url,
+            approved: true,
+            config: asJson({
+              authorizedBy: ctx.userId,
+              authorizedAt: new Date().toISOString(),
+              termsConfirmed: true,
+            }),
+          },
+        });
+        await audit(saved.id);
+        return json({ id: saved.id, name: saved.name, url: saved.url });
+      }
+      const feed = await prisma.researchSource.findFirst({
+        where: { tenantId, id: body.feedId, sourceType: "discovery_feed" },
+      });
+      if (!feed) return fail("Unknown authorized feed.", 404);
+      await prisma.researchSource.update({
+        where: { id: feed.id },
+        data: {
+          approved: false,
+          config: asJson({
+            ...((feed.config as Record<string, unknown> | null) ?? {}),
+            revokedBy: ctx.userId,
+            revokedAt: new Date().toISOString(),
+          }),
+        },
+      });
+      await audit(feed.id);
+      return json({ ok: true, revoked: feed.id });
     }
     const profile = await readProfile(tenantId);
     if (!profile) return fail("Approve the discovery profile first.", 409);
@@ -430,6 +576,81 @@ export async function POST(req: Request) {
       await audit(accepted);
       return json({ leadId: accepted });
     }
+    if (body.action === "smart") {
+      if (!isModuleAllowedForTenant(ctx.enabledModules, "icps")) {
+        return fail("ICP Profiles module is not enabled for this company.", 403);
+      }
+      const icps = await loadApprovedIcps(tenantId, body.icpIds, profile.products);
+      if (!icps) return fail("Only approved ICP profiles can be used.", 403);
+      const feedRows = await prisma.researchSource.findMany({
+        where: { tenantId, sourceType: "discovery_feed", approved: true, url: { not: null } },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: 20,
+        select: { id: true, name: true, url: true },
+      });
+      const feeds = feedRows.flatMap((feed) =>
+        feed.url ? [{ id: feed.id, name: feed.name, url: feed.url }] : []
+      );
+      try {
+        const result = await runSmartDiscovery({
+          tenantId,
+          actorId: ctx.userId,
+          profile,
+          icps,
+          input: { icpIds: body.icpIds, location: body.location, limit: body.limit },
+          entries: body.entries,
+          feeds,
+        });
+        await audit(result.runId);
+        return json(result);
+      } catch (error) {
+        if (
+          error instanceof Error &&
+          /authorized for this workspace|outside approved strategy|approved offering/i.test(error.message)
+        ) {
+          return fail(error.message, 403);
+        }
+        throw error;
+      }
+    }
+    if (body.action === "approve-evidence" || body.action === "reject-evidence") {
+      const result =
+        body.action === "approve-evidence"
+          ? await approveSmartEvidence({
+              tenantId,
+              actorId: ctx.userId,
+              runId: body.runId,
+              draftId: body.draftId,
+              values: body.values,
+              profileVersion: profile.version,
+            })
+          : await rejectSmartEvidence({
+              tenantId,
+              actorId: ctx.userId,
+              runId: body.runId,
+              draftId: body.draftId,
+              note: body.note,
+            });
+      if (!result.ok) {
+        return NextResponse.json(
+          {
+            error: {
+              code: result.status === 400 ? "VALIDATION_ERROR" : "CONFLICT",
+              message: result.message,
+              ...("fields" in result && result.fields ? { fields: result.fields } : {}),
+            },
+          },
+          { status: result.status }
+        );
+      }
+      await audit(body.draftId);
+      return json({
+        ok: true,
+        ...(body.action === "approve-evidence" && "evidenceId" in result
+          ? { evidenceId: result.evidenceId }
+          : {}),
+      });
+    }
     let search = body.search;
     let campaignVersion: string | undefined;
     // Approved standalone ICPs merge into the real search plan. Existing
@@ -439,37 +660,9 @@ export async function POST(req: Request) {
       if (!isModuleAllowedForTenant(ctx.enabledModules, "icps")) {
         return fail("ICP Profiles module is not enabled for this company.", 403);
       }
-      const requested = Array.from(new Set(search.icpIds));
-      const [rows, links] = await Promise.all([
-        prisma.idealCustomerProfile.findMany({
-          where: { tenantId, id: { in: requested }, status: "approved" },
-          select: {
-            id: true, version: true, targetIndustries: true, locations: true,
-            positiveKeywords: true, negativeKeywords: true,
-          },
-        }),
-        prisma.iCPProduct.findMany({
-          where: { tenantId, icpId: { in: requested } },
-          select: { icpId: true, productName: true },
-        }),
-      ]);
-      if (rows.length !== requested.length) return fail("Only approved ICP profiles can be used.", 403);
-      const merged = applyIcpsToSearch(
-        rows.map((row) => ({
-          id: row.id,
-          version: row.version,
-          targetIndustries: Array.isArray(row.targetIndustries) ? row.targetIndustries.map(String) : [],
-          locations: Array.isArray(row.locations) ? (row.locations as any[]) : [],
-          positiveKeywords: Array.isArray(row.positiveKeywords) ? row.positiveKeywords.map(String) : [],
-          negativeKeywords: Array.isArray(row.negativeKeywords) ? row.negativeKeywords.map(String) : [],
-          products: links
-            .filter((link) => link.icpId === row.id)
-            .map((link) => link.productName)
-            .filter((product) => profile.products.includes(product)),
-        })),
-        search
-      );
-      search = merged as unknown as typeof search;
+      const icps = await loadApprovedIcps(tenantId, search.icpIds, profile.products);
+      if (!icps) return fail("Only approved ICP profiles can be used.", 403);
+      search = applyIcpsToSearch(icps, search) as unknown as typeof search;
     }
     if (search.campaignId) {
       const blocked = authorizeTenant(ctx, { module: "campaigns", permission: "campaigns:read" });

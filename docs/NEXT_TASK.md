@@ -188,3 +188,12 @@ Next queued items:
 - Rollback target: the previous production deployment. No migration to reverse.
 - Remaining owner actions: authorized requirement feed(s), approval of the six Medhavya ICP drafts, an owner session for authenticated production verification.
 
+
+## Smart Discovery - one-click Research simplification (2026-12-15)
+
+- DONE: Smart Discovery is the default Research experience (approved ICP selection, ICP-defaulted location, maximum results, Find Customers with AI). The full previous workbench, sources, schedules and history are preserved under Advanced settings.
+- DONE: authorized feed URLs are saved per tenant, reused automatically, explicitly authorized, revocable and audited. Retrieved entries are filtered by the existing engine (ICP products, industries, location, keywords, exclusions, intent, dates, source type), with rejected entries and reasons kept.
+- DONE: relevant entries become unapproved evidence drafts with excerpts and missing-field lists; qualification cards show buyer, product, ICP, location, closing date, score, intent evidence, source, missing data and review status; results are split into verified requirements and inferred potential customers.
+- DONE: owner approval (explicit source authorization), rejection, batch reject and CRM acceptance reuse the existing approval, capacity, duplicate and audit paths. Bounded async runs show stages, progress, cancel, retry, idempotency and INR 0 usage/cost.
+- Validation: type-check; 397 unit tests (1 skipped opt-in Ollama); 13 isolated TiDB integration tests; build 58/58 pages; Smart browser acceptance 11/11; Evidence Auto-Fill regression 21/21. Evidence: `docs/SMART_DISCOVERY_ACCEPTANCE_REPORT.md`, `docs/SMART_DISCOVERY_BROWSER_RESULTS.json`, `docs/smart-discovery/`.
+- NOT deployed (awaiting owner approval). Owner actions remain: approve Medhavya ICP drafts, provide an authorized live requirement feed, production owner session.

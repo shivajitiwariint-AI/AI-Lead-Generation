@@ -78,6 +78,7 @@ const requirement = fs.readFileSync(path.join(FIXTURES, "northstar-rfp.txt"), "u
     await page.getByRole("button", { name: "Sign in" }).click();
     await page.waitForURL((url) => !url.pathname.includes("/auth/signin"), { timeout: 30000 });
     await page.goto(`${BASE}/research`, { waitUntil: "domcontentloaded" });
+    await page.locator("#advanced-settings > summary").click();
     await page.waitForSelector("text=Evidence search", { timeout: 30000 });
     await page.getByRole("button", { name: "Profile", exact: true }).click();
     await page
@@ -92,7 +93,7 @@ const requirement = fs.readFileSync(path.join(FIXTURES, "northstar-rfp.txt"), "u
         await page.getByLabel("Seller industry").selectOption("softwareit");
         await page.locator('label:has-text("ERP Suite") input[type="checkbox"]').first().check();
         await page.getByLabel("Target industries").fill("Manufacturing & B2B");
-        await page.getByLabel("Locations").fill("Noida");
+        await page.locator('input[name="locations"]').fill("Noida");
         await page.getByRole("button", { name: "Approve free-only profile" }).click();
         const confirm = page.getByRole("button", { name: "Continue", exact: true });
         await confirm.click({ timeout: 5000 }).catch(() => undefined);
@@ -256,7 +257,7 @@ const requirement = fs.readFileSync(path.join(FIXTURES, "northstar-rfp.txt"), "u
     await step("Requirement feed import blocks private hosts (SSRF)", async () => {
       await page.getByRole("button", { name: "Requirement feed" }).click();
       await page.fill("#auto-feed-url", "https://127.0.0.1/feed");
-      await page.locator("label:has-text('authorized to retrieve this feed') input").check();
+      await page.locator("#advanced-settings label:has-text('authorized to retrieve this feed') input").check();
       await page.click("#auto-feed-load");
       await page.waitForFunction(
         () =>
@@ -370,7 +371,7 @@ const requirement = fs.readFileSync(path.join(FIXTURES, "northstar-rfp.txt"), "u
 
     await step("Execute Evidence Search with the approved ICP and show qualification reasons", async () => {
       await page.getByRole("button", { name: "Search", exact: true }).click();
-      const icpCheck = page.locator('label:has-text("Manufacturing ERP Buyers") input[type="checkbox"]').first();
+      const icpCheck = page.locator('#advanced-settings label:has-text("Manufacturing ERP Buyers") input[type="checkbox"]').first();
       if (!(await icpCheck.isChecked())) await icpCheck.check();
       await page.getByRole("button", { name: "Search reviewed sources" }).click();
       await page.getByText(/Last \d+ evidence searches/).waitFor({ timeout: 30000 });

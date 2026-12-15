@@ -243,6 +243,9 @@ export function DiscoveryWorkbench() {
         return;
       }
       await load(data?.profile?.version);
+      if (action === "approve" || action === "draft") {
+        window.dispatchEvent(new Event("discovery-profile-updated"));
+      }
       if (action === "search") setTab("Results");
       if (action === "approve") setTab("Evidence");
       after?.();

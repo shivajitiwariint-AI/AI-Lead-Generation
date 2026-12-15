@@ -252,6 +252,7 @@ export interface IcpSearchMergeInput {
   positiveKeywords?: string[];
   negativeKeywords?: string[];
   products?: string[];
+  scoreThreshold?: number;
 }
 
 export interface MergeableSearch {
