@@ -238,6 +238,10 @@ export function SmartDiscovery() {
   const [attempted, setAttempted] = useState(false);
   const [notices, setNotices] = useState<string[]>([]);
   const [review, setReview] = useState<SmartCandidate | null>(null);
+  const [proposal, setProposal] = useState<Record<string, any> | null>(null);
+  const [proposalText, setProposalText] = useState("");
+  const [proposalBusy, setProposalBusy] = useState(false);
+  const [proposalError, setProposalError] = useState<string | null>(null);
   const [reviewForm, setReviewForm] = useState<ReviewForm | null>(null);
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [aiBusy, setAiBusy] = useState(false);
@@ -731,6 +735,9 @@ export function SmartDiscovery() {
 
   const openReview = (candidate: SmartCandidate) => {
     setReview(candidate);
+    setProposal(null);
+    setProposalText("");
+    setProposalError(null);
     setReviewError(null);
     setAiNotice(null);
     const draft: Partial<SmartDraft> = candidate.draft ?? {};
@@ -897,6 +904,49 @@ export function SmartDiscovery() {
       setAiNotice(err instanceof Error ? err.message : "Local AI extraction failed.");
     } finally {
       setAiBusy(false);
+    }
+  };
+
+  const prepareProposalDraft = async () => {
+    if (!activeRun || !review) return;
+    setProposalBusy(true);
+    setProposalError(null);
+    try {
+      const res = await fetch("/api/v1/research/proposals", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ runId: activeRun.id, candidateId: review.id }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(json?.error?.message || "Proposal draft could not be prepared");
+      const draft = json.proposal;
+      setProposal(draft);
+      const list = (label: string, items: string[]) =>
+        items?.length ? `${label}:\n${items.map((i) => `- ${i}`).join("\n")}` : "";
+      setProposalText(
+        [
+          draft.requirementSummary,
+          draft.solution ? `Suggested solution: ${draft.solution}` : "",
+          list("Scope", draft.scope),
+          list("Deliverables", draft.deliverables),
+          list("Timeline (to confirm)", draft.timeline),
+          list("Budget assumptions", draft.budgetAssumptions),
+          list("Eligibility from source", draft.eligibility?.fromSource),
+          list("Eligibility declared by company (unverified)", draft.eligibility?.declared),
+          list("Not established", draft.eligibility?.notEstablished),
+          list("Questions for the buyer", draft.questions),
+          list("Risks and dependencies", draft.risks),
+          draft.nextAction ? `Next action: ${draft.nextAction}` : "",
+          draft.disclaimer ?? "",
+        ]
+          .filter(Boolean)
+          .join("\n\n")
+      );
+      toast.success("Proposal draft prepared - nothing was sent");
+    } catch (err) {
+      setProposalError(err instanceof Error ? err.message : "Proposal draft could not be prepared");
+    } finally {
+      setProposalBusy(false);
     }
   };
 
@@ -1721,6 +1771,49 @@ export function SmartDiscovery() {
                 </Button>
               )}
             </div>
+            {(review.reviewStatus === "approved" || review.reviewStatus === "in_crm") && (
+              <div className="space-y-2 rounded border border-border p-3" data-testid="proposal-panel">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-medium">Proposal draft</p>
+                  <Button type="button" size="sm" variant="outline" disabled={proposalBusy} onClick={prepareProposalDraft}>
+                    {proposalBusy ? "Preparing…" : "Prepare proposal draft"}
+                  </Button>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Deterministic draft from your approved catalogue and this source. Nothing is submitted or
+                  sent; edit freely and approve manually before any external use.
+                </p>
+                {proposalError && (
+                  <p role="alert" className="text-xs text-destructive">
+                    {proposalError}
+                  </p>
+                )}
+                {proposal && (
+                  <div className="space-y-2 text-xs">
+                    {!!proposal.capabilities?.length && (
+                      <p>
+                        <span className="font-medium">Matched capabilities:</span>{" "}
+                        {proposal.capabilities.map((c: { name: string }) => c.name).join(", ")}
+                      </p>
+                    )}
+                    {!!proposal.eligibility?.notEstablished?.length && (
+                      <p className="text-amber-700">
+                        Not established: {proposal.eligibility.notEstablished.join(", ")}
+                      </p>
+                    )}
+                    <label className="block space-y-1">
+                      Editable draft text (local copy — not saved or sent)
+                      <textarea
+                        className="block min-h-[140px] w-full rounded-md border bg-background p-2"
+                        value={proposalText}
+                        onChange={(event) => setProposalText(event.target.value)}
+                      />
+                    </label>
+                    <p className="text-muted-foreground">{proposal.disclaimer}</p>
+                  </div>
+                )}
+              </div>
+            )}
             {aiNotice && <p className="text-xs text-muted-foreground">{aiNotice}</p>}
             <label className="flex items-start gap-2 text-xs">
               <input

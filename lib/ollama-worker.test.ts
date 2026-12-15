@@ -75,6 +75,14 @@ describe("selectTestModel", () => {
     );
     expect(selectTestModel([], [{ modelKey: "qwen2.5:3b", availability: "available" }])).toBeNull();
   });
+
+  it("never selects an embedding-only model for chat when a chat model exists", () => {
+    const mixed = [
+      { name: "nomic-embed-text:latest", capabilities: ["embedding"] } as any,
+      { name: "qwen2.5:3b", capabilities: ["completion"] } as any,
+    ];
+    expect(selectTestModel(mixed, [])).toBe("qwen2.5:3b");
+  });
 });
 
 describe("classifyOllamaInference", () => {

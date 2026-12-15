@@ -336,6 +336,12 @@ RELEASED 2026-12-15 as `dpl_QmyP9zLU2GgmPoqQ6aphpxc5sjrT` (commit `d348d37`), al
 - DONE: official open-data CSV connector (`lib/canadabuys.ts`, `POST /api/v1/research/canadabuys`, Smart orchestration for international markets). Live-verified: scanned 990 open notices, keyword matches with buyer/deadline/classification/region + canonical URLs; no value column in source (values stay unknown); contact columns never selected and emails redacted from descriptions.
 - NEXT TASK: M03 local Lighthouse website intelligence.
 
+## Proposal API/UI (M20) + Ollama verification (M04), 2026-12-15
+
+- DONE M20: proposal engine extended (deliverables, timeline, budget assumptions, risks - all source-grounded); `POST /api/v1/research/proposals` for approved/in-CRM candidates only (pending → 409), audited, nothing persisted/sent; Smart review panel gains "Prepare proposal draft" with structured sections and locally editable draft text. API acceptance ALL PASS.
+- DONE M04: live Ollama grounded extraction through the discovery workflow (`qwen2.5:3b` connected run with structured JSON; deterministic fallback with honest notice when the gateway wait elapses). Fixed chat model selection to never pick embedding-only models (unit-tested).
+- NEXT TASK: M27 international live acceptance.
+
 ## Local Lighthouse website intelligence (M03, 2026-12-15)
 
 - DONE: `website.lighthouse` job on the existing local worker (`scripts/lighthouse_probe.mjs`, lighthouse 13.8, Playwright Chromium discovery, mobile form factor). Strict guards: HTTPS public URLs only, no embedded credentials or non-standard ports, DNS must resolve only to public addresses, private/reserved ranges blocked (unit-tested), bounded timeouts, Chrome always killed, DB cancellation polling with heartbeat renewal.

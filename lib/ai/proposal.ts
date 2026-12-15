@@ -29,8 +29,12 @@ export type ProposalDraft = {
   capabilities: Array<{ name: string; evidence: string }>;
   solution: string;
   scope: string[];
+  deliverables: string[];
+  timeline: string[];
+  budgetAssumptions: string[];
   eligibility: { fromSource: string[]; declared: string[]; notEstablished: string[] };
   questions: string[];
+  risks: string[];
   nextAction: string;
   disclaimer: string;
 };
@@ -99,6 +103,29 @@ export function prepareProposal(input: ProposalInput, context: BusinessContext):
     "Who is the decision maker and what evaluation criteria apply?",
   ].filter((question): question is string => !!question);
 
+  const deliverables = Array.from(
+    new Set(
+      matched.flatMap(({ item }) => (item.features.length ? item.features : [item.name])).slice(0, 8)
+    )
+  );
+  const timeline = [
+    input.deadline
+      ? `Buyer closing date: ${input.deadline} (confirm time zone and submission steps on the source).`
+      : "Closing date unknown - confirm before committing to any schedule.",
+    "Discovery and confirmation of scope: timeline to be agreed with the buyer after qualification.",
+  ];
+  const budgetAssumptions = [
+    input.budget ? `Published budget: ${input.budget}.` : "Budget unknown - do not quote a price before scoping.",
+    "Commercial terms, taxes and payment schedule to be confirmed; no price is quoted in this draft.",
+  ];
+  const risks = [
+    ...(input.missing ?? []).map((field) => `Missing information: ${field} - verify before committing.`),
+    ...(notEstablished.length
+      ? [`Eligibility not established: ${notEstablished.join(", ")}.`]
+      : []),
+    ...(matched.length ? [] : ["No approved catalogue capability matches yet - pursue only after a manual capability review."]),
+  ];
+
   return {
     requirementSummary: summaryParts.join("\n"),
     capabilities: matched.map(({ item, hits }) => ({
@@ -107,8 +134,12 @@ export function prepareProposal(input: ProposalInput, context: BusinessContext):
     })),
     solution,
     scope,
+    deliverables,
+    timeline,
+    budgetAssumptions,
     eligibility: { fromSource, declared, notEstablished },
     questions,
+    risks,
     nextAction: input.contactChannel
       ? `Review the source, then use the recorded permitted channel: ${input.contactChannel}.`
       : "Verify the source and eligibility first; no permitted contact channel is recorded yet.",

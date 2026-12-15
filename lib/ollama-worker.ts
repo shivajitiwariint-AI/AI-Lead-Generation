@@ -118,10 +118,16 @@ export function selectTestModel(
   dbModels: Array<{ modelKey: string; availability?: string | null }>
 ): string | null {
   if (installed.length === 0) return null;
+  // Chat selection must never pick an embedding-only model when a chat
+  // model is installed (live regression: nomic-embed-text sorted first).
+  const chatInstalled = installed.filter((m) =>
+    isChatCapable({ modelKey: m.name, capabilities: m.capabilities })
+  );
+  const pool = chatInstalled.length ? chatInstalled : installed;
   const available = new Set(
     dbModels.filter((m) => m.availability === "available").map((m) => m.modelKey)
   );
-  return installed.find((m) => available.has(m.name))?.name ?? installed[0].name;
+  return pool.find((m) => available.has(m.name))?.name ?? pool[0].name;
 }
 
 /**

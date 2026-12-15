@@ -38,6 +38,10 @@ describe("proposal preparation", () => {
     expect(draft.solution).toMatch(/ERP Suite/);
     expect(draft.solution).not.toMatch(/CRM Suite/);
     expect(draft.scope).toEqual(expect.arrayContaining(["ERP Suite", "Inventory", "Production planning"]));
+    expect(draft.deliverables).toEqual(expect.arrayContaining(["Inventory", "Production planning"]));
+    expect(draft.timeline.join(" ")).toMatch(/Closing|closing date: 2026-12-31/);
+    expect(draft.budgetAssumptions.join(" ")).toMatch(/Budget unknown|no price is quoted/i);
+    expect(draft.risks.join(" ")).toMatch(/Eligibility not established/);
   });
 
   it("keeps source facts, declared facts and unestablished facts separate", () => {

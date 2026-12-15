@@ -14,7 +14,7 @@ at the highest status its acceptance evidence actually supports.
 | M01 | Overture Smart Discovery integration | **LIVE_VERIFIED** | Task 3 (`5a959e0`): browser 9/9 on isolated tenant with real worker; job `d84a6e00…`, 18 inferred candidates in run `27e026a5…`. Report: `docs/OVERTURE_SMART_DISCOVERY_ACCEPTANCE_REPORT.md`. Not deployed. |
 | M02 | Dynamic ICP/industry/geographic planning | **LIVE_VERIFIED** | Expanded planner: all-10-industry category matrix (9 structured industries mapped, custom unfiltered), 39 curated city boxes incl. international (London/US/AU/AE/SG/DE/NL…), multi-location bounded plans (≤3 jobs, mention order, domestic home-country filter), engine location-list split fix. Browser multi-location step (Noida+Delhi) merges both. Report §M02 in tracker log below. |
 | M03 | Local Lighthouse website intelligence | **LIVE_VERIFIED** | `website.lighthouse` local-worker job (`scripts/lighthouse_probe.mjs`, lighthouse 13.8 + Playwright Chromium discovery), SSRF guards (HTTPS-only, credential/port rules, DNS all-public check, private/reserved IP classification unit-tested), API enqueue (202, dedupe, quota, expiry) + tenant-scoped `GET /api/v1/jobs/[id]` linked ResearchRun, Smart candidate "Check website" UI with scores/audits/metrics. Live acceptance: example.com available=true, Performance 100 / Accessibility 96 / Best Practices 100 / SEO 80, LCP 915ms, private-IP and HTTP rejected 400. Cloud drain excludes the job type. |
-| M04 | Local Ollama business intelligence | **IMPLEMENTED** (partial verification) | Grounded extraction + lead prompts exist and ran live in Task 2 acceptance (`qwen2.5:3b`, run `connected`). Structured per-candidate BI panel not yet surfaced in Smart UI. Next: verify structured analysis in discovery workflow. |
+| M04 | Local Ollama business intelligence | **LIVE_VERIFIED** | Grounded extraction through the discovery workflow verified live: worker completed `ollama.inference` (`qwen2.5:3b`, connected, structured JSON fields) for a real candidate's evidence; gateway timeout falls back deterministically with an honest notice (inference ~25s latency vs 25s gateway wait observed). Fixed model selection to never pick an embedding-only model for chat (unit-tested). Review panel already exposes "Extract with local AI" with verbatim-grounding merge rules. |
 | M05 | Company business setup completion | **IMPLEMENTED** | AI Business Setup preview/apply verified in browser suites (13/13 regression). Field-label grouping audit remains. |
 | M06 | ICP functionality completion | **IMPLEMENTED** | CRUD/version/approval/products verified by suites + integration tests (13/13). AI suggestions exist in setup flow; never auto-approved. |
 | M07 | Direct business discovery | **IMPLEMENTED** (domestic live) | Overture direct prospects live-verified domestic (Task 3). International direct = M27. |
@@ -30,7 +30,7 @@ at the highest status its acceptance evidence actually supports.
 | M17 | AI agent instructions completion | **IMPLEMENTED** (documentation + partial runtime) | `docs/AI_AGENT_INSTRUCTIONS_AND_ASSIGNMENTS.md`; business-context resolver consumed by Smart planning. Next: per-agent contract table + runtime usage audit. |
 | M18 | Qualification & ranking completion | **TESTED** | Existing engine reused everywhere; stop-word fix, unknown-industry handling, threshold preservation all unit-tested (459). |
 | M19 | Unified Smart Discovery completion | **LIVE_VERIFIED** (domestic) | Simplified workflow + multi-source orchestration + overture async merge; browser suites 9/9 + 13/13. International live = M27. |
-| M20 | Proposal preparation API/UI | **IMPLEMENTED** (engine only) | `lib/ai/proposal.ts` unit-tested (4 tests). Next: authorized API + review-panel UI. |
+| M20 | Proposal preparation API/UI | **TESTED** | Engine extended (deliverables, timeline, budget assumptions, risks - all source-grounded, nothing invented); authorized `POST /api/v1/research/proposals` (approved/in-CRM candidates only, 409 otherwise, audited, nothing persisted/sent); Smart review panel "Prepare proposal draft" with structured sections + locally editable draft text. API acceptance ALL PASS (pending→409, approved→draft with ERP Suite capabilities). UI panel itself not browser-clicked this session; engine/API live-verified. |
 | M21 | CRM integration lifecycle | **TESTED** | Discovery→review→approve→CRM accept verified in browser suites; dedupe + provenance preserved. No auto-import. |
 | M22 | Email & follow-up workflow | **IMPLEMENTED** (not live-verified) | Existing SMTP/draft/approval code + tests. Live send needs owner mailbox + authorized test recipient (owner deps). |
 | M23 | Security & multi-tenant regression | **TESTED** | Tenant/RBAC/subscription/ICP/SSRF/job controls exercised across suites (459 unit, 13 integration, browser cross-tenant 404s). |
@@ -61,5 +61,10 @@ at the highest status its acceptance evidence actually supports.
   (`website.lighthouse` worker job, SSRF-guarded probe, API + UI analyze).
 - 2026-12-15 (M03): Lighthouse local-worker job live-verified (example.com
   scores/audits/metrics through API+worker; SSRF rejections 400). Commit follows.
-- Next executable task: **M04** - verify structured Ollama business
-  intelligence in the discovery workflow; then M20 proposal API/UI.
+- 2026-12-15 (M20+M04): proposal API/UI implemented + live API acceptance
+  ALL PASS; Ollama BI live-verified (connected grounded extraction run;
+  chat-model selection bug fixed so embedding models are never picked for
+  chat). Commit follows.
+- Next executable task: **M27** - international live acceptance (London
+  Overture job via API+worker; UK procurement already live via M08/M09);
+  then M16 registry fields, M17 agent contracts, M25 setup doc, M28-M30.
