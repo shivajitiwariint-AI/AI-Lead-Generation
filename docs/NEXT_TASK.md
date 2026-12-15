@@ -323,3 +323,10 @@ RELEASED 2026-12-15 as `dpl_QmyP9zLU2GgmPoqQ6aphpxc5sjrT` (commit `d348d37`), al
 - Canonical tracker: `docs/MASTER_COMPLETION_TRACKER.md` (M01-M30 statuses with evidence). M01 LIVE_VERIFIED (Task 3, commit `5a959e0`).
 - M02 DONE (live-verified): dynamic planning expanded - all-10-industry Overture category matrix, 39 curated city boxes including international, multi-location bounded plans (max 3 jobs, domestic home-country filter), qualification engine now splits comma-separated target locations. Browser suite 10/10 including Noida+Delhi multi-location merge and UI cancellation (PATCH 200). 463 unit tests.
 - NEXT TASK: M08 UK Contracts Finder connector (verify official OCDS API live, integrate into Smart orchestration).
+
+## UK procurement connectors (M08+M09, 2026-12-15)
+
+- DONE: UK Contracts Finder OCDS connector (`lib/contracts-finder.ts`, `POST /api/v1/research/contracts-finder`, Smart orchestration + manual panel search). Official endpoint verified live; no server-side keyword filtering exists (verified), so bounded cursor-page scan with client-side keyword/CPV filtering, active tenders + amendments only, awards excluded.
+- DONE: UK Find a Tender OCDS API 1.0 connector (`lib/find-tender.ts`, `POST /api/v1/research/find-tender`, Smart orchestration). Legacy /api/2/releases is 404 (verified); per-stage passes used because comma-joined stages return zero (verified). Live acceptance returned real active notices with GBP values/deadlines/canonical URLs.
+- DONE: buyer+title dedupe across UK sources before qualification; registry entries marked verified with honest limitations. Smart browser regression 13/13 with both sources live in the international step.
+- NEXT TASK: M10 CanadaBuys access verification, then M03 Lighthouse.

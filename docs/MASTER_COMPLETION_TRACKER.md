@@ -18,8 +18,8 @@ at the highest status its acceptance evidence actually supports.
 | M05 | Company business setup completion | **IMPLEMENTED** | AI Business Setup preview/apply verified in browser suites (13/13 regression). Field-label grouping audit remains. |
 | M06 | ICP functionality completion | **IMPLEMENTED** | CRUD/version/approval/products verified by suites + integration tests (13/13). AI suggestions exist in setup flow; never auto-approved. |
 | M07 | Direct business discovery | **IMPLEMENTED** (domestic live) | Overture direct prospects live-verified domestic (Task 3). International direct = M27. |
-| M08 | UK Contracts Finder | **NOT_STARTED** (this session next) | Registry entry `documented_not_integrated`. Next: verify official OCDS API live, implement connector like TED, integrate into Smart orchestration. |
-| M09 | UK Find a Tender | **NOT_STARTED** | Registry `documented_not_integrated`. Next: official releases API connector + CF dedupe. |
+| M08 | UK Contracts Finder | **LIVE_VERIFIED** | Official OCDS Search API verified live 2026-12-15 (`lib/contracts-finder.ts` + route + Smart orchestration + manual panel search). API ignores server keyword params (verified), so bounded recent-page scan (≤5×100) with client-side keyword/CPV filtering, tender/amendment only, awards excluded. Live API acceptance: 401 unauthenticated, 200 scanned 300 (0 keyword matches that day - honest). 4 unit tests. |
+| M09 | UK Find a Tender | **LIVE_VERIFIED** | Official OCDS API 1.0 (`lib/find-tender.ts`, legacy /api/2 returns 404). Server stage filter works per-stage (comma list returns 0 - verified, connector fetches tender+planning passes separately). Live acceptance returned real active notices (GBP values, deadlines, canonical /Notice/ URLs). Smart orchestration integrated with CF/FT buyer+title dedupe. 2 unit tests. |
 | M10 | CanadaBuys | **NOT_STARTED** | Registry `documented_not_integrated`. Next: verify official dataset/API access; implement or BLOCKED_EXTERNAL with guide. |
 | M11 | Indian gov procurement (GeM/CPPP/states/NICSI/PSU) | **BLOCKED_EXTERNAL** (evaluation pending) | No documented open API for these uses; needs written authorization. Owner guide: `docs/OWNER_EXTERNAL_DEPENDENCIES.md`. Manual import exists (evidence/CSV). |
 | M12 | Additional intl procurement (TED/SAM/AusTender/GeBIZ/UAE) | **IMPLEMENTED** (TED only) | TED live-verified + in main workflow. SAM.gov needs API key (owner), AusTender/GeBIZ/UAE not integrated - see owner deps. |
@@ -49,5 +49,8 @@ at the highest status its acceptance evidence actually supports.
 - 2026-12-15 (M02): planner expansion + multi-job UI/server + engine
   location-list fix; unit 463 passed; browser suite 10/10 incl.
   multi-location (Noida+Delhi merged, UI cancel PATCH 200). Commit follows.
-- Next executable task: **M08** - verify UK Contracts Finder official OCDS
-  API live, implement connector in Smart orchestration, live acceptance.
+- 2026-12-15 (M08+M09): Contracts Finder + Find a Tender OCDS connectors
+  live-verified (API acceptance + Smart regression 13/13 with both live in
+  the international step). Commit follows.
+- Next executable task: **M10** - verify CanadaBuys official access live;
+  then M03 Lighthouse worker integration.

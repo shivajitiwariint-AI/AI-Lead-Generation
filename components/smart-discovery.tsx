@@ -9,6 +9,8 @@ import { Input } from "@/components/ui/input";
 import { formatIndustry } from "@/lib/industry";
 import { evidenceKinds } from "@/lib/ai/discovery-strategy";
 import { tedNoticesToEntries } from "@/lib/ted";
+import { contractsFinderNoticesToEntries } from "@/lib/contracts-finder";
+import { findTenderNoticesToEntries } from "@/lib/find-tender";
 import { orchestrateSources } from "@/lib/ai/source-orchestration";
 import { countryCodeFromName, planOvertureJobs } from "@/lib/ai/overture-planning";
 import { BUSINESS_OPPORTUNITY_LABELS, opportunityMode } from "@/lib/ai/opportunity-mode";
@@ -244,6 +246,22 @@ export function SmartDiscovery() {
   const [newFeed, setNewFeed] = useState({ url: "", authorized: false });
   const [feedBusy, setFeedBusy] = useState(false);
   const [tedBusy, setTedBusy] = useState(false);
+  const [cfBusy, setCfBusy] = useState(false);
+  const [cfError, setCfError] = useState<string | null>(null);
+  const [cf, setCf] = useState<{
+    total: number;
+    scanned: number;
+    notices: Array<{
+      id: string;
+      title: string;
+      buyer: string | null;
+      deadline: string | null;
+      value: number | null;
+      currency: string | null;
+      category: string;
+      url: string;
+    }>;
+  } | null>(null);
   const [overtureIds, setOvertureIds] = useState<string[]>([]);
   const [overtureById, setOvertureById] = useState<Record<string, OvertureJobState>>({});
   const [overtureNotice, setOvertureNotice] = useState<string | null>(null);
@@ -590,6 +608,44 @@ export function SmartDiscovery() {
               },
             ]
           : []),
+        ...(marketScope !== "domestic" && tedKeywords.length
+          ? [
+              {
+                key: "contracts-finder",
+                name: "Contracts Finder (UK)",
+                run: async (signal: AbortSignal): Promise<FeedEntry[]> => {
+                  const res = await fetch("/api/v1/research/contracts-finder", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ keywords: tedKeywords, limit: 20 }),
+                    signal,
+                  });
+                  const json = await res.json().catch(() => null);
+                  if (!res.ok) throw new Error(json?.error?.message || "could not be retrieved");
+                  return contractsFinderNoticesToEntries(json.notices ?? []) as FeedEntry[];
+                },
+              },
+            ]
+          : []),
+        ...(marketScope !== "domestic" && tedKeywords.length
+          ? [
+              {
+                key: "find-tender",
+                name: "Find a Tender (UK)",
+                run: async (signal: AbortSignal): Promise<FeedEntry[]> => {
+                  const res = await fetch("/api/v1/research/find-tender", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ keywords: tedKeywords, limit: 20 }),
+                    signal,
+                  });
+                  const json = await res.json().catch(() => null);
+                  if (!res.ok) throw new Error(json?.error?.message || "could not be retrieved");
+                  return findTenderNoticesToEntries(json.notices ?? []) as FeedEntry[];
+                },
+              },
+            ]
+          : []),
       ];
       setStage(requests.length ? "Retrieving authorized sources…" : "Evaluating reviewed evidence…");
       const batch = await orchestrateSources(requests, {
@@ -599,7 +655,15 @@ export function SmartDiscovery() {
       });
       if (batch.cancelled) throw new DOMException("Aborted", "AbortError");
       feedWarnings.push(...batch.errors);
-      const entries = batch.items;
+      // Contracts Finder and Find a Tender can surface the same opportunity;
+      // dedupe identical buyer+title entries before qualification.
+      const seenEntries = new Set<string>();
+      const entries = batch.items.filter((entry) => {
+        const key = `${(entry.organization ?? "").toLowerCase()}|${entry.title.toLowerCase()}`;
+        if (seenEntries.has(key)) return false;
+        seenEntries.add(key);
+        return true;
+      });
       setStage("Filtering, extracting and ranking against your approved ICP…");
       const res = await fetch(endpoint, {
         method: "POST",
@@ -893,6 +957,38 @@ export function SmartDiscovery() {
       setTedError(err instanceof Error ? err.message : "TED search failed");
     } finally {
       setTedBusy(false);
+    }
+  };
+
+  const searchContractsFinder = async () => {
+    if (!selectedIcps.length) {
+      setCfError("Select an approved ICP first.");
+      return;
+    }
+    const keywords = Array.from(
+      new Set(
+        selectedIcps.flatMap((icp) => [...(icp.positiveKeywords ?? []), ...(icp.products ?? [])])
+      )
+    ).slice(0, 10);
+    if (!keywords.length) {
+      setCfError("The selected ICP has no keywords or products.");
+      return;
+    }
+    setCfBusy(true);
+    setCfError(null);
+    try {
+      const res = await fetch("/api/v1/research/contracts-finder", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ keywords, limit: 10 }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(json?.error?.message || "Contracts Finder search failed");
+      setCf(json);
+    } catch (err) {
+      setCfError(err instanceof Error ? err.message : "Contracts Finder search failed");
+    } finally {
+      setCfBusy(false);
     }
   };
 
@@ -1251,6 +1347,50 @@ export function SmartDiscovery() {
                           target="_blank"
                           rel="noopener noreferrer"
                         >
+                          Open official notice
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              <p className="text-muted-foreground">
+                Contracts Finder (UK) · official OCDS open data (OGL), no key, free · recent active
+                notices filtered client-side by your ICP keywords · attribution: Cabinet Office / Crown
+                Commercial Service.
+              </p>
+              <Button
+                id="smart-cf-search"
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={cfBusy}
+                onClick={searchContractsFinder}
+              >
+                {cfBusy ? "Searching Contracts Finder…" : "Search Contracts Finder notices"}
+              </Button>
+              {cfError && (
+                <p role="alert" className="text-destructive">
+                  {cfError}
+                </p>
+              )}
+              {cf && (
+                <div className="space-y-2" data-testid="cf-results">
+                  <p>
+                    {cf.total} matching active notice(s) from {cf.scanned} recent release(s) scanned
+                  </p>
+                  <ul className="max-h-60 space-y-1 overflow-y-auto pr-1">
+                    {cf.notices.map((notice) => (
+                      <li key={notice.id} className="rounded border border-border/70 p-2">
+                        <p className="font-medium">{notice.title}</p>
+                        <p className="text-muted-foreground">
+                          {notice.buyer ?? "Buyer unknown"} ·{" "}
+                          {notice.value !== null
+                            ? `${notice.currency ?? ""} ${notice.value.toLocaleString("en-GB")}`
+                            : "value unknown"}{" "}
+                          · closes {notice.deadline ?? "unknown"}
+                        </p>
+                        <a className="underline" href={notice.url} target="_blank" rel="noopener noreferrer">
                           Open official notice
                         </a>
                       </li>
