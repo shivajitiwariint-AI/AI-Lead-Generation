@@ -382,6 +382,7 @@ export function evaluateEvidence(row: EvidenceRow, profile: Strategy, input: Sea
     })
     .sort((a,b)=> b.points-a.points || Number(b.buyerFit)-Number(a.buyerFit) || b.signals.length-a.signals.length);
   const location = plan.locations.some((l) => contains(row.location, l));
+  const industryStated = !!row.industry.trim();
   const icp = (
     input.buyer
       ? plan.buyers
@@ -438,7 +439,7 @@ export function evaluateEvidence(row: EvidenceRow, profile: Strategy, input: Sea
                     ? "no explicit requirement"
                     : !location && !input.remote
                       ? "location"
-                      : (input.buyer || mode === "customer") && !icp
+                      : (input.buyer || mode === "customer") && !icp && industryStated
                         ? "buyer"
                         : plan.exclude.some((t) => contains(text, t))
                           ? "excluded keyword"
@@ -459,7 +460,13 @@ export function evaluateEvidence(row: EvidenceRow, profile: Strategy, input: Sea
   } else {
     reasons.push("No approved product keyword matched the evidence");
   }
-  reasons.push(icp ? "Buyer industry matches the approved profile" : "Buyer industry does not match the approved profile");
+  reasons.push(
+    icp
+      ? "Buyer industry matches the approved profile"
+      : industryStated
+        ? "Buyer industry does not match the approved profile"
+        : "Buyer industry is not stated in the source"
+  );
   reasons.push(
     location
       ? "Location matches the approved profile"

@@ -133,6 +133,42 @@ export function normalizeTedNotice(raw: z.infer<typeof noticeSchema>): TedOpport
   };
 }
 
+export type TedDiscoveryEntry = {
+  id: string;
+  title: string;
+  url: string;
+  summary: string;
+  published?: string;
+  feedUrl: string;
+  organization?: string;
+};
+
+/**
+ * Normalize TED notices into the existing discovery entry shape. Only facts
+ * present in the notice are copied; the buyer country is labelled as a
+ * location because that is exactly what the notice states.
+ */
+export function tedNoticesToEntries(notices: TedOpportunity[]): TedDiscoveryEntry[] {
+  return notices.map((notice) => ({
+    id: `ted-${notice.id}`,
+    title: notice.title.slice(0, 300),
+    url: notice.url,
+    summary: [
+      notice.buyer ? `Buyer: ${notice.buyer}` : null,
+      notice.buyerCountry ? `Location: ${notice.buyerCountry}` : null,
+      notice.deadline ? `Closing date: ${notice.deadline}` : null,
+      `TED notice ${notice.id}${notice.cpvCodes.length ? ` · CPV ${notice.cpvCodes.slice(0, 5).join(", ")}` : ""}`,
+      notice.title,
+    ]
+      .filter(Boolean)
+      .join("\n")
+      .slice(0, 2000),
+    published: notice.published ?? undefined,
+    feedUrl: TED_SEARCH_URL,
+    organization: notice.buyer ?? undefined,
+  }));
+}
+
 export async function searchTedNotices(params: {
   keywords: string[];
   cpvCodes?: string[];

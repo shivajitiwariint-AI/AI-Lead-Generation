@@ -261,6 +261,50 @@ const FIXTURE_ENTRIES = [
       await shot("09-accepted-into-crm");
     });
 
+    await step("International search pulls official TED notices into the main workflow", async () => {
+      const tedHandler = async (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            total: 1,
+            query: 'FT ~ ("ERP")',
+            notices: [
+              {
+                id: "999999-2026",
+                title: "ERP implementation and inventory management services",
+                buyer: "Nordic Manufacturing AB",
+                buyerCountry: "SWE",
+                published: "2026-12-10",
+                deadline: "2027-01-15",
+                cpvCodes: ["72212424"],
+                noticeType: "cn-standard",
+                category: "active_notice",
+                url: "https://ted.europa.eu/en/notice/999999-2026",
+              },
+            ],
+            source: { key: "ted", name: "TED - EU procurement notices" },
+          }),
+        });
+      await page.route("**/api/v1/research/ted", tedHandler);
+      try {
+        await page.selectOption("#smart-market", "international");
+        await page.click("#smart-find");
+        await page.waitForFunction(
+          () => document.body.innerText.includes("Nordic Manufacturing AB"),
+          undefined,
+          { timeout: 120000 }
+        );
+        assert.ok(Number(await stat("total-scanned")) >= 8);
+        const rejectedText = await page.locator("[data-testid=smart-rejected]").innerText();
+        assert.match(rejectedText, /Nordic Manufacturing AB/);
+        assert.match(rejectedText, /Buyer industry is not stated in the source/);
+        await shot("12b-international-ted-workflow");
+      } finally {
+        await page.unroute("**/api/v1/research/ted", tedHandler);
+      }
+    });
+
     await step("Advanced settings keep the full workbench accessible", async () => {
       if (!(await page.locator("#advanced-settings[open]").count())) {
         await page.locator("#advanced-settings > summary").click();

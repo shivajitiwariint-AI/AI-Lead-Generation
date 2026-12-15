@@ -1,6 +1,6 @@
 {
   "base": "http://127.0.0.1:3002",
-  "ranAt": "2026-12-15T04:51:26.985Z",
+  "ranAt": "2026-12-15T10:37:04.880Z",
   "steps": [
     {
       "name": "Smart Discovery is the default experience and Advanced settings starts collapsed",
@@ -36,6 +36,10 @@
     },
     {
       "name": "Approved evidence can be added to the lead workflow",
+      "status": "passed"
+    },
+    {
+      "name": "International search pulls official TED notices into the main workflow",
       "status": "passed"
     },
     {

@@ -8,6 +8,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { formatIndustry } from "@/lib/industry";
 import { evidenceKinds } from "@/lib/ai/discovery-strategy";
+import { tedNoticesToEntries } from "@/lib/ted";
+import { orchestrateSources } from "@/lib/ai/source-orchestration";
 import type {
   SmartCandidate,
   SmartDraft,
@@ -310,28 +312,61 @@ export function SmartDiscovery() {
     setNotices([]);
     setReview(null);
     try {
-      const entries: FeedEntry[] = [];
       const feedWarnings: string[] = [];
       const chosenFeeds = feeds.filter((feed) => feedIds.includes(feed.id));
-      if (chosenFeeds.length) {
-        setStage("Retrieving authorized requirement feeds…");
-        for (const feed of chosenFeeds) {
-          const res = await fetch("/api/v1/research/evidence/feed", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ url: feed.url, authorized: true }),
-            signal: controller.signal,
-          });
-          const json = await res.json().catch(() => null);
-          if (!res.ok) {
-            feedWarnings.push(`${feed.name}: ${json?.error?.message ?? "could not be retrieved"}`);
-            continue;
-          }
-          for (const entry of (json.entries ?? []) as FeedEntry[]) {
-            entries.push({ ...entry, feedUrl: feed.url });
-          }
-        }
-      }
+      const tedKeywords = Array.from(
+        new Set(
+          selectedIcps.flatMap((icp) => [...(icp.positiveKeywords ?? []), ...(icp.products ?? [])])
+        )
+      ).slice(0, 10);
+      const requests = [
+        ...chosenFeeds.map((feed) => ({
+          key: `feed:${feed.id}`,
+          name: feed.name,
+          run: async (signal: AbortSignal): Promise<FeedEntry[]> => {
+            const res = await fetch("/api/v1/research/evidence/feed", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ url: feed.url, authorized: true }),
+              signal,
+            });
+            const json = await res.json().catch(() => null);
+            if (!res.ok) throw new Error(json?.error?.message || "could not be retrieved");
+            return ((json.entries ?? []) as FeedEntry[]).map((entry) => ({
+              ...entry,
+              feedUrl: feed.url,
+            }));
+          },
+        })),
+        ...(marketScope !== "domestic" && tedKeywords.length
+          ? [
+              {
+                key: "ted",
+                name: "TED (EU)",
+                run: async (signal: AbortSignal): Promise<FeedEntry[]> => {
+                  const res = await fetch("/api/v1/research/ted", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ keywords: tedKeywords, limit: 20 }),
+                    signal,
+                  });
+                  const json = await res.json().catch(() => null);
+                  if (!res.ok) throw new Error(json?.error?.message || "could not be retrieved");
+                  return tedNoticesToEntries(json.notices ?? []) as FeedEntry[];
+                },
+              },
+            ]
+          : []),
+      ];
+      setStage(requests.length ? "Retrieving authorized sources…" : "Evaluating reviewed evidence…");
+      const batch = await orchestrateSources(requests, {
+        concurrency: 3,
+        timeoutMs: 30_000,
+        signal: controller.signal,
+      });
+      if (batch.cancelled) throw new DOMException("Aborted", "AbortError");
+      feedWarnings.push(...batch.errors);
+      const entries = batch.items;
       setStage("Filtering, extracting and ranking against your approved ICP…");
       const res = await fetch(endpoint, {
         method: "POST",

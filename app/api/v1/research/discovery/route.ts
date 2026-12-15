@@ -37,6 +37,7 @@ import {
 } from "@/lib/ai/smart-discovery-run";
 import { validateHttpsUrl } from "@/lib/ai/safe-url";
 import { resolveBusinessContext } from "@/lib/business-context";
+import { TED_SEARCH_URL } from "@/lib/ted";
 
 export const dynamic = "force-dynamic";
 const id = z.string().min(1).max(36);
@@ -595,9 +596,15 @@ export async function POST(req: Request) {
         take: 20,
         select: { id: true, name: true, url: true },
       });
-      const feeds = feedRows.flatMap((feed) =>
-        feed.url ? [{ id: feed.id, name: feed.name, url: feed.url }] : []
-      );
+      const tedRequested = body.entries.some((entry) => entry.feedUrl === TED_SEARCH_URL);
+      const feeds = [
+        ...feedRows.flatMap((feed) =>
+          feed.url ? [{ id: feed.id, name: feed.name, url: feed.url }] : []
+        ),
+        ...(tedRequested
+          ? [{ id: "official-ted", name: "TED (EU)", url: TED_SEARCH_URL }]
+          : []),
+      ];
       const businessContext = resolveBusinessContext({
         company,
         icps: icps.map((icp) => ({
