@@ -284,3 +284,11 @@ RELEASED 2026-12-15 as `dpl_QmyP9zLU2GgmPoqQ6aphpxc5sjrT` (commit `d348d37`), al
 - Reports: docs/DIRECT_BUSINESS_DISCOVERY_IMPLEMENTATION_REPORT.md, docs/WEBSITE_CUSTOMER_DISCOVERY_ACCEPTANCE_REPORT.md, docs/INTERNATIONAL_PRIVATE_CLIENT_DISCOVERY_REPORT.md.
 - Validation: type-check; 438 unit tests (1 opt-in skipped); production build run for this commit; browser suite not rerun for the label-only change.
 - NOT deployed: subsequent release awaits owner approval. Owner actions: enable Places with budget or provide an authorized directory feed, provide a PageSpeed key, marketplace API credentials.
+
+## Open-data business discovery pilot (2026-12-15)
+
+- DONE (live): Overture Maps Places release 2026-11-18.0 queried with bounded DuckDB (Noida/Greater Noida box, locality filter, LIMIT 20, 2 threads/1 GB). 20 real business records retrieved with name, category, website, confidence, provenance (meta/Microsoft); no personal contact data selected.
+- DONE (live): bounded website probe of 5 businesses - 4 reachable HTTPS sites, 1 confirmed HTTP 500 (WordPress error). Keyless PageSpeed returned 429 daily-quota errors for all five, so no performance/usability score is claimed; a PageSpeed key or local Lighthouse is required.
+- NOT DONE: Overture is not yet registered in the runtime source registry or executed by the Smart orchestration (DuckDB is a local Python tool; intended home is the existing local worker). Dynamic ICP-driven category planning, local AI explanation and UK Contracts Finder remain queued.
+- Validation: no application code changed; last validated state 8231ac9 (438 unit tests, build 58/58, 13 integration). Authenticated browser suite not rerun for this milestone.
+- Report: docs/OPEN_DATA_BUSINESS_DISCOVERY_ACCEPTANCE_REPORT.md. Additional spend: INR 0. Nothing deployed.
