@@ -91,6 +91,7 @@ type FeedEntry = {
   url: string;
   summary: string;
   published?: string;
+  organization?: string;
   feedUrl: string;
 };
 
@@ -840,6 +841,15 @@ export function SmartDiscovery() {
               <summary className="cursor-pointer text-xs font-medium">
                 Filtered out automatically ({rejected.length}) - expand to see why
               </summary>
+              {!!Object.keys(activeRun.criteria.diagnostics?.rejected ?? {}).length && (
+                <p className="mt-2 flex flex-wrap gap-1 text-[11px] text-muted-foreground">
+                  {Object.entries(activeRun.criteria.diagnostics?.rejected ?? {}).map(([reason, count]) => (
+                    <span key={reason} className="rounded-full border px-2 py-0.5">
+                      {reason} · {count}
+                    </span>
+                  ))}
+                </p>
+              )}
               <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
                 {rejected.slice(0, 100).map((item, index) => (
                   <li key={`${item.title}-${index}`}>
@@ -904,6 +914,21 @@ export function SmartDiscovery() {
             )}
             {!!review.missing?.length && (
               <p className="text-xs text-amber-700">Missing information: {review.missing.join(", ")}</p>
+            )}
+            {review.draft?.extraction && (
+              <p className="text-xs text-muted-foreground">
+                Facts extracted:{" "}
+                {review.draft.extraction === "local_ai"
+                  ? "deterministic + grounded local AI"
+                  : "deterministic"}
+              </p>
+            )}
+            {!!review.draft?.warnings?.length && (
+              <ul className="list-disc space-y-0.5 pl-5 text-xs text-amber-700">
+                {review.draft.warnings.slice(0, 4).map((warning) => (
+                  <li key={warning}>{warning}</li>
+                ))}
+              </ul>
             )}
             <div className="grid gap-3 md:grid-cols-3">
               {(

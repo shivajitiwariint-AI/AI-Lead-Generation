@@ -197,3 +197,11 @@ Next queued items:
 - DONE: owner approval (explicit source authorization), rejection, batch reject and CRM acceptance reuse the existing approval, capacity, duplicate and audit paths. Bounded async runs show stages, progress, cancel, retry, idempotency and INR 0 usage/cost.
 - Validation: type-check; 397 unit tests (1 skipped opt-in Ollama); 13 isolated TiDB integration tests; build 58/58 pages; Smart browser acceptance 11/11; Evidence Auto-Fill regression 21/21. Evidence: `docs/SMART_DISCOVERY_ACCEPTANCE_REPORT.md`, `docs/SMART_DISCOVERY_BROWSER_RESULTS.json`, `docs/smart-discovery/`.
 - NOT deployed (awaiting owner approval). Owner actions remain: approve Medhavya ICP drafts, provide an authorized live requirement feed, production owner session.
+
+## Smart Discovery feed extraction fix (2026-12-15)
+
+- FIXED: buyer organizations embedded in feed prose (for example "Health and Family Welfare Department Kerala") are now extracted from bounded source spans, and structured buyer metadata (`<buyer>`, `<organization>`, JSON `organization`, ...) is read by the feed parser. Collapsed feed lines are re-split before labels so values no longer swallow the rest of an entry.
+- FIXED: rejection reasons are no longer masked by "missing organization". The qualification engine's reason (product, industry, location, excluded keyword, expired, withdrawn, minimum score, ...) is primary; missing organization is a secondary note, and becomes primary only when the entry is otherwise eligible.
+- FIXED: staged workflow - cheap relevance pass first, then a bounded grounded local-Ollama attempt (max 1 entry, 20 s budget) only for promising entries, validated against source excerpts; deterministic values always win and the worker failure path stays explicit.
+- Validation: type-check; 402 unit tests (1 skipped opt-in Ollama); 13 TiDB integration tests; build 58/58 pages; Smart browser acceptance 11/11 with production-like fixtures; Evidence Auto-Fill regression 21/21. Report: `docs/SMART_DISCOVERY_FEED_EXTRACTION_FIX_REPORT.md`.
+- NOT deployed. Owner action: re-run the live FreeTender feed after deployment and confirm whether it supports keyword parameters or additional pages.

@@ -50,11 +50,13 @@ const FIXTURE_ENTRIES = [
     published: "2026-12-01",
   },
   {
+    // Production-like: the buyer is only named in prose inside the title and
+    // description, with no labelled organization field.
     id: "e2",
-    title: "Office furniture supply",
-    url: "https://acme-hardware.acme-requirements.com/rfp/2",
+    title: "Supply of Desktop Computers, Printers and CCTV Cameras - Health and Family Welfare Department Kerala",
+    url: "https://health-kerala.acme-requirements.com/tender/2",
     summary:
-      "Organization: Acme Hardware Ltd\nLocation: Noida\nIndustry: Manufacturing & B2B\nAcme invites proposals for office furniture supply.\nClosing date: 2026-12-31",
+      "Health and Family Welfare Department Kerala invites tenders for supply of desktop computers, printers and CCTV cameras.\nLocation: Noida\nIndustry: Manufacturing & B2B",
   },
   {
     id: "e3",
@@ -83,6 +85,14 @@ const FIXTURE_ENTRIES = [
     url: "https://northstar.acme-requirements.com/rfp/1b",
     summary:
       "Organization: Northstar Precision Works Pvt Ltd\nLocation: Noida\nIndustry: Manufacturing & B2B\nNorthstar invites proposals for ERP implementation.\nClosing date: 2026-12-31",
+  },
+  {
+    // No organization anywhere in the source: must stay a distinct reason.
+    id: "e7",
+    title: "General announcement",
+    url: "https://unnamed.acme-requirements.com/notice/7",
+    summary:
+      "ERP requirement from an unnamed buyer.\nLocation: Noida\nIndustry: Manufacturing & B2B\nInvites proposals.\nClosing date: 2026-12-31",
   },
 ];
 
@@ -176,9 +186,9 @@ const FIXTURE_ENTRIES = [
       );
       await page.click("#smart-find");
       await page.waitForSelector("[data-testid=smart-dashboard]", { timeout: 90000 });
-      assert.equal(await stat("total-scanned"), "6");
+      assert.equal(await stat("total-scanned"), "7");
       assert.equal(await stat("relevant"), "2");
-      assert.equal(await stat("rejected"), "3");
+      assert.equal(await stat("rejected"), "4");
       assert.equal(await stat("duplicates"), "1");
       assert.equal(await stat("pending-review"), "2");
       assert.equal(await stat("approved-qualified"), "0");
@@ -197,12 +207,15 @@ const FIXTURE_ENTRIES = [
       const details = page.locator("[data-testid=smart-rejected]");
       await details.locator("summary").click();
       const text = await details.innerText();
-      assert.match(text, /Acme Hardware Ltd/);
+      assert.match(text, /Health and Family Welfare Department/);
       assert.match(text, /keyword/);
       assert.match(text, /Legacy Buyer Ltd/);
       assert.match(text, /expired/);
       assert.match(text, /Noida Traders/);
       assert.match(text, /excluded keyword/);
+      // The anonymous entry is the only one reported as missing organization.
+      assert.match(text, /General announcement/);
+      assert.match(text, /missing organization/);
       await shot("06-rejected-reasons");
     });
 

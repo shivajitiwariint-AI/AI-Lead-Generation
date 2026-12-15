@@ -247,3 +247,11 @@ Master Phase 14 (production hardening) is complete and deployed to production (V
 - Bounded async runs expose stages, progress, cancel, retry, duplicate protection and zero-cost usage; no paid provider is called and nothing is approved automatically.
 - Validation: type-check passed; 397 unit tests passed (1 opt-in Ollama test skipped); 13 isolated TiDB integration tests passed; production build 58/58 pages; Smart browser acceptance 11/11; Evidence Auto-Fill regression 21/21. Evidence: `docs/SMART_DISCOVERY_ACCEPTANCE_REPORT.md`, `docs/SMART_DISCOVERY_BROWSER_RESULTS.json`, `docs/smart-discovery/`.
 - NOT deployed; awaiting owner approval.
+
+## Smart Discovery feed extraction fix (2026-12-15)
+
+- Buyer organizations embedded in feed prose and structured feed metadata are now extracted; collapsed feed lines are re-split before labels so values no longer swallow the rest of an entry.
+- Rejection diagnostics now lead with the qualification engine's reason (product, industry, location, excluded keyword, expired, withdrawn, minimum score, ...); missing organization is a secondary note and primary only when the entry is otherwise eligible.
+- Staged workflow: cheap relevance pass, then a bounded grounded local-Ollama attempt (max 1 entry, 20 s budget) for promising entries only, validated against source excerpts; deterministic values win and worker failure falls back explicitly.
+- Validation: type-check passed; 402 unit tests passed (1 opt-in Ollama test skipped); 13 isolated TiDB integration tests passed; build 58/58 pages; Smart browser acceptance 11/11 with production-like fixtures; Evidence Auto-Fill regression 21/21. Report: `docs/SMART_DISCOVERY_FEED_EXTRACTION_FIX_REPORT.md`.
+- NOT deployed. Live FreeTender re-run and keyword/pagination confirmation remain owner actions.

@@ -1,6 +1,6 @@
 {
   "base": "http://127.0.0.1:3002",
-  "ranAt": "2026-12-15T02:18:23.629Z",
+  "ranAt": "2026-12-15T03:23:43.448Z",
   "steps": [
     {
       "name": "Approve free-only discovery profile for fictional tenant",

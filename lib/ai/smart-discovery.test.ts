@@ -4,12 +4,18 @@ import {
   profileInput,
   type Strategy,
 } from "@/lib/ai/discovery-strategy";
+import { extractEvidence } from "@/lib/ai/evidence-extract";
+import { parseRequirementFeed } from "@/lib/ai/requirement-feed";
+import { formatIndustry } from "@/lib/industry";
 import {
+  applyExtractedFacts,
   assembleSmartResults,
   buildSmartSearch,
   draftFromFeedEntry,
   draftRow,
   icpLocationLabel,
+  needsGroundedExtraction,
+  organizationFromText,
   type SmartFeedEntry,
   type SmartRecord,
 } from "@/lib/ai/smart-discovery";
@@ -265,7 +271,7 @@ describe("Smart Discovery orchestration", () => {
     const anonymous = draftFromFeedEntry(
       entry({
         title: "Anonymous ERP requirement",
-        summary: "An ERP requirement in Noida. Invites proposals. Closing date: 2026-12-31",
+        summary: "An ERP requirement in Noida. Invites proposals.\nLocation: Noida\nIndustry: Manufacturing & B2B\nClosing date: 2026-12-31",
       })
     );
     const result = assembleSmartResults({
@@ -326,5 +332,203 @@ describe("Smart Discovery orchestration", () => {
     expect(result.candidates[0].rankings[0].product).toBe("Commercial Space");
     // The machinery seller fails the ICP's target industry before product matching.
     expect(result.rejected.map((item) => item.reject)).toContain("buyer");
+  });
+});
+
+const FEED_URL_LIVE = "https://feeds.acme-requirements.com/requirements.xml";
+// Regression fixture modelled on the observed production feed structure:
+// department names embedded in titles/descriptions, buyer metadata, hardware
+// notices, expired and duplicate entries.
+const PRODUCTION_LIKE_RSS = `<?xml version="1.0"?>
+<rss version="2.0"><channel><title>Authorized requirement feed</title>
+<item>
+  <title>Supply of Desktop Computers, Printers and CCTV Cameras - Health and Family Welfare Department Kerala</title>
+  <link>https://tenders.acme-requirements.com/1</link>
+  <description>Health and Family Welfare Department Kerala invites tenders for supply of desktop computers, printers and CCTV cameras.
+Location: Noida
+Industry: Manufacturing &amp; B2B</description>
+  <pubDate>Mon, 15 Dec 2026 10:00:00 GMT</pubDate>
+</item>
+<item>
+  <title>ERP implementation and inventory management requirement</title>
+  <link>https://tenders.acme-requirements.com/2</link>
+  <description>Organisation Name: Northstar Precision Works Pvt Ltd
+Location: Noida
+Industry: Manufacturing &amp; B2B
+Closing date: 2026-12-31
+Northstar invites proposals for ERP implementation and inventory management.</description>
+  <pubDate>Mon, 15 Dec 2026 10:00:00 GMT</pubDate>
+</item>
+<item>
+  <title>Procurement notice for software development</title>
+  <link>https://tenders.acme-requirements.com/3</link>
+  <buyer>Kerala State Electronics Development Corporation</buyer>
+  <description>Industry: Manufacturing &amp; B2B
+Location: Noida
+Kerala State Electronics Development Corporation requires ERP software development services. Bid submission end date: 2026-12-30</description>
+</item>
+<item>
+  <title>ERP support requirement</title>
+  <link>https://tenders.acme-requirements.com/4</link>
+  <description>Organisation Name: Northstar Precision Works Pvt Ltd
+Location: Noida
+Industry: Manufacturing &amp; B2B
+Northstar invites proposals for ERP support. Closing date: 2026-12-31</description>
+</item>
+<item>
+  <title>Old ERP tender</title>
+  <link>https://tenders.acme-requirements.com/5</link>
+  <description>Organisation Name: Legacy Buyer Ltd
+Location: Noida
+Industry: Manufacturing &amp; B2B
+Legacy Buyer invites proposals for ERP. Closing date: 2020-01-01</description>
+</item>
+<item>
+  <title>General announcement</title>
+  <link>https://tenders.acme-requirements.com/6</link>
+  <description>General announcement from an unnamed buyer.
+Location: Noida
+Industry: Manufacturing &amp; B2B
+ERP requirement.</description>
+</item>
+</channel></rss>`;
+
+describe("Smart Discovery feed extraction fix", () => {
+  const profile = softwareProfile();
+  const search = buildSmartSearch(profile, [manufacturingIcp], { icpIds: ["icp-1"], limit: 10 });
+
+  const parseFeed = () => parseRequirementFeed(PRODUCTION_LIKE_RSS, "application/rss+xml", FEED_URL_LIVE);
+
+  it("keeps buyer names embedded in feed text and structured metadata", () => {
+    const entries = parseFeed().entries;
+    const drafts = entries.map((item) => ({ item, draft: draftFromFeedEntry(item) }));
+    const hardware = drafts.find(({ item }) => item.url.endsWith("/1"))!;
+    expect(hardware.draft.company).toBe("Health and Family Welfare Department");
+    const labelled = drafts.find(({ item }) => item.url.endsWith("/2"))!;
+    expect(labelled.draft.company).toBe("Northstar Precision Works Pvt Ltd");
+    expect(labelled.draft.location).toBe("Noida");
+    expect(labelled.draft.industry).toBe("Manufacturing & B2B");
+    expect(labelled.draft.deadline).toBe("2026-12-31");
+    const structured = drafts.find(({ item }) => item.url.endsWith("/3"))!;
+    expect(structured.item.organization).toBe("Kerala State Electronics Development Corporation");
+    expect(structured.draft.company).toBe("Kerala State Electronics Development Corporation");
+    expect(structured.draft.deadline).toBe("2026-12-30");
+  });
+
+  it("never invents an organization and refuses an unbounded run", () => {
+    expect(organizationFromText("General announcement with no buyer details.")).toBeNull();
+    expect(
+      organizationFromText("Supply of Desktop Computers Health and Family Welfare Department")
+    ).not.toBe("Supply of Desktop Computers Health and Family Welfare Department");
+  });
+
+  it("reports distinct rejection reasons instead of a generic missing organization", () => {
+    const records: SmartRecord[] = parseFeed().entries.map((item) => ({
+      id: item.url,
+      draft: draftFromFeedEntry(item),
+      row: draftRow(draftFromFeedEntry(item)),
+      feedUrl: item.feedUrl,
+    }));
+    const result = assembleSmartResults({ records, profile, search, leads: [], today: TODAY });
+    const byUrl = Object.fromEntries(result.rejected.map((item) => [item.url, item]));
+    // Hardware is rejected for the product/keyword mismatch, not because the
+    // department name failed to parse.
+    expect(byUrl["https://tenders.acme-requirements.com/1"].reject).toBe("keyword");
+    expect(byUrl["https://tenders.acme-requirements.com/1"].company).toBe(
+      "Health and Family Welfare Department"
+    );
+    expect(byUrl["https://tenders.acme-requirements.com/5"].reject).toBe("expired");
+    expect(byUrl["https://tenders.acme-requirements.com/6"].reject).toBe("missing organization");
+    expect(result.rejected.some((item) => item.reject === "missing organization" && item.url?.endsWith("/1"))).toBe(
+      false
+    );
+    expect(result.duplicates[0].company).toBe("Northstar Precision Works Pvt Ltd");
+    expect(result.duplicates[0].reason).toBe("Duplicate organization in this search");
+    const reasons = new Set(result.rejected.map((item) => item.reject));
+    expect(reasons.size).toBeGreaterThan(1);
+    const erp = result.candidates.find((item) => item.company === "Northstar Precision Works Pvt Ltd");
+    expect(erp?.classification).toBe("explicit_active");
+  });
+
+  it("stages grounded extraction only for potentially relevant entries and never overwrites facts", () => {
+    const hardware = draftFromFeedEntry(
+      entry({
+        title: "Printer supply",
+        summary: "Organization: Acme Hardware Ltd\nLocation: Noida\nIndustry: Manufacturing & B2B\nAcme invites proposals for printer supply. Closing date: 2026-12-31",
+      })
+    );
+    const hardwareEvaluation = assembleSmartResults({
+      records: [record(hardware, "hardware")],
+      profile,
+      search,
+      leads: [],
+      today: TODAY,
+    }).rejected.length
+      ? { reject: "keyword", rankings: [{ points: 0 }] }
+      : { reject: null, rankings: [{ points: 0 }] };
+    expect(needsGroundedExtraction(hardware, hardwareEvaluation)).toBe(false);
+
+    const promising = draftFromFeedEntry(
+      entry({
+        title: "ERP requirement from an unnamed buyer",
+        summary: "ERP implementation is required in Noida. Closing date: 2026-12-31",
+      })
+    );
+    expect(promising.company).toBeNull();
+    expect(needsGroundedExtraction(promising, { reject: null, rankings: [{ points: 25 }] })).toBe(true);
+
+    const extracted = extractEvidence(
+      "Organization: Grounded Buyer Ltd\nLocation: Pune\nClosing date: 2026-12-28"
+    );
+    const applied = applyExtractedFacts({ ...promising, location: "Noida" }, extracted);
+    expect(applied.draft.company).toBe("Grounded Buyer Ltd");
+    expect(applied.draft.location).toBe("Noida");
+    // Existing facts are never overwritten by the enrichment stage.
+    expect(applied.draft.deadline).toBe("2026-12-31");
+    const emptyDeadline = applyExtractedFacts({ ...promising, deadline: undefined }, extracted);
+    expect(emptyDeadline.draft.deadline).toBe("2026-12-28");
+    expect(applied.filled).toEqual(expect.arrayContaining(["company"]));
+  });
+
+  it("keeps all ten industry configurations working through the same dynamic path", () => {
+    for (const template of industryDefaults()) {
+      const industryProfile = strategy({
+        industry: template.industry,
+        products: ["Widget"],
+        buyers: [formatIndustry(template.industry)],
+        locations: ["Noida"],
+        keywords: ["widget"],
+      });
+      const icp = {
+        id: `icp-${template.industry}`,
+        version: 1,
+        targetIndustries: [template.industry],
+        locations: [{ city: "Noida" }],
+        positiveKeywords: ["widget"],
+        negativeKeywords: [],
+        products: ["Widget"],
+        scoreThreshold: 0,
+      };
+      const industrySearch = buildSmartSearch(industryProfile, [icp], {
+        icpIds: [icp.id],
+        limit: 5,
+      });
+      const draft = draftFromFeedEntry({
+        feedUrl: FEED,
+        title: "Widget requirement",
+        url: `https://buyer.acme-requirements.com/${template.industry}`,
+        summary: `Organization: Buyer ${template.name} Ltd\nLocation: Noida\nIndustry: ${formatIndustry(
+          template.industry
+        )}\nBuyer invites proposals for widget supply. Closing date: 2026-12-31`,
+      });
+      const result = assembleSmartResults({
+        records: [record(draft, template.industry)],
+        profile: industryProfile,
+        search: industrySearch,
+        leads: [],
+        today: TODAY,
+      });
+      expect(result.candidates, template.industry).toHaveLength(1);
+    }
   });
 });

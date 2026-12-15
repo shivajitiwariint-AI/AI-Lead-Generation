@@ -1,15 +1,18 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { evidenceInput, planSearch, type Search, type Strategy } from "@/lib/ai/discovery-strategy";
+import { evaluateEvidence, evidenceInput, planSearch, type Search, type Strategy } from "@/lib/ai/discovery-strategy";
+import { runEvidenceExtraction } from "@/lib/ai/evidence-service";
 import { validateHttpsUrl } from "@/lib/ai/safe-url";
 import { loadInboundEvidence } from "@/lib/ai/inbound-evidence";
 import {
   MAX_SMART_ENTRIES,
+  applyExtractedFacts,
   assembleSmartResults,
   buildSmartSearch,
   draftFromFeedEntry,
   draftRow,
+  needsGroundedExtraction,
   type SmartDraft,
   type SmartFeedEntry,
   type SmartInput,
@@ -215,6 +218,51 @@ export async function runSmartDiscovery(params: {
     const draft = draftFromFeedEntry({ ...entry, url });
     records.push({ id: randomUUID(), draft, row: draftRow(draft), feedUrl: entry.feedUrl });
   }
+
+  // Stage 3: bounded grounded extraction for potentially relevant entries only.
+  // Clearly irrelevant entries (product/industry/location/date mismatch) never
+  // reach the local worker, and the deterministic result always remains.
+  const ENRICH_MAX = 1;
+  const ENRICH_BUDGET_MS = 20_000;
+  const enrichStarted = Date.now();
+  const pool = records
+    .filter((record) => record.draft)
+    .map((record) => ({
+      record,
+      evaluation: evaluateEvidence(record.row, profile, search, today),
+    }))
+    .filter(({ record, evaluation }) => needsGroundedExtraction(record.draft!, evaluation))
+    .sort(
+      (a, b) =>
+        (b.evaluation.rankings[0]?.points ?? 0) - (a.evaluation.rankings[0]?.points ?? 0)
+    )
+    .slice(0, ENRICH_MAX);
+  let enrichmentAttempts = 0;
+  let aiCalls = 0;
+  for (const item of pool) {
+    if (Date.now() - enrichStarted > ENRICH_BUDGET_MS) break;
+    if (!item.record.draft) continue;
+    enrichmentAttempts++;
+    const extraction = await runEvidenceExtraction({
+      tenantId,
+      text: [item.record.draft.title, item.record.draft.evidence].join("\n\n"),
+      sourceUrl: item.record.draft.url,
+      useLocalAi: true,
+    });
+    if (extraction.engine === "local_ai") aiCalls++;
+    const applied = applyExtractedFacts(item.record.draft, extraction.data);
+    const draft: SmartDraft = {
+      ...applied.draft,
+      extraction: extraction.engine,
+      warnings: [
+        ...(applied.draft.warnings ?? []),
+        ...extraction.warnings,
+        ...(extraction.aiNotice ? [extraction.aiNotice] : []),
+      ],
+    };
+    item.record.draft = draft;
+    item.record.row = draftRow(draft);
+  }
   for (const source of evidenceRows) {
     const parsed = evidenceInput.safeParse(source.config);
     if (!parsed.success) continue;
@@ -274,7 +322,7 @@ export async function runSmartDiscovery(params: {
       duplicates: assembled.duplicates,
       maxAccepted: plan.maxAccepted,
       providerCalls: feeds.length,
-      aiCalls: 0,
+      aiCalls,
       tokens: 0,
       costINR: 0,
       billing: "No paid provider calls",
@@ -295,7 +343,8 @@ export async function runSmartDiscovery(params: {
         entriesScanned: entries.length,
         approvedEvidenceScanned: evidenceRows.length,
         firstPartyChecked: inbound.records.length + inbound.skipped,
-        aiCalls: 0,
+        enrichmentAttempts,
+        aiCalls,
         tokens: 0,
         costINR: 0,
       },

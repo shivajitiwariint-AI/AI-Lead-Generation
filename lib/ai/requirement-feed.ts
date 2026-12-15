@@ -28,6 +28,8 @@ export interface RequirementFeedEntry {
   summary: string;
   published?: string;
   feedUrl: string;
+  /** Buyer/procuring organization supplied by structured feed metadata. */
+  organization?: string;
 }
 
 export interface RequirementFeedParse {
@@ -92,7 +94,7 @@ function clean(value: string, limit: number): string {
 
 function finish(
   format: RequirementFeedParse["format"],
-  rawEntries: Array<{ title: string; url: string; summary: string; published?: string; id?: string }>,
+  rawEntries: Array<{ title: string; url: string; summary: string; published?: string; id?: string; organization?: string }>,
   feedUrl: string
 ): RequirementFeedParse {
   const entries: RequirementFeedEntry[] = [];
@@ -119,6 +121,7 @@ function finish(
       summary: clean(raw.summary || raw.title, 2000),
       published: raw.published ? isoDate(raw.published) : undefined,
       feedUrl,
+      organization: clean(raw.organization ?? "", 200) || undefined,
     });
     if (entries.length >= MAX_FEED_ENTRIES) {
       skipped += rawEntries.length - index - 1;
@@ -153,6 +156,12 @@ function parseJson(raw: string, feedUrl: string): RequirementFeedParse {
         url,
         summary: text(row.summary) || text(row.content_text) || text(row.content_html),
         published: text(row.date_published) || text(row.date_modified),
+        organization:
+          text(row.organization) ||
+          text(row.organization_name) ||
+          text(row.buyer) ||
+          text(row.department) ||
+          text(row.issuer),
       },
     ];
   });
@@ -175,6 +184,18 @@ function parseXml(raw: string, feedUrl: string): RequirementFeedParse {
       url: link,
       summary: tag(block, ["description", "summary", "content:encoded", "content"]),
       published: tag(block, ["pubDate", "published", "updated", "dc:date"]),
+      // Only explicitly buyer-shaped metadata; never the feed's own publisher.
+      organization: tag(block, [
+        "organization",
+        "organisation",
+        "buyer",
+        "buyer-name",
+        "procuring-entity",
+        "procuringentity",
+        "procuring-authority",
+        "department",
+        "issuer",
+      ]),
     };
   });
   return finish(format, rawEntries, feedUrl);
