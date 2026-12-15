@@ -70,7 +70,7 @@ Every suggestion shows its rationale and source. ICP-side suggestions are marked
 | Check | Result |
 |---|---|
 | Type check | Passed |
-| Unit tests | 412 passed, 1 opt-in Ollama test skipped (49 files) |
+| Unit tests | 417 passed, 1 opt-in Ollama test skipped (49 files) |
 | New resolver/suggestion/matching tests | 9 passed |
 | Production build | 58/58 pages |
 | Smart Discovery browser acceptance | 12/12 steps, including the AI Business Setup step on `/company` |

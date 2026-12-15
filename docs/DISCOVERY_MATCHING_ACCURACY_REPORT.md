@@ -47,7 +47,7 @@ No threshold was lowered and no lead was fabricated. The approved ICP's 60/100 t
 ## 5. Validation
 
 - Type check passed.
-- 412 unit tests passed (1 opt-in Ollama test skipped), including the new matching tests.
+- 417 unit tests passed (1 opt-in Ollama test skipped), including the new matching tests.
 - 13 TiDB integration tests passed.
 - Production build 58/58 pages.
 - Browser acceptance: Smart Discovery 12/12, Evidence Auto-Fill 21/21.

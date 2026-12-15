@@ -242,4 +242,4 @@ Next milestones (not done, in priority order):
 - 5. Proposal preparation agent and the approved sales workflow.
 - 6. DONE: tender demand verbs ("supply/purchase of") recognized. Remaining: active-notice vs contract-award classification.
 
-NOT deployed: the latest instruction requires no automatic deployment; the release is ready and the rollback target is `dpl_Ca5pVSpePuMmY79g4FzeP9LM1RCq` if it is approved.
+RELEASED 2026-12-15 as `dpl_QmyP9zLU2GgmPoqQ6aphpxc5sjrT` (commit `d348d37`), aliased to https://ai-lead-generation-lac.vercel.app; rollback target `dpl_Ca5pVSpePuMmY79g4FzeP9LM1RCq`. Smoke tests: health 200 (`d348d37`), ready 200 (`database ok`), `/research` 307 to sign-in, unauthenticated discovery and business-context APIs 401 JSON.
