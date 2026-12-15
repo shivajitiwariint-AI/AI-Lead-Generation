@@ -76,6 +76,7 @@ const action = z.discriminatedUnion("action", [
       .default([]),
     entries: z.array(smartFeedEntry).max(MAX_SMART_ENTRIES).default([]),
     overtureJobId: id.optional(),
+    overtureJobIds: z.array(id).max(3).optional(),
   }),
   z.object({
     action: z.literal("smart-overture-merge"),
@@ -649,6 +650,7 @@ export async function POST(req: Request) {
           marketScope: body.marketScope,
           opportunityTypes: body.opportunityTypes,
           overtureJobId: body.overtureJobId ?? null,
+          overtureJobIds: body.overtureJobIds ?? (body.overtureJobId ? [body.overtureJobId] : []),
         });
         await audit(result.runId);
         return json(result);

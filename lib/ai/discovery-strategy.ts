@@ -242,7 +242,11 @@ export function planSearch(profile: Strategy, input: Search) {
   if (input.from && input.to && input.from > input.to) throw new Error("Invalid date range");
   const offers = profile.offers.filter((o) => products.includes(o.name));
   if (!offers.length) throw new Error("No approved offering");
-  const locations = input.location ? [input.location] : profile.locations;
+  // A comma-separated target ("Noida, Delhi") is a bounded location list,
+  // not one literal place name; each entry is checked independently.
+  const locations = input.location
+    ? input.location.split(/[,;]/).map((part) => part.trim()).filter(Boolean).slice(0, 5)
+    : profile.locations;
   const icps = (profile.icps ?? []).filter((i) => products.includes(i.product));
   const buyers = input.buyer
     ? [input.buyer]

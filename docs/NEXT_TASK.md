@@ -317,3 +317,9 @@ RELEASED 2026-12-15 as `dpl_QmyP9zLU2GgmPoqQ6aphpxc5sjrT` (commit `d348d37`), al
 - DONE (browser acceptance 9/9, isolated tenant + real worker): gov-only no-enqueue, queued-while-offline, duplicate reuse, cross-tenant 404, completion with 18/20 records qualified into run `27e026a5` (job `d84a6e00`, ResearchRun `c33c8077`, release 2026-11-18.0), pending human review, reopen without duplicate, UI cancellation. Existing Smart Discovery browser suite regression 13/13 (feed + TED preserved).
 - Validation: type-check; 459 unit tests (449 baseline + 10 new); 13 TiDB integration tests; build 58/58 pages. Spend INR 0.
 - NOT deployed. Next: Task 4 full category/location mapping. Report: docs/OVERTURE_SMART_DISCOVERY_ACCEPTANCE_REPORT.md.
+
+## Master directive execution (2026-12-15)
+
+- Canonical tracker: `docs/MASTER_COMPLETION_TRACKER.md` (M01-M30 statuses with evidence). M01 LIVE_VERIFIED (Task 3, commit `5a959e0`).
+- M02 DONE (live-verified): dynamic planning expanded - all-10-industry Overture category matrix, 39 curated city boxes including international, multi-location bounded plans (max 3 jobs, domestic home-country filter), qualification engine now splits comma-separated target locations. Browser suite 10/10 including Noida+Delhi multi-location merge and UI cancellation (PATCH 200). 463 unit tests.
+- NEXT TASK: M08 UK Contracts Finder connector (verify official OCDS API live, integrate into Smart orchestration).

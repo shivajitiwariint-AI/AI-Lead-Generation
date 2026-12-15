@@ -104,6 +104,8 @@ export async function runSmartDiscovery(params: {
   opportunityTypes?: OpportunityType[];
   /** Async Overture job enqueued for this search (merged later, see below). */
   overtureJobId?: string | null;
+  /** Bounded multi-location Overture jobs (max 3), first mirrors overtureJobId. */
+  overtureJobIds?: string[];
   now?: Date;
 }): Promise<SmartRunResult> {
   const { tenantId, actorId, profile, icps, input, feeds } = params;
@@ -138,6 +140,7 @@ export async function runSmartDiscovery(params: {
         marketScope: params.marketScope ?? "domestic",
         opportunityTypes: params.opportunityTypes ?? [],
         overtureJobId: params.overtureJobId ?? null,
+        overtureJobIds: [...(params.overtureJobIds ?? [])].sort(),
         entries: entries.map((entry) => entry.url).sort(),
         feeds: feeds.map((feed) => feed.url).sort(),
       })
@@ -358,6 +361,9 @@ export async function runSmartDiscovery(params: {
       marketScope: params.marketScope ?? "domestic",
       opportunityTypes: params.opportunityTypes ?? [],
       ...(params.overtureJobId ? { overture: { jobId: params.overtureJobId } } : {}),
+      ...((params.overtureJobIds?.length ?? 0) > 0
+        ? { overtureJobs: params.overtureJobIds!.map((jobId) => ({ jobId })) }
+        : {}),
       stats: assembled.stats,
       rejected,
       duplicates: assembled.duplicates,
@@ -472,17 +478,20 @@ export async function mergeOvertureIntoSmartRun(params: {
   if (criteria.version !== profile.version) {
     return { ok: false, status: 409, message: "The approved discovery profile changed. Search again." };
   }
-  const already = smart.overture;
-  if (already?.jobId === overtureJobId && already?.mergedAt) {
+  const alreadyEntry =
+    (Array.isArray(smart.overtureJobs) ? smart.overtureJobs : []).find(
+      (entry: any) => entry?.jobId === overtureJobId
+    ) ?? (smart.overture?.jobId === overtureJobId ? smart.overture : null);
+  if (alreadyEntry?.mergedAt) {
     return {
       ok: true,
       alreadyMerged: true,
-      added: Number(already.candidates ?? 0),
-      rejected: Number(already.rejected ?? 0),
-      duplicates: Number(already.duplicates ?? 0),
-      records: Number(already.records ?? 0),
-      datasetRelease: already.datasetRelease ?? null,
-      attribution: already.attribution ?? null,
+      added: Number(alreadyEntry.candidates ?? 0),
+      rejected: Number(alreadyEntry.rejected ?? 0),
+      duplicates: Number(alreadyEntry.duplicates ?? 0),
+      records: Number(alreadyEntry.records ?? 0),
+      datasetRelease: alreadyEntry.datasetRelease ?? null,
+      attribution: alreadyEntry.attribution ?? null,
       warnings: [],
     };
   }
@@ -569,7 +578,11 @@ export async function mergeOvertureIntoSmartRun(params: {
     if (!fresh) return { merged: false as const };
     const freshCriteria = (fresh.criteria ?? {}) as Record<string, any>;
     const freshSmart = freshCriteria.smart as Record<string, any>;
-    if (freshSmart?.overture?.jobId === overtureJobId && freshSmart?.overture?.mergedAt) {
+    if (
+      (freshSmart?.overture?.jobId === overtureJobId && freshSmart?.overture?.mergedAt) ||
+      (Array.isArray(freshSmart?.overtureJobs) &&
+        freshSmart.overtureJobs.some((e: any) => e?.jobId === overtureJobId && e?.mergedAt))
+    ) {
       return { merged: true as const, already: true as const };
     }
     const freshResults = Array.isArray(fresh.results) ? (fresh.results as Array<Record<string, any>>) : [];
@@ -598,6 +611,25 @@ export async function mergeOvertureIntoSmartRun(params: {
         (item) => item.reviewStatus === "approved" || item.reviewStatus === "in_crm"
       ).length,
     };
+    const mergedEntry = {
+      jobId: overtureJobId,
+      researchRunId: overtureRun.id,
+      mergedAt: now.toISOString(),
+      records: rawRecords.length,
+      candidates: newCandidates.length,
+      rejected: assembled.rejected.length + preRejected.length,
+      duplicates: assembled.duplicates.length,
+      datasetRelease,
+      attribution,
+    };
+    const priorJobs: Array<Record<string, any>> = Array.isArray(freshSmart.overtureJobs) && freshSmart.overtureJobs.length
+      ? freshSmart.overtureJobs
+      : freshSmart.overture?.jobId
+        ? [{ jobId: freshSmart.overture.jobId }]
+        : [];
+    const overtureJobsList = priorJobs.some((e) => e.jobId === overtureJobId)
+      ? priorJobs.map((e) => (e.jobId === overtureJobId ? { ...e, ...mergedEntry } : e))
+      : [...priorJobs, mergedEntry];
     const nextCriteria = {
       ...freshCriteria,
       diagnostics: { ...(freshCriteria.diagnostics ?? {}), rejected: rejectedCounts },
@@ -611,17 +643,8 @@ export async function mergeOvertureIntoSmartRun(params: {
           overtureRecords: rawRecords.length,
           overtureCandidates: newCandidates.length,
         },
-        overture: {
-          jobId: overtureJobId,
-          researchRunId: overtureRun.id,
-          mergedAt: now.toISOString(),
-          records: rawRecords.length,
-          candidates: newCandidates.length,
-          rejected: assembled.rejected.length + preRejected.length,
-          duplicates: assembled.duplicates.length,
-          datasetRelease,
-          attribution,
-        },
+        overture: overtureJobsList[0] ?? mergedEntry,
+        overtureJobs: overtureJobsList,
       },
     };
     await tx.researchRun.update({

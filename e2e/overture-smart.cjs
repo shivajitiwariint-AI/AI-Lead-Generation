@@ -328,24 +328,102 @@ async function prepareFixture() {
       await shot("07-reopened-run");
     });
 
-    await step("Cancellation via the UI panel cancels a newly queued job", async () => {
-      await page.selectOption("#smart-limit", "5");
+    await step("Multi-location search (Noida + Delhi) enqueues bounded jobs and merges both", async () => {
+      await page.fill("#smart-location", "Noida, Delhi");
       await page.click("#smart-find");
-      const panel = page.locator("[data-testid=overture-status]");
       await page.waitForFunction(
-        (oldId) => {
-          const el = document.querySelector("[data-testid=overture-status]");
-          return el && el.getAttribute("data-job-id") !== oldId;
-        },
-        mainJobId,
+        () => document.querySelectorAll("[data-testid=overture-status]").length >= 2,
+        undefined,
         { timeout: 90000 }
       );
-      await page.locator("[data-testid=overture-cancel]").click({ timeout: 15000 });
+      const ids = await page.locator("[data-testid=overture-status]").evaluateAll((els) =>
+        els.map((el) => el.getAttribute("data-job-id"))
+      );
+      assert.equal(new Set(ids).size, ids.length);
       await page.waitForFunction(
-        () => document.querySelector("[data-testid=overture-status]")?.getAttribute("data-overture-status") === "cancelled",
+        () =>
+          Array.from(document.querySelectorAll("[data-testid=overture-status]")).every(
+            (el) => el.getAttribute("data-overture-status") === "completed"
+          ),
         undefined,
+        { timeout: 600000 }
+      );
+      await page.locator('[data-source="overture_places"][data-smart-candidate]').first().waitFor({ timeout: 120000 });
+      await shot("07b-multi-location");
+    });
+
+    await step("Cancellation via the UI panel cancels a newly queued job", async () => {
+      // Deterministic: kill every worker loop so the new jobs stay queued,
+      // use fresh locations (Delhi + Mumbai) so no completed job is reused,
+      // then cancel through the panel (running-job cancellation is covered
+      // by the Task 2 API acceptance).
+      killStrayWorkers();
+      stopWorker();
+      worker = null;
+      const patchLog = [];
+      const onResp = (res) => {
+        if (res.url().includes("/overture-jobs/") && res.request().method() === "PATCH") {
+          patchLog.push(`${res.status()} ${res.url().split("/overture-jobs/")[1]}`);
+        }
+      };
+      page.on("response", onResp);
+      await page.fill("#smart-location", "Delhi, Mumbai");
+      await page.selectOption("#smart-limit", "5");
+      const beforeIds = await page.evaluate(() =>
+        Array.from(document.querySelectorAll("[data-testid=overture-status]")).map((el) =>
+          el.getAttribute("data-job-id")
+        )
+      );
+      await page.click("#smart-find");
+      await page.waitForFunction(
+        (before) =>
+          Array.from(document.querySelectorAll("[data-testid=overture-status]")).some(
+            (el) =>
+              el.getAttribute("data-overture-status") === "pending" &&
+              !before.includes(el.getAttribute("data-job-id"))
+          ),
+        beforeIds,
+        { timeout: 90000 }
+      );
+      const firstJobId = await page.evaluate((before) => {
+        const el = Array.from(document.querySelectorAll("[data-testid=overture-status]")).find(
+          (node) =>
+            node.getAttribute("data-overture-status") === "pending" &&
+            !before.includes(node.getAttribute("data-job-id"))
+        );
+        return el?.getAttribute("data-job-id");
+      }, beforeIds);
+      assert.ok(firstJobId);
+      await page.locator(`[data-job-id="${firstJobId}"] [data-testid=overture-cancel]`).click({ timeout: 15000 });
+      // The panel re-renders every second while queued; if the first click
+      // raced a re-render, click the live button once more via the DOM.
+      await page.waitForTimeout(4000);
+      const afterFirstClick = await page.evaluate(async (id) => {
+        const res = await fetch(`/api/v1/research/overture-jobs/${id}`);
+        const json = await res.json().catch(() => null);
+        return json?.status;
+      }, firstJobId);
+      if (afterFirstClick !== "cancelled" && afterFirstClick !== "expired") {
+        await page.evaluate((id) => {
+          document.querySelector(`[data-job-id="${id}"] [data-testid=overture-cancel]`)?.click();
+        }, firstJobId);
+      }
+      await page.waitForFunction(
+        async (id) => {
+          const res = await fetch(`/api/v1/research/overture-jobs/${id}`);
+          const json = await res.json().catch(() => null);
+          return json?.status === "cancelled" || json?.status === "expired";
+        },
+        firstJobId,
         { timeout: 60000 }
       );
+      const apiStatus = await page.evaluate(async (id) => {
+        const res = await fetch(`/api/v1/research/overture-jobs/${id}`);
+        return (await res.json().catch(() => null))?.status;
+      }, firstJobId);
+      page.off("response", onResp);
+      console.log("cancel diagnostics: firstJobId", firstJobId, "patchLog", patchLog.join(" | "), "afterFirstClick", afterFirstClick, "apiStatus", apiStatus);
+      assert.equal(apiStatus, "cancelled");
       await shot("08-cancelled");
     });
 

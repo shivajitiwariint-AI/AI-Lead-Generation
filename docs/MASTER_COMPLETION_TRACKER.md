@@ -1,0 +1,53 @@
+# Master Completion Tracker
+
+Created: 2026-12-15 (Master Execution Directive)
+Baseline verified at creation: HEAD `5a959e0` = `origin/main`; production
+`7160461` (`dpl_D2JaYnR4ecUToyChmFn6LrXDCYiQ`). Unit baseline 459 passed
+(after Task 3), TiDB integration 13/13, build 58/58.
+
+Statuses: NOT_STARTED · IN_PROGRESS · IMPLEMENTED · TESTED · LIVE_VERIFIED ·
+DEPLOYED · BLOCKED_EXTERNAL · FAILED_VALIDATION. A milestone is only marked
+at the highest status its acceptance evidence actually supports.
+
+| ID | Milestone | Status | Evidence / next executable task |
+|---|---|---|---|
+| M01 | Overture Smart Discovery integration | **LIVE_VERIFIED** | Task 3 (`5a959e0`): browser 9/9 on isolated tenant with real worker; job `d84a6e00…`, 18 inferred candidates in run `27e026a5…`. Report: `docs/OVERTURE_SMART_DISCOVERY_ACCEPTANCE_REPORT.md`. Not deployed. |
+| M02 | Dynamic ICP/industry/geographic planning | **LIVE_VERIFIED** | Expanded planner: all-10-industry category matrix (9 structured industries mapped, custom unfiltered), 39 curated city boxes incl. international (London/US/AU/AE/SG/DE/NL…), multi-location bounded plans (≤3 jobs, mention order, domestic home-country filter), engine location-list split fix. Browser multi-location step (Noida+Delhi) merges both. Report §M02 in tracker log below. |
+| M03 | Local Lighthouse website intelligence | **NOT_STARTED** | Next after M02/M08: `website.lighthouse` local-worker job + probe script + API + UI analyze action. |
+| M04 | Local Ollama business intelligence | **IMPLEMENTED** (partial verification) | Grounded extraction + lead prompts exist and ran live in Task 2 acceptance (`qwen2.5:3b`, run `connected`). Structured per-candidate BI panel not yet surfaced in Smart UI. Next: verify structured analysis in discovery workflow. |
+| M05 | Company business setup completion | **IMPLEMENTED** | AI Business Setup preview/apply verified in browser suites (13/13 regression). Field-label grouping audit remains. |
+| M06 | ICP functionality completion | **IMPLEMENTED** | CRUD/version/approval/products verified by suites + integration tests (13/13). AI suggestions exist in setup flow; never auto-approved. |
+| M07 | Direct business discovery | **IMPLEMENTED** (domestic live) | Overture direct prospects live-verified domestic (Task 3). International direct = M27. |
+| M08 | UK Contracts Finder | **NOT_STARTED** (this session next) | Registry entry `documented_not_integrated`. Next: verify official OCDS API live, implement connector like TED, integrate into Smart orchestration. |
+| M09 | UK Find a Tender | **NOT_STARTED** | Registry `documented_not_integrated`. Next: official releases API connector + CF dedupe. |
+| M10 | CanadaBuys | **NOT_STARTED** | Registry `documented_not_integrated`. Next: verify official dataset/API access; implement or BLOCKED_EXTERNAL with guide. |
+| M11 | Indian gov procurement (GeM/CPPP/states/NICSI/PSU) | **BLOCKED_EXTERNAL** (evaluation pending) | No documented open API for these uses; needs written authorization. Owner guide: `docs/OWNER_EXTERNAL_DEPENDENCIES.md`. Manual import exists (evidence/CSV). |
+| M12 | Additional intl procurement (TED/SAM/AusTender/GeBIZ/UAE) | **IMPLEMENTED** (TED only) | TED live-verified + in main workflow. SAM.gov needs API key (owner), AusTender/GeBIZ/UAE not integrated - see owner deps. |
+| M13 | Freelance marketplaces | **BLOCKED_EXTERNAL** | Upwork/Freelancer need owner OAuth/app approval; others manual-only. No scraping. Setup guide in owner deps. |
+| M14 | Job portals / remote contracts | **BLOCKED_EXTERNAL** | No permitted automated access verified (LinkedIn prohibited; others partner/manual). Vacancies never treated as requirements. |
+| M15 | Corporate procurement / private RFP | **IMPLEMENTED** (partial) | Authorized feeds + inbound + manual evidence paths exist and are Smart-integrated; no open corporate portal API is available without owner authorization. |
+| M16 | Runtime source registry completion | **IMPLEMENTED** (extension in progress) | 30+ sources with honest statuses; overture workerOnline/lastRetrieval layered. Next: retention/AI-processing/worker fields per source. |
+| M17 | AI agent instructions completion | **IMPLEMENTED** (documentation + partial runtime) | `docs/AI_AGENT_INSTRUCTIONS_AND_ASSIGNMENTS.md`; business-context resolver consumed by Smart planning. Next: per-agent contract table + runtime usage audit. |
+| M18 | Qualification & ranking completion | **TESTED** | Existing engine reused everywhere; stop-word fix, unknown-industry handling, threshold preservation all unit-tested (459). |
+| M19 | Unified Smart Discovery completion | **LIVE_VERIFIED** (domestic) | Simplified workflow + multi-source orchestration + overture async merge; browser suites 9/9 + 13/13. International live = M27. |
+| M20 | Proposal preparation API/UI | **IMPLEMENTED** (engine only) | `lib/ai/proposal.ts` unit-tested (4 tests). Next: authorized API + review-panel UI. |
+| M21 | CRM integration lifecycle | **TESTED** | Discovery→review→approve→CRM accept verified in browser suites; dedupe + provenance preserved. No auto-import. |
+| M22 | Email & follow-up workflow | **IMPLEMENTED** (not live-verified) | Existing SMTP/draft/approval code + tests. Live send needs owner mailbox + authorized test recipient (owner deps). |
+| M23 | Security & multi-tenant regression | **TESTED** | Tenant/RBAC/subscription/ICP/SSRF/job controls exercised across suites (459 unit, 13 integration, browser cross-tenant 404s). |
+| M24 | Cost & resource management | **IMPLEMENTED** | INR 0 additional spend; quotas, bounded retries/timeouts/concurrency, dedupe, offline handling implemented. Local electricity/bandwidth excluded honestly. |
+| M25 | Local worker owner setup | **IMPLEMENTED** | `docs/OVERTURE_WORKER_IMPLEMENTATION_REPORT.md` §4 + worker scripts; unified `node scripts/worker-local.js`. Next: extend setup doc with Lighthouse (M03). |
+| M26 | Domestic business acceptance | **LIVE_VERIFIED** (Noida website-dev ICP) | Task 3 browser run: 18 inferred prospects, human review gate, proposal/email-draft steps are M20/M22 (engine-level tested). Other Medhavya product lines need owner-approved ICPs/catalogue prices. |
+| M27 | International business acceptance | **NOT_STARTED** | Next executable: live Overture job for an approved international city (e.g. London) via API+worker after M02 international boxes; procurement intl depends on M08-M12. |
+| M28 | End-to-end business acceptance | **IN_PROGRESS** | Discovery→review→CRM proven in browser; proposal/email-draft UI steps pending M20/M22. |
+| M29 | Final regression | **TESTED** (per-milestone) | Full suite re-run at each commit; final consolidated run before M30. |
+| M30 | Final release & deployment | **BLOCKED_EXTERNAL** (owner approval) | Production still `7160461`. Do not deploy without explicit owner approval; rollback target `dpl_DuKs6c8ExY8E2kfBppHvnnKfTh7v`. |
+
+## Session log
+
+- 2026-12-15: Tracker created under Master Execution Directive. Verified
+  HEAD `5a959e0` (M01 complete, LIVE_VERIFIED). Resuming at M02.
+- 2026-12-15 (M02): planner expansion + multi-job UI/server + engine
+  location-list fix; unit 463 passed; browser suite 10/10 incl.
+  multi-location (Noida+Delhi merged, UI cancel PATCH 200). Commit follows.
+- Next executable task: **M08** - verify UK Contracts Finder official OCDS
+  API live, implement connector in Smart orchestration, live acceptance.

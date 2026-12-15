@@ -1,6 +1,6 @@
 {
   "base": "http://127.0.0.1:3100",
-  "ranAt": "2026-12-15T12:43:40.097Z",
+  "ranAt": "2026-12-15T14:23:38.809Z",
   "steps": [
     {
       "name": "Select approved website-development ICP; Noida location defaults; Domestic market",
@@ -35,9 +35,13 @@
       "status": "passed"
     },
     {
+      "name": "Multi-location search (Noida + Delhi) enqueues bounded jobs and merges both",
+      "status": "passed"
+    },
+    {
       "name": "Cancellation via the UI panel cancels a newly queued job",
       "status": "passed"
     }
   ],
-  "mainJobId": "d84a6e00-82e6-462d-a163-d760ca3a1bc2"
+  "mainJobId": "f3af339f-6e60-4950-8e6c-ce94bec6d171"
 }

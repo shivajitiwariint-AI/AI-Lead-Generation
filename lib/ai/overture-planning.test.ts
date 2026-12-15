@@ -3,7 +3,9 @@ import {
   overtureCategoriesForHints,
   overturePermittedForTypes,
   planOvertureJob,
+  planOvertureJobs,
   resolveKnownLocation,
+  resolveKnownLocations,
 } from "./overture-planning";
 import { draftFromOvertureRecord, missingForApproval } from "./smart-discovery";
 
@@ -100,6 +102,86 @@ describe("overture planning gates", () => {
     ]);
     expect(overtureCategoriesForHints(["erp"])).toContain("software_development");
     expect(overtureCategoriesForHints(["underwater basket weaving"])).toEqual([]);
+  });
+
+  it("maps all nine structured industries to non-empty categories", () => {
+    const industries = [
+      "softwareit",
+      "realestate",
+      "retailwholesale",
+      "education",
+      "healthcare",
+      "travelhospitality",
+      "financeinsurance",
+      "professionalservices",
+      "manufacturingb2b",
+    ];
+    for (const industry of industries) {
+      const categories = overtureCategoriesForHints([industry]);
+      expect(categories.length, industry).toBeGreaterThan(0);
+      expect(categories.some((c) => c.includes("software_development") || c.length > 3)).toBe(true);
+    }
+    // Custom stays deliberately unfiltered.
+    expect(overtureCategoriesForHints(["custom"])).toEqual([]);
+    expect(overtureCategoriesForHints(["manufacturingb2b"])).toEqual(["manufacturer"]);
+    expect(overtureCategoriesForHints(["travelhospitality"])).toContain("hotel");
+  });
+
+  it("resolves international cities with correct countries", () => {
+    expect(resolveKnownLocation(["London"])?.country).toBe("GB");
+    expect(resolveKnownLocation(["New York"])?.country).toBe("US");
+    expect(resolveKnownLocation(["Dubai"])?.country).toBe("AE");
+    expect(resolveKnownLocation(["Singapore"])?.country).toBe("SG");
+    const both = planOvertureJob({
+      locationText: "London",
+      icpIds: ["i1"],
+      marketScope: "both",
+      opportunityTypes: ["direct"],
+      limit: 10,
+    });
+    expect(both.ok).toBe(true);
+    if (both.ok) expect(both.plan.country).toBe("GB");
+    const domesticMismatch = planOvertureJob({
+      locationText: "London",
+      icpIds: ["i1"],
+      marketScope: "domestic",
+      homeCountry: "IN",
+      opportunityTypes: ["direct"],
+      limit: 10,
+    });
+    expect(domesticMismatch.ok).toBe(false);
+  });
+
+  it("plans multiple bounded locations in mention order, capped at three", () => {
+    const resolved = resolveKnownLocations(["Delhi and Noida and Mumbai and Pune"]);
+    expect(resolved.map((r) => r.label)).toEqual(["Delhi", "Noida", "Mumbai"]);
+    const result = planOvertureJobs({
+      locationText: "Noida, Delhi",
+      icpIds: ["i1"],
+      products: ["Website Development"],
+      keywords: ["website"],
+      marketScope: "domestic",
+      opportunityTypes: ["direct"],
+      limit: 20,
+    });
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.plans.map((p) => p.matchedLocation)).toEqual(["Noida", "Delhi"]);
+      expect(new Set(result.plans.map((p) => p.planKey)).size).toBe(2);
+    }
+  });
+
+  it("filters domestic multi-location plans to the home country", () => {
+    const result = planOvertureJobs({
+      locationText: "Noida, London",
+      icpIds: ["i1"],
+      marketScope: "domestic",
+      homeCountry: "IN",
+      opportunityTypes: ["all"],
+      limit: 10,
+    });
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.plans.map((p) => p.matchedLocation)).toEqual(["Noida"]);
   });
 });
 
