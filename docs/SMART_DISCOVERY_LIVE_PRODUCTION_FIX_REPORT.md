@@ -2,7 +2,7 @@
 
 Date: 2026-12-15
 Scope: live production investigation of the reported "missing organization" failure, source-quality assessment, and confirmed pipeline fixes
-Status: Corrective fix prepared and validated locally; **not deployed**
+Status: Corrective fix released to production as `dpl_Ca5pVSpePuMmY79g4FzeP9LM1RCq` (commit `c21d76c`)
 
 ## 1. Executive summary
 
@@ -129,10 +129,11 @@ Browser artifacts: `docs/SMART_DISCOVERY_BROWSER_RESULTS.json`, `docs/smart-disc
 
 ## 10. Release status and rollback
 
-- Current production deployment: `dpl_7qjUzQt8rHsAGY18QUjhpwEuAv9r` (commit `ede3afe`).
-- If this new fix is approved for release, its rollback target is `dpl_7qjUzQt8rHsAGY18QUjhpwEuAv9r`.
+- Released 2026-12-15: `dpl_Ca5pVSpePuMmY79g4FzeP9LM1RCq` (READY, production), commit `c21d76c`, aliased to `https://ai-lead-generation-lac.vercel.app`.
+- Rollback target: `dpl_7qjUzQt8rHsAGY18QUjhpwEuAv9r` (commit `ede3afe`).
 - No migration or configuration change is involved.
-- Not deployed yet: the corrective release will be deployed only after owner approval.
+- Post-deployment smoke tests: `/api/health` 200 (`version: c21d76c`), `/api/ready` 200 (`database: ok`, 10 ms), `/research` 307 to sign-in, `/auth/signin` 200, unauthenticated `/api/v1/research/discovery` 401 JSON.
+- Existing ICP profiles, authorized feeds, products, evidence records and production data were not modified.
 
 ## 11. Owner actions
 
