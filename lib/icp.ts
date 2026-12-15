@@ -246,6 +246,7 @@ export function generateIcpQueries(params: {
 
 export interface IcpSearchMergeInput {
   id: string;
+  name?: string;
   version: number;
   targetIndustries: string[];
   locations?: IcpRecord["locations"];

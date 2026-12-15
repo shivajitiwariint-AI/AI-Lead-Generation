@@ -36,6 +36,7 @@ import {
   runSmartDiscovery,
 } from "@/lib/ai/smart-discovery-run";
 import { validateHttpsUrl } from "@/lib/ai/safe-url";
+import { resolveBusinessContext } from "@/lib/business-context";
 
 export const dynamic = "force-dynamic";
 const id = z.string().min(1).max(36);
@@ -120,7 +121,7 @@ async function loadApprovedIcps(
     prisma.idealCustomerProfile.findMany({
       where: { tenantId, id: { in: ids }, status: "approved" },
       select: {
-        id: true, version: true, targetIndustries: true, locations: true,
+        id: true, name: true, version: true, targetIndustries: true, locations: true,
         positiveKeywords: true, negativeKeywords: true, scoreThreshold: true,
       },
     }),
@@ -132,6 +133,7 @@ async function loadApprovedIcps(
   if (rows.length !== ids.length) return null;
   return rows.map((row) => ({
     id: row.id,
+    name: row.name,
     version: row.version,
     targetIndustries: Array.isArray(row.targetIndustries) ? row.targetIndustries.map(String) : [],
     locations: Array.isArray(row.locations) ? (row.locations as any[]) : [],
@@ -591,6 +593,29 @@ export async function POST(req: Request) {
       const feeds = feedRows.flatMap((feed) =>
         feed.url ? [{ id: feed.id, name: feed.name, url: feed.url }] : []
       );
+      const businessContext = resolveBusinessContext({
+        company,
+        icps: icps.map((icp) => ({
+          id: icp.id,
+          name: icp.name ?? "Approved ICP",
+          version: icp.version,
+          status: "approved",
+          targetIndustries: icp.targetIndustries ?? [],
+          locations: icp.locations ?? [],
+          positiveKeywords: icp.positiveKeywords ?? [],
+          negativeKeywords: icp.negativeKeywords ?? [],
+          products: icp.products ?? [],
+          scoreThreshold: icp.scoreThreshold ?? null,
+          companySize: null,
+        })),
+        sources: feeds.map((feed) => ({
+          id: feed.id,
+          name: feed.name,
+          sourceType: "discovery_feed",
+          approved: true,
+          url: feed.url,
+        })),
+      });
       try {
         const result = await runSmartDiscovery({
           tenantId,
@@ -600,6 +625,7 @@ export async function POST(req: Request) {
           input: { icpIds: body.icpIds, location: body.location, limit: body.limit },
           entries: body.entries,
           feeds,
+          planningSignals: businessContext.planningSignals,
         });
         await audit(result.runId);
         return json(result);

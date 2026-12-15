@@ -153,6 +153,9 @@ export const searchInput = z.object({
   buyer: z.string().trim().max(100),
   location: z.string().trim().max(120),
   keywords: terms,
+  // Extra signals used to shape source-specific queries. They never relax the
+  // hard keyword filter (that stays `keywords`).
+  planningSignals: terms.optional(),
   exclude: terms,
   limit: z.number().int().min(1).max(20),
   minimum: z.number().min(0).max(100),
@@ -246,6 +249,7 @@ export function planSearch(profile: Strategy, input: Search) {
       : profile.buyers;
   const signals = [
     ...input.keywords,
+    ...(input.planningSignals ?? []),
     ...icps.flatMap((i) => i.keywords),
     ...profile.keywords,
     ...profile.template.signals,
@@ -307,6 +311,22 @@ export function planSearch(profile: Strategy, input: Search) {
 }
 export const normalize = (value: string) =>
   value.normalize("NFKC").toLowerCase().replace(new RegExp("[^\\p{L}\\p{N}]+", "gu"), " ").trim();
+/**
+ * Words that carry no product meaning. Without this, a product such as
+ * "Custom CRM and ERP" matched every source containing the word "and".
+ */
+const PRODUCT_STOP_WORDS = new Set([
+  "and", "the", "for", "with", "from", "into", "your", "our", "that", "this", "these", "those",
+  "are", "was", "were", "has", "have", "had", "not", "but", "all", "any", "can", "will", "per",
+  "via", "using", "use", "used", "its", "you", "their", "they", "them", "new", "other", "more",
+  "services", "service", "solutions", "solution", "software", "system", "systems", "product",
+  "products", "platform", "based", "including", "provide", "provides", "provided", "company",
+]);
+export function productTokens(name: string): string[] {
+  return normalize(name)
+    .split(" ")
+    .filter((token) => token.length >= 3 && !PRODUCT_STOP_WORDS.has(token));
+}
 export const companyKey = (value: string) =>
   normalize(value).replace(/\s+(?:pvt |private )?(?:ltd|limited|inc|llc)$/, "");
 export function canonicalUrl(value: string) {
@@ -345,9 +365,7 @@ export function evaluateEvidence(row: EvidenceRow, profile: Strategy, input: Sea
       const excluded = icp?.exclude.some((t) => contains(text, t));
       const buyerFit=(icp?.buyers??profile.buyers).some(b=>contains(row.industry,b));
       const signals=icp?.keywords.filter(t=>contains(text,t))??[];
-      const tokens = normalize(offer.name)
-        .split(" ")
-        .filter((t) => t.length >= 3 && contains(text, t));
+      const tokens = productTokens(offer.name).filter((token) => contains(text, token));
       return {
         product: offer.name,buyerFit,signals,
         matches: Array.from(new Set([...matches, ...tokens])),

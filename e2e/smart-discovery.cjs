@@ -289,6 +289,21 @@ const FIXTURE_ENTRIES = [
       await shot("11-feed-revoked");
     });
 
+    await step("AI Business Setup suggests missing context and applies it for review", async () => {
+      await page.goto(`${BASE}/company`, { waitUntil: "domcontentloaded" });
+      await page.getByText("Business context completeness").waitFor({ timeout: 30000 });
+      await page.getByRole("button", { name: /AI Business Setup/ }).click();
+      const apply = page.getByRole("button", { name: "Apply selected to form" });
+      await apply.waitFor({ timeout: 30000 });
+      await apply.click();
+      await page.getByText(/Applied to the form/).waitFor({ timeout: 10000 });
+      const locations = page.locator('input[placeholder="India, UAE, UK"]');
+      assert.match(await locations.inputValue(), /Noida/);
+      const segments = page.locator('input[placeholder="SMEs, Enterprise, Agencies"]');
+      assert.match(await segments.inputValue(), /Manufacturing/i);
+      await shot("12-business-setup-suggestions");
+    });
+
     fs.writeFileSync(
       RESULTS,
       JSON.stringify({ base: BASE, ranAt: new Date().toISOString(), steps: STEPS }, null, 2)

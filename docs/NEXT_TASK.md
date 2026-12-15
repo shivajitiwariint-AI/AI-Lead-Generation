@@ -221,3 +221,25 @@ Next queued items:
 - FIXED from live data: the "Buyer · Country · Sector · Closes date" description format is now parsed for organization and closing date; all 50 live entries extract both. Rejected-entry diagnostics now include score, product, extraction method, reasons and source link; the dashboard labels a previous run when a new attempt did not complete.
 - Validation: type-check; 403 unit tests (1 opt-in skipped); 13 TiDB integration tests; build 58/58 pages; Smart browser 11/11. Report: docs/SMART_DISCOVERY_LIVE_PRODUCTION_FIX_REPORT.md.
 - RELEASED 2026-12-15 as `dpl_Ca5pVSpePuMmY79g4FzeP9LM1RCq` (commit `c21d76c`), aliased to https://ai-lead-generation-lac.vercel.app; rollback target `dpl_7qjUzQt8rHsAGY18QUjhpwEuAv9r`. No migration or configuration change. Smoke tests: health 200 (`c21d76c`), ready 200 (`database ok`), `/research` 307 to sign-in, unauthenticated discovery API 401 JSON.
+
+## Business discovery completeness - milestone 1 (2026-12-15)
+
+Completed this milestone:
+- Unified business context resolver (`lib/business-context.ts`) combining company profile, industry, website, description, target segments/locations/sizes, catalogue, services, properties, sales objectives, approved ICPs, authorized sources and derived policies (markets, delivery, contract types, currencies, languages, remote). Read-only API: `GET/POST /api/v1/business-context`.
+- Deterministic business setup suggestions (`lib/business-suggestions.ts`) previewed on `/company` with a completeness checklist and apply-to-form (nothing saves until the owner presses Save profile). No value is invented; ICP-side suggestions are clearly marked.
+- Smart Discovery now consumes `planningSignals` from the resolver: company context shapes queries but never relaxes the hard keyword filter.
+- Fixed the confirmed product-matching defect: stop words such as "and" no longer count as product matches (`productTokens`), full-phrase matching unchanged.
+
+Validation: type-check; 412 unit tests (1 opt-in Ollama skipped); 13 TiDB integration tests; build 58/58 pages; Smart browser 12/12 (includes the AI Business Setup step); Evidence Auto-Fill 21/21.
+
+Reports: `docs/COMPANY_BUSINESS_CONTEXT_INTEGRATION_REPORT.md`, `docs/DISCOVERY_MATCHING_ACCURACY_REPORT.md`, `docs/AI_AGENT_INSTRUCTIONS_AND_ASSIGNMENTS.md`, `docs/GLOBAL_SOURCE_REGISTRY.md`, `docs/DOMESTIC_INTERNATIONAL_SEARCH_STRATEGY.md`.
+
+Next milestones (not done, in priority order):
+1. Remote delivery vs buyer location (`remote` search flag) and the domestic/international/both + opportunity-type controls in Smart Discovery.
+- 2. Product catalogue card labels/grouping/collapsible UI; optional local-Ollama description polishing with grounding.
+- 3. Route the remaining agents (qualification, email, research, orchestrator) through the business context resolver.
+- 4. Official structured source connectors (TED, Contracts Finder, CanadaBuys, AusTender) and marketplace APIs only after owner authorization; metadata source registry module.
+- 5. Proposal preparation agent and the approved sales workflow.
+- 6. Tender demand-verb recognition ("supply/purchase of") with regression tests, and active-notice vs contract-award classification.
+
+NOT deployed: the latest instruction requires no automatic deployment; the release is ready and the rollback target is `dpl_Ca5pVSpePuMmY79g4FzeP9LM1RCq` if it is approved.

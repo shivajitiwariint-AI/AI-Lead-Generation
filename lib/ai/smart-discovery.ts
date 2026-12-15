@@ -449,7 +449,8 @@ export function draftRow(draft: SmartDraft): EvidenceRow {
 export function buildSmartSearch(
   profile: Strategy,
   icps: IcpSearchMergeInput[],
-  input: SmartInput
+  input: SmartInput,
+  context?: { planningSignals?: string[] }
 ): Search {
   const icpProducts = icps
     .flatMap((icp) => icp.products ?? [])
@@ -472,10 +473,12 @@ export function buildSmartSearch(
     new Set([...icpProducts, ...merged.products.filter((product) => profile.products.includes(product))])
   );
   const threshold = icps.reduce((max, icp) => Math.max(max, Number(icp.scoreThreshold ?? 0)), 0);
+  const planningSignals = Array.from(new Set(context?.planningSignals ?? [])).slice(0, 40);
   return {
     ...merged,
     products: products.length ? products.slice(0, 20) : profile.products,
     minimum: Math.min(100, Math.max(merged.minimum, threshold)),
+    ...(planningSignals.length ? { planningSignals } : {}),
   };
 }
 

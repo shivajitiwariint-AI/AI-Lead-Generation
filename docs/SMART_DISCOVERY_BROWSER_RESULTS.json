@@ -1,6 +1,6 @@
 {
   "base": "http://127.0.0.1:3002",
-  "ranAt": "2026-12-15T03:51:15.949Z",
+  "ranAt": "2026-12-15T04:31:13.420Z",
   "steps": [
     {
       "name": "Smart Discovery is the default experience and Advanced settings starts collapsed",
@@ -44,6 +44,10 @@
     },
     {
       "name": "Feed authorization is revocable",
+      "status": "passed"
+    },
+    {
+      "name": "AI Business Setup suggests missing context and applies it for review",
       "status": "passed"
     }
   ]

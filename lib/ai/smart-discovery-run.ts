@@ -90,6 +90,7 @@ export async function runSmartDiscovery(params: {
   input: SmartInput;
   entries: SmartFeedEntry[];
   feeds: SmartFeedSource[];
+  planningSignals?: string[];
   now?: Date;
 }): Promise<SmartRunResult> {
   const { tenantId, actorId, profile, icps, input, feeds } = params;
@@ -108,7 +109,9 @@ export async function runSmartDiscovery(params: {
     warnings.push(`Only the first ${MAX_SMART_ENTRIES} feed entries were evaluated.`);
   }
 
-  const search = buildSmartSearch(profile, icps, input);
+  const search = buildSmartSearch(profile, icps, input, {
+    planningSignals: params.planningSignals,
+  });
   const plan = planSearch(profile, search);
   const idempotencyKey = createHash("sha256")
     .update(
