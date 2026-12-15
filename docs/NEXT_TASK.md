@@ -292,3 +292,10 @@ RELEASED 2026-12-15 as `dpl_QmyP9zLU2GgmPoqQ6aphpxc5sjrT` (commit `d348d37`), al
 - NOT DONE: Overture is not yet registered in the runtime source registry or executed by the Smart orchestration (DuckDB is a local Python tool; intended home is the existing local worker). Dynamic ICP-driven category planning, local AI explanation and UK Contracts Finder remain queued.
 - Validation: no application code changed; last validated state 8231ac9 (438 unit tests, build 58/58, 13 integration). Authenticated browser suite not rerun for this milestone.
 - Report: docs/OPEN_DATA_BUSINESS_DISCOVERY_ACCEPTANCE_REPORT.md. Additional spend: INR 0. Nothing deployed.
+
+## Overture local worker connector (2026-12-15)
+
+- DONE: `overture.places` job handler in the existing local worker; `scripts/overture_places.py` connector (validated JSON input, bbox <= 2 degrees, max 20 records, 2 DuckDB threads, 1 GB memory, parameterized SQL, structured errors, organization-level fields only - no emails/phones).
+- DONE (real execution): job `c26c46da-c3c2-4786-8f8e-9c1d189f35d6` completed in the actual worker; tenant-scoped ResearchRun `e0579072-9a01-4c02-8f50-288667fb8e34` with 10 real Noida records, release 2026-11-18.0, provenance meta/CDLA-Permissive-2.0 and attribution. Timeout path verified with a 5 s job that failed cleanly.
+- Validation: type-check; 441 unit tests (1 opt-in skipped); build 58/58 pages.
+- NOT wired into the Smart Discovery UI yet (out of this task's scope) and NOT deployed. Report: docs/OVERTURE_WORKER_IMPLEMENTATION_REPORT.md.

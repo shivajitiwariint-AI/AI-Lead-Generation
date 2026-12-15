@@ -24,10 +24,14 @@
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const { spawn } = require("child_process");
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
 const SYNC_JOB = "ollama.sync_models";
 const INFERENCE_JOB = "ollama.inference";
+const OVERTURE_JOB = "overture.places";
+const OVERTURE_SCRIPT = path.join(__dirname, "overture_places.py");
+const OVERTURE_DEFAULT_TIMEOUT_MS = 90_000;
 const JOB_LEASE_MS = 210_000; // Covers the 180s Ollama timeout plus tag and database reads.
 const PID_FILE = path.join(__dirname, "..", ".worker.pid");
 
@@ -424,6 +428,135 @@ async function main() {
     return cachedWorkerRowId;
   };
 
+  const overtureInput = (payload) => {
+    const box = payload?.bbox;
+    const finite = (value) => typeof value === "number" && Number.isFinite(value);
+    if (!box || ![box.minLon, box.minLat, box.maxLon, box.maxLat].every(finite)) {
+      throw new Error("Overture payload needs a numeric bbox (minLon, minLat, maxLon, maxLat)");
+    }
+    const maxResults = Number(payload.maxResults ?? 20);
+    if (!Number.isInteger(maxResults) || maxResults < 1 || maxResults > 20) {
+      throw new Error("maxResults must be an integer between 1 and 20");
+    }
+    const timeoutMs = Number(payload.timeoutMs ?? OVERTURE_DEFAULT_TIMEOUT_MS);
+    if (!Number.isInteger(timeoutMs) || timeoutMs < 5000 || timeoutMs > 120000) {
+      throw new Error("timeoutMs must be between 5000 and 120000");
+    }
+    return {
+      bbox: { minLon: box.minLon, minLat: box.minLat, maxLon: box.maxLon, maxLat: box.maxLat },
+      country: String(payload.country ?? "").toUpperCase().slice(0, 2),
+      locality: String(payload.locality ?? "").slice(0, 100),
+      categories: Array.isArray(payload.categories) ? payload.categories.map(String).slice(0, 10) : [],
+      maxResults,
+      release: String(payload.release ?? "2026-11-18.0"),
+      timeoutMs,
+    };
+  };
+
+  // Organization-level only: no personal email addresses or phone numbers.
+  const overtureRecords = (records, maxResults) =>
+    (Array.isArray(records) ? records : []).slice(0, maxResults).map((record) => ({
+      sourceRecordId: String(record?.sourceRecordId ?? "").slice(0, 64),
+      name: String(record?.name ?? "").slice(0, 200),
+      category: record?.category ? String(record.category).slice(0, 80) : null,
+      website:
+        typeof record?.website === "string" && /^https?:\/\//i.test(record.website)
+          ? record.website.slice(0, 300)
+          : null,
+      country: record?.country ? String(record.country).slice(0, 2) : null,
+      locality: record?.locality ? String(record.locality).slice(0, 100) : null,
+      region: record?.region ? String(record.region).slice(0, 100) : null,
+      coordinates: record?.coordinates ?? null,
+      confidence: typeof record?.confidence === "number" ? record.confidence : null,
+      provenance: record?.provenance ?? null,
+      datasetRelease: String(record?.datasetRelease ?? "").slice(0, 30),
+      attribution: String(record?.attribution ?? "").slice(0, 300),
+    }));
+
+  const runOverture = async (job, shouldStop = () => false) => {
+    const request = overtureInput(job.payload || {});
+    const startedAt = new Date();
+    const output = await new Promise((resolve, reject) => {
+      // Spawn without a shell: arguments are fixed and the request travels on stdin.
+      const child = spawn(process.env.WORKER_PYTHON || "python", [OVERTURE_SCRIPT], {
+        cwd: path.join(__dirname, ".."),
+        windowsHide: true,
+        stdio: ["pipe", "pipe", "pipe"],
+      });
+      let stdout = "";
+      let stderr = "";
+      let settled = false;
+      const finish = (error, value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        clearInterval(watcher);
+        if (error) reject(error);
+        else resolve(value);
+      };
+      const timer = setTimeout(() => {
+        child.kill();
+        finish(new Error(`Overture query timed out after ${request.timeoutMs}ms`));
+      }, request.timeoutMs);
+      const watcher = setInterval(() => {
+        if (shouldStop()) {
+          child.kill();
+          finish(new Error("Overture job cancelled"));
+        }
+      }, 500);
+      child.stdout.on("data", (chunk) => {
+        if (stdout.length < 4_000_000) stdout += chunk;
+      });
+      child.stderr.on("data", (chunk) => {
+        if (stderr.length < 20_000) stderr += chunk;
+      });
+      child.on("error", (error) => finish(error));
+      child.on("close", (code) => {
+        if (code !== 0) return finish(new Error(`Overture connector exited ${code}: ${stderr.slice(0, 300)}`));
+        let parsed;
+        try {
+          parsed = JSON.parse(stdout);
+        } catch {
+          return finish(new Error("Overture connector returned invalid JSON"));
+        }
+        if (!parsed?.ok) {
+          return finish(
+            new Error(`${parsed?.error?.code ?? "OVERTURE_FAILED"}: ${parsed?.error?.message ?? "unknown error"}`)
+          );
+        }
+        finish(null, {
+          request,
+          records: overtureRecords(parsed.records, request.maxResults),
+          meta: parsed.meta ?? {},
+          startedAt,
+        });
+      });
+      child.stdin.end(JSON.stringify(request));
+    });
+    const run = await prisma.researchRun.create({
+      data: {
+        tenantId: job.tenantId,
+        discoveryType: "overture_places",
+        status: "completed",
+        query: `Overture places ${request.locality || request.country || "bounded bbox"}`.slice(0, 500),
+        startedAt: output.startedAt,
+        completedAt: new Date(),
+        foundCount: output.records.length,
+        createdCount: 0,
+        criteria: {
+          source: "overture_maps",
+          request: output.request,
+          meta: output.meta,
+          jobId: job.id,
+          attribution: "Overture Maps Foundation - Places",
+        },
+        results: output.records,
+      },
+      select: { id: true },
+    });
+    return { status: "completed", runId: run.id, count: output.records.length };
+  };
+
   const processJobs = async (limit = 5) => {
     if (!tenantId) return 0;
     let processed = 0;
@@ -432,7 +565,7 @@ async function main() {
         where: {
           tenantId,
           status: "pending",
-          jobType: { in: [SYNC_JOB, INFERENCE_JOB] },
+          jobType: { in: [SYNC_JOB, INFERENCE_JOB, OVERTURE_JOB] },
           runAt: { lte: new Date() },
         },
         orderBy: { runAt: "asc" },
@@ -456,6 +589,8 @@ async function main() {
         if (job.jobType === SYNC_JOB) {
           const tags = await heartbeat();
           outcome = await syncModels(tags);
+        } else if (job.jobType === OVERTURE_JOB) {
+          outcome = await runOverture(job, () => stopping);
         } else {
           outcome = await runInference(job);
         }

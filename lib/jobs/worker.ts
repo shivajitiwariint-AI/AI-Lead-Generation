@@ -37,6 +37,8 @@ export interface DrainResult {
 }
 
 const AI_JOB_TYPES = new Set(["workflow.run", "ai.workflow", "research.run"]);
+// Executed only by the owner's local worker (Ollama bridge).
+const OVERTURE_PLACES_JOB = "overture.places";
 
 async function claimJob(id: string, leaseMs: number): Promise<boolean> {
   const now = new Date();
@@ -188,7 +190,7 @@ export async function drainJobs(opts?: {
   // applies so a restarted bridge can reclaim interrupted work.
   const where: any = {
     status: "pending", runAt: { lte: now },
-    jobType: { notIn: [OLLAMA_SYNC_JOB, OLLAMA_INFERENCE_JOB] },
+    jobType: { notIn: [OLLAMA_SYNC_JOB, OLLAMA_INFERENCE_JOB, OVERTURE_PLACES_JOB] },
   };
   if (opts?.tenantId) where.tenantId = opts.tenantId;
 
