@@ -252,3 +252,10 @@ RELEASED 2026-12-15 as `dpl_QmyP9zLU2GgmPoqQ6aphpxc5sjrT` (commit `d348d37`), al
 - NOT DONE: marketplace connectors (owner API credentials required), proposal preparation agent, full agent routing through the business context resolver, metadata source registry module.
 - Validation: type-check; 423 unit tests (1 opt-in skipped); 13 TiDB integration tests; build 58/58 pages; Smart browser 12/12.
 - NOT deployed: owner approval required. Report: docs/GLOBAL_BUSINESS_DISCOVERY_COMPLETION_REPORT.md.
+
+## TED release and proposal preparation (2026-12-15)
+
+- RELEASED: EU TED connector deployed 2026-12-15 as `dpl_DuKs6c8ExY8E2kfBppHvnnKfTh7v` from commit `25ec46e`, aliased to https://ai-lead-generation-lac.vercel.app; rollback target `dpl_QmyP9zLU2GgmPoqQ6aphpxc5sjrT`. No migration or config change. Smoke tests: health 200 (`25ec46e`), ready 200 (`database ok`), `/research` 307 to sign-in, unauthenticated TED and discovery APIs 401 JSON. The proposal module (`f91826a`) was committed after this deployment and is NOT part of it; it awaits a separate release.
+- VERIFIED LIMITATION: TED is available through the Sources panel of Smart Discovery, but it is NOT yet wired into the main Find Customers run (its notices are not sent into the smart evaluation pipeline). Notices are displayed for manual review only. This is the next integration milestone.
+- DONE: `lib/ai/proposal.ts` - deterministic proposal preparation from approved catalogue data and one reviewed opportunity (requirement summary, matched capabilities with evidence, solution, scope from catalogue features, eligibility split into source/declared/not established, buyer questions, next action, human-approval disclaimer) with 4 tests.
+- PENDING: additional official procurement sources (Contracts Finder, Find a Tender, CanadaBuys, SAM.gov, AusTender, GeBIZ, GeM/CPPP), runtime source registry module, agent routing through the business context resolver, proposal API/UI, live business acceptance.
