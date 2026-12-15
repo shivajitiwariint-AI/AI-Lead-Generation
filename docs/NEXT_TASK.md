@@ -276,3 +276,11 @@ RELEASED 2026-12-15 as `dpl_QmyP9zLU2GgmPoqQ6aphpxc5sjrT` (commit `d348d37`), al
 - RELEASED: `dpl_D2JaYnR4ecUToyChmFn6LrXDCYiQ` (commit `7160461`) at https://ai-lead-generation-lac.vercel.app; rollback target `dpl_DuKs6c8ExY8E2kfBppHvnnKfTh7v`. No migration or config change. Smoke tests: health 200 (`7160461`), ready 200 (`database ok`), `/research` 307 to sign-in, source-registry/TED/discovery/business-context APIs 401 unauthenticated.
 - Final status and remaining owner dependencies: `docs/FINAL_GLOBAL_BUSINESS_DISCOVERY_ACCEPTANCE_REPORT.md`.
 - NOT DONE: UK Contracts Finder / Find a Tender / CanadaBuys connectors, proposal API and UI, routing all agents through the business context resolver, live authenticated business acceptance.
+
+## Direct business and website discovery (2026-12-15)
+
+- DONE: four business opportunity modes (`lib/ai/opportunity-mode.ts`): explicit buyer requirement, potential business customer, website improvement prospect, international outsourcing opportunity. Shown on the Smart candidate card; a website problem stays a signal, never buying intent. 3 unit tests.
+- AUDITED: Places (not enabled, paid), Apollo/Hunter (paid credits), PageSpeed (needs key), website review/feeds/TED/inbound/CSV (verified, zero cost).
+- Reports: docs/DIRECT_BUSINESS_DISCOVERY_IMPLEMENTATION_REPORT.md, docs/WEBSITE_CUSTOMER_DISCOVERY_ACCEPTANCE_REPORT.md, docs/INTERNATIONAL_PRIVATE_CLIENT_DISCOVERY_REPORT.md.
+- Validation: type-check; 438 unit tests (1 opt-in skipped); production build run for this commit; browser suite not rerun for the label-only change.
+- NOT deployed: subsequent release awaits owner approval. Owner actions: enable Places with budget or provide an authorized directory feed, provide a PageSpeed key, marketplace API credentials.

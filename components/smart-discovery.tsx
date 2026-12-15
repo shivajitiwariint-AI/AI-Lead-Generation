@@ -10,6 +10,7 @@ import { formatIndustry } from "@/lib/industry";
 import { evidenceKinds } from "@/lib/ai/discovery-strategy";
 import { tedNoticesToEntries } from "@/lib/ted";
 import { orchestrateSources } from "@/lib/ai/source-orchestration";
+import { BUSINESS_OPPORTUNITY_LABELS, opportunityMode } from "@/lib/ai/opportunity-mode";
 import type {
   SmartCandidate,
   SmartDraft,
@@ -1005,6 +1006,8 @@ export function SmartDiscovery() {
                 onReview={() => openReview(candidate)}
                 onReject={() => reject(candidate)}
                 onAccept={() => accept(candidate)}
+                remote={marketScope !== "domestic"}
+                targetLocation={location}
               />
             ))}
 
@@ -1024,6 +1027,8 @@ export function SmartDiscovery() {
                 onReview={() => openReview(candidate)}
                 onReject={() => reject(candidate)}
                 onAccept={() => accept(candidate)}
+                remote={marketScope !== "domestic"}
+                targetLocation={location}
               />
             ))}
 
@@ -1273,6 +1278,8 @@ function CandidateCard({
   onReview,
   onReject,
   onAccept,
+  remote,
+  targetLocation,
 }: {
   candidate: SmartCandidate;
   owner: boolean;
@@ -1281,7 +1288,10 @@ function CandidateCard({
   onReview: () => void;
   onReject: () => void;
   onAccept: () => void;
+  remote: boolean;
+  targetLocation: string;
 }) {
+  const mode = opportunityMode(candidate, { remote, targetLocation });
   const product = candidate.rankings?.[0]?.product ?? "No product";
   const matches = candidate.rankings?.[0]?.matches ?? [];
   return (
