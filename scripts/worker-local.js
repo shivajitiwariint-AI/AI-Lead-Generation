@@ -498,12 +498,42 @@ async function main() {
         child.kill();
         finish(new Error(`Overture query timed out after ${request.timeoutMs}ms`));
       }, request.timeoutMs);
-      const watcher = setInterval(() => {
-        if (shouldStop()) {
-          child.kill();
-          finish(new Error("Overture job cancelled"));
+      // Cancellation + heartbeat: the API may cancel a running job in the DB;
+      // poll the row, kill DuckDB when cancelled, and renew the lease while
+      // the bounded query runs.
+      let checking = false;
+      const watcher = setInterval(async () => {
+        if (settled || checking) return;
+        checking = true;
+        try {
+          if (shouldStop()) {
+            child.kill();
+            finish(new Error("Overture job cancelled"));
+            return;
+          }
+          const fresh = await prisma.automationJob.findFirst({
+            where: { id: job.id, tenantId: job.tenantId },
+            select: { status: true },
+          });
+          if (!fresh || fresh.status !== "running") {
+            child.kill();
+            finish(new Error("Overture job cancelled"));
+            return;
+          }
+          await prisma.automationJob.updateMany({
+            where: { id: job.id, status: "running" },
+            data: {
+              heartbeatAt: new Date(),
+              leaseExpiresAt: new Date(Date.now() + JOB_LEASE_MS),
+            },
+          });
+        } catch {
+          // A transient DB read must not abort a bounded query; the job
+          // timeout still bounds execution.
+        } finally {
+          checking = false;
         }
-      }, 500);
+      }, 1000);
       child.stdout.on("data", (chunk) => {
         if (stdout.length < 4_000_000) stdout += chunk;
       });
@@ -590,12 +620,28 @@ async function main() {
           const tags = await heartbeat();
           outcome = await syncModels(tags);
         } else if (job.jobType === OVERTURE_JOB) {
+          const expiresAt = job.payload?.expiresAt;
+          if (typeof expiresAt === "string" && Date.parse(expiresAt) < Date.now()) {
+            await prisma.automationJob.updateMany({
+              where: { id: job.id, status: "running" },
+              data: {
+                status: "cancelled",
+                error: "Job expired before execution",
+                finishedAt: new Date(),
+                leaseExpiresAt: null,
+              },
+            });
+            log(`job ${job.jobType} expired before execution`);
+            continue;
+          }
           outcome = await runOverture(job, () => stopping);
         } else {
           outcome = await runInference(job);
         }
-        await prisma.automationJob.update({
-          where: { id: job.id },
+        // Conditional on still-running: a user cancellation during execution
+        // must never be overwritten back to completed/failed.
+        const done = await prisma.automationJob.updateMany({
+          where: { id: job.id, status: "running" },
           data: {
             status: "completed",
             finishedAt: new Date(),
@@ -603,22 +649,34 @@ async function main() {
             error: null,
           },
         });
-        log(`job ${job.jobType} completed`, outcome.status || "synced");
+        if (done.count === 0) {
+          log(`job ${job.jobType} was cancelled during execution; completion discarded`);
+        } else {
+          log(`job ${job.jobType} completed`, outcome.status || "synced");
+        }
       } catch (err) {
         const message = String(err?.message ?? err).slice(0, 500);
         const attempts = job.attempts + 1;
         const retry = attempts < job.maxAttempts;
-        await prisma.automationJob.update({
+        const fresh = await prisma.automationJob.findUnique({
           where: { id: job.id },
-          data: {
-            status: retry ? "pending" : "failed",
-            runAt: new Date(Date.now() + 15_000),
-            leaseExpiresAt: null,
-            error: message,
-            ...(retry ? {} : { finishedAt: new Date() }),
-          },
+          select: { status: true },
         });
-        log(`job ${job.jobType} ${retry ? "will retry" : "failed"}: ${message}`);
+        if (fresh?.status === "cancelled") {
+          log(`job ${job.jobType} cancelled during execution; failure discarded`);
+        } else {
+          await prisma.automationJob.updateMany({
+            where: { id: job.id, status: "running" },
+            data: {
+              status: retry ? "pending" : "failed",
+              runAt: new Date(Date.now() + 15_000),
+              leaseExpiresAt: null,
+              error: message,
+              ...(!retry ? { finishedAt: new Date() } : {}),
+            },
+          });
+          log(`job ${job.jobType} ${retry ? "will retry" : "failed"}: ${message}`);
+        }
       }
       processed++;
     }

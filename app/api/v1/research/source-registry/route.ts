@@ -9,6 +9,7 @@ import {
   runtimeSourceStates,
   summarizeRegistry,
 } from "@/lib/discovery-source-registry";
+import { getOvertureWorkerAvailability } from "@/lib/overture-jobs";
 
 /**
  * Read-only runtime source registry: static source definitions plus this
@@ -25,7 +26,7 @@ export async function GET() {
   }
   const denied = authorizeTenant(ctx, { module: "research", permission: "leads:read" });
   if (denied) return denied;
-  const [sources, runs] = await Promise.all([
+  const [sources, runs, overtureRuns] = await Promise.all([
     prisma.researchSource.findMany({
       where: { tenantId: ctx.tenantId, sourceType: "discovery_feed" },
       select: { sourceType: true, url: true, approved: true },
@@ -37,12 +38,28 @@ export async function GET() {
       take: 20,
       select: { createdAt: true, criteria: true },
     }),
+    prisma.researchRun.findMany({
+      where: { tenantId: ctx.tenantId, discoveryType: "overture_places" },
+      orderBy: { createdAt: "desc" },
+      take: 20,
+      select: { createdAt: true, criteria: true },
+    }),
   ]);
+  // Connector availability (verified above) is separate from whether this
+  // tenant's local worker is currently online.
+  const runtime = runtimeSourceStates({ sources, runs, overtureRuns });
+  const worker = await getOvertureWorkerAvailability(ctx.tenantId);
+  if (runtime.overture_places) {
+    runtime.overture_places = {
+      ...runtime.overture_places,
+      workerOnline: worker.online,
+    };
+  }
   return NextResponse.json(
     {
       sources: DISCOVERY_SOURCES,
       summary: summarizeRegistry(),
-      runtime: runtimeSourceStates({ sources, runs }),
+      runtime,
     },
     { headers: { "Cache-Control": "no-store" } }
   );

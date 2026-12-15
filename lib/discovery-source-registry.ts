@@ -43,7 +43,8 @@ export type AccessMethod =
   | "webhook"
   | "document_upload"
   | "csv_import"
-  | "manual";
+  | "manual"
+  | "local_worker_open_data";
 
 export type DiscoverySourceDefinition = {
   id: string;
@@ -88,6 +89,32 @@ export const DISCOVERY_SOURCES: DiscoverySourceDefinition[] = [
     termsUrl: "https://ted.europa.eu/en/legal-notice",
     status: "verified",
     limitations: "Open API verified live; notices are displayed for review and are only evaluated by the Smart run when market scope is international or both.",
+  },
+  {
+    id: "overture_places",
+    name: "Overture Maps Places (open data)",
+    website: "https://overturemaps.org",
+    category: "business_directory",
+    countries: ALL,
+    industries: ALL,
+    opportunityTypes: ["direct_customer", "website_prospect"],
+    accessMethod: "local_worker_open_data",
+    capabilities: [
+      "bounded bbox places query",
+      "country and locality filters",
+      "taxonomy category filter",
+      "dataset release, provenance and confidence per record",
+    ],
+    filters: ["bbox (span <= 2 degrees)", "country", "locality", "taxonomy.primary"],
+    pagination: "Bounded single query (max 20 records); no worldwide download",
+    authorization: "none",
+    cost: "free",
+    rateLimit: "Local worker only: max 20 records per query, query timeout <= 120s, jobs expire after 30 minutes queued",
+    attribution: "Overture Maps Foundation - Places (open data; upstream providers Meta, Microsoft; CDLA-Permissive-2.0)",
+    termsUrl: "https://overturemaps.org",
+    status: "verified",
+    limitations:
+      "Connector verified live (release 2026-11-18.0) but executes only on the owner's local worker via DuckDB - connector availability is separate from worker online status. Records are inferred business prospects, never confirmed buying intent, and no personal contact data (emails/phones) is selected.",
   },
   {
     id: "authorized_feed",
@@ -754,6 +781,10 @@ export type RuntimeSourceState = {
   status: SourceStatus;
   authorized: boolean;
   lastRetrieval: string | null;
+  /** Local-worker execution marker (present only for overture_places). */
+  execution?: string;
+  /** Actual worker online state for this tenant; null when unknown here. */
+  workerOnline?: boolean | null;
 };
 
 /**
@@ -763,6 +794,7 @@ export type RuntimeSourceState = {
 export function runtimeSourceStates(input: {
   sources: Array<{ sourceType: string; url?: string | null; approved: boolean }>;
   runs: Array<{ createdAt: Date | string; criteria?: unknown }>;
+  overtureRuns?: Array<{ createdAt: Date | string; criteria?: unknown }>;
 }): Record<string, RuntimeSourceState> {
   const feeds = input.sources.filter(
     (source) => source.sourceType === "discovery_feed" && source.approved && source.url
@@ -770,6 +802,13 @@ export function runtimeSourceStates(input: {
   const state: Record<string, RuntimeSourceState> = {};
   for (const source of DISCOVERY_SOURCES) {
     const lastRetrieval = (() => {
+      if (source.id === "overture_places") {
+        const overture = (input.overtureRuns ?? []).find(
+          (run) => (run.criteria as { source?: unknown } | null)?.source === "overture_maps" ||
+            (run.criteria as { jobId?: unknown } | null)?.jobId
+        );
+        return overture ? new Date(overture.createdAt).toISOString() : null;
+      }
       for (const run of input.runs) {
         const feedsUsed = (
           (run.criteria as { smart?: { feeds?: Array<{ url?: string }> } } | null)?.smart?.feeds ?? []
@@ -793,10 +832,13 @@ export function runtimeSourceStates(input: {
       authorized:
         source.id === "authorized_feed"
           ? feeds.length > 0
-          : ["ted", "inbound_enquiry", "csv_reviewed", "website_review"].includes(source.id)
+          : ["ted", "inbound_enquiry", "csv_reviewed", "website_review", "overture_places"].includes(source.id)
             ? source.status === "verified"
             : false,
       lastRetrieval,
+      ...(source.id === "overture_places"
+        ? { execution: "local_worker", workerOnline: null }
+        : {}),
     };
   }
   return state;

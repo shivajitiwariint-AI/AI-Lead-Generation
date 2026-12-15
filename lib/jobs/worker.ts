@@ -5,6 +5,7 @@ import { executeResearchRun } from "@/lib/ai/research";
 import { sendEmail } from "@/lib/ai/email";
 import { checkBudget } from "@/lib/ai-gateway";
 import { OLLAMA_INFERENCE_JOB, OLLAMA_SYNC_JOB } from "@/lib/ollama-worker";
+import { OVERTURE_PLACES_JOB } from "@/lib/overture-jobs";
 import {
   backoffMs,
   getJobTimeoutMs,
@@ -37,8 +38,8 @@ export interface DrainResult {
 }
 
 const AI_JOB_TYPES = new Set(["workflow.run", "ai.workflow", "research.run"]);
-// Executed only by the owner's local worker (Ollama bridge).
-const OVERTURE_PLACES_JOB = "overture.places";
+// overture.places is executed only by the owner's local worker (see
+// OVERTURE_PLACES_JOB in lib/overture-jobs.ts) and excluded from this drain.
 
 async function claimJob(id: string, leaseMs: number): Promise<boolean> {
   const now = new Date();
