@@ -270,3 +270,9 @@ RELEASED 2026-12-15 as `dpl_QmyP9zLU2GgmPoqQ6aphpxc5sjrT` (commit `d348d37`), al
 - Validation: type-check; 435 unit tests (1 opt-in skipped); 13 TiDB integration tests; build 58/58 pages; Smart browser 13/13 (includes international TED workflow).
 - NOT deployed: this milestone awaits owner approval. The TED release (`dpl_DuKs6c8ExY8E2kfBppHvnnKfTh7v`) remains the latest deployment.
 - NEXT: Contracts Finder / Find a Tender / CanadaBuys connectors, proposal API/UI, routing all agents through the business context resolver, authenticated live-source qualification.
+
+## Unified multi-source release (2026-12-15)
+
+- RELEASED: `dpl_D2JaYnR4ecUToyChmFn6LrXDCYiQ` (commit `7160461`) at https://ai-lead-generation-lac.vercel.app; rollback target `dpl_DuKs6c8ExY8E2kfBppHvnnKfTh7v`. No migration or config change. Smoke tests: health 200 (`7160461`), ready 200 (`database ok`), `/research` 307 to sign-in, source-registry/TED/discovery/business-context APIs 401 unauthenticated.
+- Final status and remaining owner dependencies: `docs/FINAL_GLOBAL_BUSINESS_DISCOVERY_ACCEPTANCE_REPORT.md`.
+- NOT DONE: UK Contracts Finder / Find a Tender / CanadaBuys connectors, proposal API and UI, routing all agents through the business context resolver, live authenticated business acceptance.
