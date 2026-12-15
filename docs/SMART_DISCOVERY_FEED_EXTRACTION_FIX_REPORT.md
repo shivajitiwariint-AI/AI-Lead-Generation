@@ -143,3 +143,31 @@ Artifacts: `docs/SMART_DISCOVERY_BROWSER_RESULTS.json`, `docs/smart-discovery/*.
 - Prose organization extraction is intentionally conservative: when the name is not clearly bounded it returns nothing rather than guessing, and the entry stays reviewable with a missing-organization note.
 - Local-AI enrichment is capped for latency and cost predictability; the deterministic result is always kept.
 - No production data was modified and nothing was deployed.
+
+## 9. Production release (2026-12-15)
+
+Approved controlled deployment of the corrective fix.
+
+| Item | Value |
+|---|---|
+| Release commit | `ede3afe9596594049dfd456e822f7ed029adaf30` |
+| Deployment | `dpl_7qjUzQt8rHsAGY18QUjhpwEuAv9r` (READY, production) |
+| Production URL | `https://ai-lead-generation-lac.vercel.app` |
+| Rollback target | `dpl_9EdsrEJkiTMheBaezwedNinfN7iA` (previous production deployment, commit `8afb84a`) |
+| Database migration | None |
+| Configuration change | None |
+| Paid API calls / campaigns / communications | None |
+
+Pre-deployment: git status clean apart from the owner's untracked audit zip; release commit confirmed; no `prisma/`, `.env`, `next.config` or Vercel configuration changes between the rollback target and the release; type-check passed and 402 unit tests passed (1 opt-in Ollama test skipped), plus the previously recorded 13 TiDB integration tests, 11/11 + 21/21 browser steps and 58/58 production build from the same tree.
+
+Post-deployment smoke tests:
+
+| Check | Result |
+|---|---|
+| `/api/health` | 200 - `version: ede3afe`, production |
+| `/api/ready` | 200 - `database: ok` (220 ms) |
+| `/research` unauthenticated | 307 redirect to `/auth/signin?callbackUrl=%2Fresearch` |
+| `/auth/signin` | 200 |
+| `/api/v1/research/discovery` unauthenticated | 401 JSON (Smart Discovery endpoint available, tenant authorization enforced) |
+
+Existing ICP profiles, authorized feeds, products, evidence records and production data were not touched. The owner will run the authenticated live FreeTender search to verify organization extraction, rejection reasons and qualification results.

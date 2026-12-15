@@ -205,3 +205,10 @@ Next queued items:
 - FIXED: staged workflow - cheap relevance pass first, then a bounded grounded local-Ollama attempt (max 1 entry, 20 s budget) only for promising entries, validated against source excerpts; deterministic values always win and the worker failure path stays explicit.
 - Validation: type-check; 402 unit tests (1 skipped opt-in Ollama); 13 TiDB integration tests; build 58/58 pages; Smart browser acceptance 11/11 with production-like fixtures; Evidence Auto-Fill regression 21/21. Report: `docs/SMART_DISCOVERY_FEED_EXTRACTION_FIX_REPORT.md`.
 - NOT deployed. Owner action: re-run the live FreeTender feed after deployment and confirm whether it supports keyword parameters or additional pages.
+
+## Smart Discovery corrective release (2026-12-15)
+
+- Released corrective commit `ede3afe` as `dpl_7qjUzQt8rHsAGY18QUjhpwEuAv9r` (production READY) at `https://ai-lead-generation-lac.vercel.app`; rollback target `dpl_9EdsrEJkiTMheBaezwedNinfN7iA` (commit `8afb84a`).
+- No database migration or configuration change; no paid API calls, campaigns or customer communications.
+- Smoke tests: health 200 (`ede3afe`), ready 200 (`database ok`), `/research` 307 to sign-in, `/auth/signin` 200, unauthenticated `/api/v1/research/discovery` 401 JSON.
+- Owner next: run the authenticated live FreeTender search and verify organization extraction, distinct rejection reasons and qualification; confirm whether the feed supports keyword parameters or extra pages.
