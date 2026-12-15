@@ -25,6 +25,7 @@ Status: Honest inventory; the metadata registry module is a next milestone
 | LinkedIn / Justdial / IndiaMART / TradeIndia | Manual metadata sources | Manual only | Never scraped or automated |
 | Google Places, Apollo, Hunter, PageSpeed, YouTube, X, Reddit | Platform data-source credentials | Configured | Places (New) returned 403 until the API is enabled; Apollo/Hunter/PageSpeed/YouTube tested connected; X/Reddit not configured |
 | Local Ollama worker | `scripts/worker-local.js` | Verified | Private localhost worker; grounded extraction; offline fallback |
+| EU TED | Official Search API (`api.ted.europa.eu/v3/notices/search`) | Verified | Openly accessible, no key; connector `lib/ted.ts` + `POST /api/v1/research/ted`; live probe HTTP 200 (27,894 notices) |
 
 ## 3. Evaluated, not integrated
 
@@ -38,7 +39,7 @@ Status: Honest inventory; the metadata registry module is a next milestone
 | Remote OK, We Work Remotely | Public feeds exist with attribution terms; not tested here | Documented, not integrated |
 | GeM, CPPP, state portals, NICSI | No documented open API for this use; written authorization needed | Authorization required |
 | UK Contracts Finder / Find a Tender | Official OCDS data | Documented, not integrated |
-| EU TED | Official search API (free key) | Documented, not integrated |
+| EU TED | Official Search API - openly accessible, no authentication | **Verified and integrated** (`lib/ted.ts`, `POST /api/v1/research/ted`; live probe HTTP 200 with 27,894 matching notices) |
 | CanadaBuys | Open tender datasets | Documented, not integrated |
 | SAM.gov | Opportunities API requires an API key | Authorization required |
 | AusTender | Open OCDS data | Documented, not integrated |

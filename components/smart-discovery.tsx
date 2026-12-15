@@ -200,6 +200,21 @@ export function SmartDiscovery() {
   const [busyAction, setBusyAction] = useState(false);
   const [newFeed, setNewFeed] = useState({ url: "", authorized: false });
   const [feedBusy, setFeedBusy] = useState(false);
+  const [tedBusy, setTedBusy] = useState(false);
+  const [tedError, setTedError] = useState<string | null>(null);
+  const [ted, setTed] = useState<{
+    total: number;
+    query: string;
+    notices: Array<{
+      id: string;
+      title: string;
+      buyer: string | null;
+      buyerCountry: string | null;
+      deadline: string | null;
+      category: string;
+      url: string;
+    }>;
+  } | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   const load = useCallback(async () => {
@@ -558,8 +573,7 @@ export function SmartDiscovery() {
     }
   };
 
-  const revokeFeed = async (feed: FeedRow) => {
-    if (!(await appConfirm(`Revoke authorization for ${feed.name}? Smart Discovery will stop retrieving it.`)))
+  const revokeFeed = async (feed: FeedRow) => {    if (!(await appConfirm(`Revoke authorization for ${feed.name}? Smart Discovery will stop retrieving it.`)))
       return;
     setFeedBusy(true);
     try {
@@ -577,6 +591,38 @@ export function SmartDiscovery() {
       toast.error(err instanceof Error ? err.message : "Could not revoke the feed");
     } finally {
       setFeedBusy(false);
+    }
+  };
+
+  const searchTed = async () => {
+    if (!selectedIcps.length) {
+      setTedError("Select an approved ICP first.");
+      return;
+    }
+    const keywords = Array.from(
+      new Set(
+        selectedIcps.flatMap((icp) => [...(icp.positiveKeywords ?? []), ...(icp.products ?? [])])
+      )
+    ).slice(0, 10);
+    if (!keywords.length) {
+      setTedError("The selected ICP has no keywords or products.");
+      return;
+    }
+    setTedBusy(true);
+    setTedError(null);
+    try {
+      const res = await fetch("/api/v1/research/ted", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ keywords, limit: 10 }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(json?.error?.message || "TED search failed");
+      setTed(json);
+    } catch (err) {
+      setTedError(err instanceof Error ? err.message : "TED search failed");
+    } finally {
+      setTedBusy(false);
     }
   };
 
@@ -816,6 +862,54 @@ export function SmartDiscovery() {
                 </Button>
               </div>
             )}
+            <div className="space-y-2 rounded border border-dashed border-border p-2" data-testid="official-sources">
+              <p className="font-medium">Official open sources</p>
+              <p className="text-muted-foreground">
+                TED (EU procurement) · official Search API, no key, free · attribution: Publications
+                Office of the European Union.
+              </p>
+              <Button
+                id="smart-ted-search"
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={tedBusy}
+                onClick={searchTed}
+              >
+                {tedBusy ? "Searching TED…" : "Search TED notices"}
+              </Button>
+              {tedError && (
+                <p role="alert" className="text-destructive">
+                  {tedError}
+                </p>
+              )}
+              {ted && (
+                <div className="space-y-2" data-testid="ted-results">
+                  <p>
+                    {ted.total} matching TED notice(s) · query: <span className="text-muted-foreground">{ted.query}</span>
+                  </p>
+                  <ul className="max-h-60 space-y-1 overflow-y-auto pr-1">
+                    {ted.notices.map((notice) => (
+                      <li key={notice.id} className="rounded border border-border/70 p-2">
+                        <p className="font-medium">{notice.title}</p>
+                        <p className="text-muted-foreground">
+                          {notice.buyer ?? "Buyer unknown"} · {notice.buyerCountry ?? "country unknown"} ·{" "}
+                          {notice.category.replace(/_/g, " ")} · closes {notice.deadline ?? "unknown"}
+                        </p>
+                        <a
+                          className="underline"
+                          href={notice.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          Open official notice
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
           </div>
         </details>
 

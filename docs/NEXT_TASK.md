@@ -243,3 +243,12 @@ Next milestones (not done, in priority order):
 - 6. DONE: tender demand verbs ("supply/purchase of") recognized. Remaining: active-notice vs contract-award classification.
 
 RELEASED 2026-12-15 as `dpl_QmyP9zLU2GgmPoqQ6aphpxc5sjrT` (commit `d348d37`), aliased to https://ai-lead-generation-lac.vercel.app; rollback target `dpl_Ca5pVSpePuMmY79g4FzeP9LM1RCq`. Smoke tests: health 200 (`d348d37`), ready 200 (`database ok`), `/research` 307 to sign-in, unauthenticated discovery and business-context APIs 401 JSON.
+
+## Global business discovery - next phase (2026-12-15)
+
+- DONE: official EU TED connector (`lib/ted.ts`, `POST /api/v1/research/ted`, Smart Sources panel) using the openly accessible Search API (no key). Live probe HTTP 200 with 27,894 matching notices; award/corrigendum/active notices separated; query built only from approved keywords with optional CPV and dates.
+- DONE: TED added to the source registry as verified and integrated; other official sources remain documented-not-integrated or authorization-required until their access is checked live.
+- DONE: git sync verified (local and remote `cc8c4b5` before this milestone; no force push; no secrets tracked).
+- NOT DONE: marketplace connectors (owner API credentials required), proposal preparation agent, full agent routing through the business context resolver, metadata source registry module.
+- Validation: type-check; 423 unit tests (1 opt-in skipped); 13 TiDB integration tests; build 58/58 pages; Smart browser 12/12.
+- NOT deployed: owner approval required. Report: docs/GLOBAL_BUSINESS_DISCOVERY_COMPLETION_REPORT.md.
