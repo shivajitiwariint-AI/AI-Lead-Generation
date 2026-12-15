@@ -235,11 +235,11 @@ Validation: type-check; 412 unit tests (1 opt-in Ollama skipped); 13 TiDB integr
 Reports: `docs/COMPANY_BUSINESS_CONTEXT_INTEGRATION_REPORT.md`, `docs/DISCOVERY_MATCHING_ACCURACY_REPORT.md`, `docs/AI_AGENT_INSTRUCTIONS_AND_ASSIGNMENTS.md`, `docs/GLOBAL_SOURCE_REGISTRY.md`, `docs/DOMESTIC_INTERNATIONAL_SEARCH_STRATEGY.md`.
 
 Next milestones (not done, in priority order):
-1. Remote delivery vs buyer location (`remote` search flag) and the domestic/international/both + opportunity-type controls in Smart Discovery.
-- 2. Product catalogue card labels/grouping/collapsible UI; optional local-Ollama description polishing with grounding.
+1. DONE: remote delivery (`Search.remote`), domestic/international/both market scope and opportunity-type selection in Smart Discovery, with unit tests.
+- 2. DONE: collapsible product/service catalogue cards. Remaining: visible labels and logical grouping for every compact field; optional local-Ollama description polishing with grounding.
 - 3. Route the remaining agents (qualification, email, research, orchestrator) through the business context resolver.
 - 4. Official structured source connectors (TED, Contracts Finder, CanadaBuys, AusTender) and marketplace APIs only after owner authorization; metadata source registry module.
 - 5. Proposal preparation agent and the approved sales workflow.
-- 6. Tender demand-verb recognition ("supply/purchase of") with regression tests, and active-notice vs contract-award classification.
+- 6. DONE: tender demand verbs ("supply/purchase of") recognized. Remaining: active-notice vs contract-award classification.
 
 NOT deployed: the latest instruction requires no automatic deployment; the release is ready and the rollback target is `dpl_Ca5pVSpePuMmY79g4FzeP9LM1RCq` if it is approved.

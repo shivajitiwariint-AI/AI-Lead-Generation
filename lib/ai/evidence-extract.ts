@@ -159,7 +159,7 @@ function budgetField(text: string): { budget: ExtractedField; currency: Extracte
 }
 
 const EXPLICIT_DEMAND =
-  /\b(requires?|required|seeking|invites? (?:proposals?|bids?|tenders?|quotations?)|request(?:ing)? (?:a )?proposal|please (?:share|send) (?:your )?proposal|request for (?:proposal|quotation|quote|information)|rfp|rfq|tender|expression of interest|eoi|procurement of|bid for)\b/i;
+  /\b(requires?|required|seeking|invites? (?:proposals?|bids?|tenders?|quotations?)|request(?:ing)? (?:a )?proposal|please (?:share|send) (?:your )?proposal|request for (?:proposal|quotation|quote|information)|rfp|rfq|tender|expression of interest|eoi|procurement of|bid for|supply of|purchase of)\b/i;
 const LISTING = /\b(directory|listings?|for sale|top \d+ companies|best \d+)\b/i;
 const WITHDRAWN = /\b(cancelled|canceled|withdrawn|revoked|cancellation notice)\b/i;
 const SOURCE_TYPES: Array<{ type: string; pattern: RegExp }> = [

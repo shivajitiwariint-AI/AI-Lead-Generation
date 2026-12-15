@@ -16,6 +16,7 @@ import {
   icpLocationLabel,
   needsGroundedExtraction,
   organizationFromText,
+  opportunitySources,
   type SmartFeedEntry,
   type SmartRecord,
 } from "@/lib/ai/smart-discovery";
@@ -559,5 +560,32 @@ describe("structured feed segment metadata", () => {
     });
     expect(noClosing.company).toBeNull();
     expect(noClosing.deadline).toBeUndefined();
+  });
+});
+
+describe("market scope and opportunity types", () => {
+  it("marks international searches as remote and keeps only permitted sources", () => {
+    const profile = softwareProfile();
+    const international = buildSmartSearch(
+      profile,
+      [manufacturingIcp],
+      { icpIds: ["icp-1"], limit: 5 },
+      { marketScope: "international", sources: ["tender", "rfp"], planningSignals: ["branch expansion"] }
+    );
+    expect(international.remote).toBe(true);
+    expect(international.sources).toEqual(["tender", "rfp"]);
+    expect(international.planningSignals).toEqual(["branch expansion"]);
+    const domestic = buildSmartSearch(profile, [manufacturingIcp], { icpIds: ["icp-1"], limit: 5 });
+    expect(domestic.remote).toBeUndefined();
+  });
+
+  it("maps opportunity types to evidence kinds without hardcoding a tenant", () => {
+    expect(opportunitySources(["all"])).toBeUndefined();
+    expect(opportunitySources([])).toBeUndefined();
+    expect(opportunitySources(["government"])).toEqual(
+      expect.arrayContaining(["tender", "procurement", "notice", "rfp"])
+    );
+    expect(opportunitySources(["website"])).toEqual(expect.arrayContaining(["website", "business"]));
+    expect(opportunitySources(["international"])).toBeUndefined();
   });
 });

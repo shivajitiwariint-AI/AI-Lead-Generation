@@ -166,6 +166,8 @@ export const searchInput = z.object({
   icpIds: z.array(z.string().min(1).max(36)).max(5).optional(),
   from: z.string().date().optional(),
   to: z.string().date().optional(),
+  // Remote delivery: the buyer may be outside the profile's locations.
+  remote: z.boolean().optional(),
 });
 export type Search = z.infer<typeof searchInput>;
 const publicUrl = z
@@ -434,7 +436,7 @@ export function evaluateEvidence(row: EvidenceRow, profile: Strategy, input: Sea
                         ["requirement", "intent", "tender", "rfp"].includes(mode)) &&
                       !explicit
                     ? "no explicit requirement"
-                    : !location
+                    : !location && !input.remote
                       ? "location"
                       : (input.buyer || mode === "customer") && !icp
                         ? "buyer"
@@ -458,7 +460,13 @@ export function evaluateEvidence(row: EvidenceRow, profile: Strategy, input: Sea
     reasons.push("No approved product keyword matched the evidence");
   }
   reasons.push(icp ? "Buyer industry matches the approved profile" : "Buyer industry does not match the approved profile");
-  reasons.push(location ? "Location matches the approved profile" : "Location does not match the approved profile");
+  reasons.push(
+    location
+      ? "Location matches the approved profile"
+      : input.remote
+        ? "Remote delivery allowed - buyer location is outside the profile"
+        : "Location does not match the approved profile"
+  );
   if (row.withdrawn) reasons.push("Source is marked cancelled or withdrawn");
   else if (expired) reasons.push(`Requirement expired on ${row.deadline}`);
   else if (explicit) {

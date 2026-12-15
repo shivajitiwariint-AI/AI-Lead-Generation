@@ -1,6 +1,6 @@
 {
   "base": "http://127.0.0.1:3002",
-  "ranAt": "2026-12-15T04:31:13.420Z",
+  "ranAt": "2026-12-15T04:51:26.985Z",
   "steps": [
     {
       "name": "Smart Discovery is the default experience and Advanced settings starts collapsed",

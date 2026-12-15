@@ -247,9 +247,16 @@ export default function CompanyPage() {
           <p className="text-sm text-muted-foreground">No {label.toLowerCase()} yet.</p>
         )}
         {items.map((item, i) => (
-          <div key={i} className="space-y-2 rounded-lg border border-border p-3">
+          <details key={i} open className="space-y-2 rounded-lg border border-border p-3">
+            <summary className="cursor-pointer text-sm font-medium">
+              {item.name || `${label.slice(0, -1)} #${i + 1}`}
+              <span className="ml-2 text-xs font-normal text-muted-foreground">
+                {item.active === false ? "inactive" : "active"}
+              </span>
+            </summary>
             <div className="grid gap-2 sm:grid-cols-3">
               <Input
+                aria-label={`${label.slice(0, -1)} name`}
                 placeholder={`${label.slice(0, -1)} name`}
                 value={item.name}
                 onChange={(e: any) => setField(i, { name: e.target.value })}
@@ -360,7 +367,7 @@ export default function CompanyPage() {
                 Monthly subscription
               </label>
             </div>
-          </div>
+          </details>
         ))}
       </div>
     );

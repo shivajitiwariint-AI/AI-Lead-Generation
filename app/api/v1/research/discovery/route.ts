@@ -67,6 +67,11 @@ const action = z.discriminatedUnion("action", [
     icpIds: z.array(z.string().min(1).max(36)).min(1).max(5),
     location: z.string().trim().max(120).optional(),
     limit: z.number().int().min(1).max(20).default(5),
+    marketScope: z.enum(["domestic", "international", "both"]).default("domestic"),
+    opportunityTypes: z
+      .array(z.enum(["all", "direct", "freelance", "government", "contract", "website", "international"]))
+      .max(7)
+      .default([]),
     entries: z.array(smartFeedEntry).max(MAX_SMART_ENTRIES).default([]),
   }),
   z.object({
@@ -626,6 +631,8 @@ export async function POST(req: Request) {
           entries: body.entries,
           feeds,
           planningSignals: businessContext.planningSignals,
+          marketScope: body.marketScope,
+          opportunityTypes: body.opportunityTypes,
         });
         await audit(result.runId);
         return json(result);

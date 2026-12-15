@@ -13,6 +13,9 @@ import {
   draftFromFeedEntry,
   draftRow,
   needsGroundedExtraction,
+  opportunitySources,
+  type MarketScope,
+  type OpportunityType,
   type SmartDraft,
   type SmartFeedEntry,
   type SmartInput,
@@ -91,6 +94,8 @@ export async function runSmartDiscovery(params: {
   entries: SmartFeedEntry[];
   feeds: SmartFeedSource[];
   planningSignals?: string[];
+  marketScope?: MarketScope;
+  opportunityTypes?: OpportunityType[];
   now?: Date;
 }): Promise<SmartRunResult> {
   const { tenantId, actorId, profile, icps, input, feeds } = params;
@@ -111,6 +116,8 @@ export async function runSmartDiscovery(params: {
 
   const search = buildSmartSearch(profile, icps, input, {
     planningSignals: params.planningSignals,
+    marketScope: params.marketScope,
+    sources: opportunitySources(params.opportunityTypes),
   });
   const plan = planSearch(profile, search);
   const idempotencyKey = createHash("sha256")
@@ -120,6 +127,8 @@ export async function runSmartDiscovery(params: {
         icpIds: [...input.icpIds].sort(),
         location: input.location ?? "",
         limit: input.limit,
+        marketScope: params.marketScope ?? "domestic",
+        opportunityTypes: params.opportunityTypes ?? [],
         entries: entries.map((entry) => entry.url).sort(),
         feeds: feeds.map((feed) => feed.url).sort(),
       })
@@ -337,6 +346,8 @@ export async function runSmartDiscovery(params: {
       icpVersions: icps.map((icp) => ({ id: icp.id, version: icp.version })),
       feeds: feeds.map((feed) => ({ id: feed.id, name: feed.name, url: feed.url })),
       sources: plan.sources,
+      marketScope: params.marketScope ?? "domestic",
+      opportunityTypes: params.opportunityTypes ?? [],
       stats: assembled.stats,
       rejected,
       duplicates: assembled.duplicates,

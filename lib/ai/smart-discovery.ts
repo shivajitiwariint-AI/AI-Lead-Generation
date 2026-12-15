@@ -42,6 +42,45 @@ export type SmartFeedEntry = z.infer<typeof smartFeedEntry>;
 export const MAX_SMART_ENTRIES = 60;
 export const MAX_SMART_CANDIDATES = 50;
 
+export const MARKET_SCOPES = ["domestic", "international", "both"] as const;
+export type MarketScope = (typeof MARKET_SCOPES)[number];
+
+export const OPPORTUNITY_TYPES = [
+  "all",
+  "direct",
+  "freelance",
+  "government",
+  "contract",
+  "website",
+  "international",
+] as const;
+export type OpportunityType = (typeof OPPORTUNITY_TYPES)[number];
+
+const OPPORTUNITY_SOURCES: Record<
+  Exclude<OpportunityType, "all" | "international">,
+  SourceKind[]
+> = {
+  direct: ["business", "request", "website"],
+  freelance: ["request", "rfp", "notice"],
+  government: ["tender", "procurement", "notice", "rfp"],
+  contract: ["request", "rfp", "procurement"],
+  website: ["website", "business"],
+};
+
+/**
+ * Map the selected opportunity types to permitted evidence source kinds.
+ * `all` (or no selection) means every source the approved profile permits.
+ */
+export function opportunitySources(types: OpportunityType[] = []): SourceKind[] | undefined {
+  if (!types.length || types.includes("all")) return undefined;
+  const picked = new Set<SourceKind>();
+  for (const type of types) {
+    if (type === "international" || type === "all") continue;
+    for (const source of OPPORTUNITY_SOURCES[type]) picked.add(source);
+  }
+  return picked.size ? Array.from(picked) : undefined;
+}
+
 export type SmartDraft = {
   title: string;
   company: string | null;
@@ -450,7 +489,7 @@ export function buildSmartSearch(
   profile: Strategy,
   icps: IcpSearchMergeInput[],
   input: SmartInput,
-  context?: { planningSignals?: string[] }
+  context?: { planningSignals?: string[]; marketScope?: MarketScope; sources?: SourceKind[] }
 ): Search {
   const icpProducts = icps
     .flatMap((icp) => icp.products ?? [])
@@ -474,10 +513,17 @@ export function buildSmartSearch(
   );
   const threshold = icps.reduce((max, icp) => Math.max(max, Number(icp.scoreThreshold ?? 0)), 0);
   const planningSignals = Array.from(new Set(context?.planningSignals ?? [])).slice(0, 40);
+  const permitted = (kind: SourceKind) =>
+    (!profile.template.sources || profile.template.sources.includes(kind)) &&
+    (!profile.sources || profile.sources.includes(kind));
+  const sources = (context?.sources ?? []).filter(permitted);
+  const remote = (context?.marketScope ?? "domestic") !== "domestic";
   return {
     ...merged,
     products: products.length ? products.slice(0, 20) : profile.products,
     minimum: Math.min(100, Math.max(merged.minimum, threshold)),
+    ...(sources.length ? { sources } : {}),
+    ...(remote ? { remote: true } : {}),
     ...(planningSignals.length ? { planningSignals } : {}),
   };
 }

@@ -17,6 +17,21 @@ import type {
 
 const endpoint = "/api/v1/research/discovery";
 
+const MARKET_OPTIONS: Array<[string, string]> = [
+  ["domestic", "Domestic"],
+  ["international", "International (remote delivery)"],
+  ["both", "Both"],
+];
+const OPPORTUNITY_OPTIONS: Array<[string, string]> = [
+  ["all", "All permitted"],
+  ["direct", "Direct customers"],
+  ["freelance", "Freelance projects"],
+  ["government", "Government tenders"],
+  ["contract", "Contract projects"],
+  ["website", "Website prospects"],
+  ["international", "International"],
+];
+
 type IcpRow = {
   id: string;
   name: string;
@@ -166,6 +181,8 @@ export function SmartDiscovery() {
   const [location, setLocation] = useState("");
   const [locationTouched, setLocationTouched] = useState(false);
   const [limit, setLimit] = useState(5);
+  const [marketScope, setMarketScope] = useState("domestic");
+  const [opportunityTypes, setOpportunityTypes] = useState<string[]>(["all"]);
   const [feedIds, setFeedIds] = useState<string[]>([]);
   const [feedsTouched, setFeedsTouched] = useState(false);
   const [running, setRunning] = useState(false);
@@ -309,6 +326,8 @@ export function SmartDiscovery() {
           icpIds: selected,
           location: location.trim() || undefined,
           limit,
+          marketScope,
+          opportunityTypes,
           entries,
           scope: data.scope,
           version: data.profile.version,
@@ -646,6 +665,51 @@ export function SmartDiscovery() {
             </select>
             <span className="text-[11px] text-muted-foreground">At most five can be accepted into CRM per search.</span>
           </label>
+          <label className="space-y-1">
+            Market
+            <select
+              id="smart-market"
+              className="block h-10 w-full rounded-md border bg-background px-3"
+              value={marketScope}
+              onChange={(event) => setMarketScope(event.target.value)}
+            >
+              {MARKET_OPTIONS.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            <span className="text-[11px] text-muted-foreground">
+              International allows remote delivery, so a foreign buyer is not rejected only for location.
+            </span>
+          </label>
+          <div className="space-y-1 md:col-span-2" data-testid="opportunity-types">
+            <p className="text-sm font-medium">Opportunity types</p>
+            <div className="flex flex-wrap gap-1.5 text-xs">
+              {OPPORTUNITY_OPTIONS.map(([value, label]) => (
+                <label key={value} className="flex items-center gap-1 rounded border border-border px-2 py-1">
+                  <input
+                    type="checkbox"
+                    checked={opportunityTypes.includes("all") || opportunityTypes.includes(value)}
+                    onChange={(event) =>
+                      setOpportunityTypes((current) => {
+                        if (value === "all") return event.target.checked ? ["all"] : [];
+                        const next = current.filter((item) => item !== "all");
+                        return event.target.checked
+                          ? [...next, value]
+                          : next.filter((item) => item !== value);
+                      })
+                    }
+                  />
+                  {label}
+                </label>
+              ))}
+            </div>
+            <span className="text-[11px] text-muted-foreground">
+              Narrows which permitted evidence kinds are searched. Freelance and government sources still
+              require an authorized source.
+            </span>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">

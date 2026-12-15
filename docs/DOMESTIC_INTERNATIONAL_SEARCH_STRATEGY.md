@@ -22,12 +22,14 @@ Status: Strategy documented; remote-delivery separation not implemented yet
 
 | Capability | Today | Needed |
 |---|---|---|
-| Select domestic / international / both | Not in Smart UI | Market scope control |
-| Remote delivery relaxation | Location is a hard reject | Separate delivery location or an explicit remote flag |
+| Select domestic / international / both | **Implemented** in Smart Discovery (`marketScope`) | Owner acceptance in production |
+| Remote delivery relaxation | **Implemented**: `Search.remote` skips the location reject while location still scores | Delivery-location field (optional) |
 | Currency per market | Catalogue currency only | Currency defaults per market |
 | Language requirements | Not enforced | ICP/property language policy |
 | Eligibility checks | Evidence fields only (`eligibility`) | Eligibility checklist per source/country |
 | International procurement connectors | None authorized | Owner-authorized APIs/datasets |
+
+`remote` is set for international and both scopes, so a foreign buyer is no longer rejected only for location. Product, industry, keyword, exclusion, expiry and threshold filters still apply.
 
 ## 4. Recommended implementation order
 

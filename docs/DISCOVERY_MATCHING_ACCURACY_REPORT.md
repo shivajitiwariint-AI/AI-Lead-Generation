@@ -4,9 +4,7 @@ Date: 2026-12-15
 Scope: product keyword matching, buyer/requirement distinctions and rejection honesty in the evidence engine
 Status: One confirmed defect fixed; remaining classification gaps documented
 
-## 1. Confirmed defect: stop words counted as product matches
-
-Production results showed:
+## 1. Confirmed defect: stop words counted as product matchesProduction results showed:
 
 ```
 Matched product "Custom CRM and ERP" on: and
@@ -31,7 +29,7 @@ Tests (`lib/ai/product-matching.test.ts`):
 | Distinction | Current handling | Status |
 |---|---|---|
 | Buyer industry vs procurement category | Buyer industry comes from the source's buyer/industry field; the feed's sector ("IT & Telecom") is not used as buyer industry | Correct in the evidence path |
-| Buyer location vs service delivery location | Only buyer/source location is matched against the profile locations; delivery location is not modelled | **Gap** - remote international delivery can still be rejected by the location filter |
+| Buyer location vs service delivery location | Buyer location is matched against profile locations; `Search.remote` (international/both scopes) skips the location reject while keeping location as a score signal | Implemented with tests; delivery-location field optional next |
 | Employment vacancy vs contract opportunity | Negative keywords (`job vacancy`, `internship`) and explicit-demand language; a vacancy is never converted into a requirement | Partial - depends on the ICP's negatives |
 | Explicit purchasing requirement vs inferred prospect | `explicit_*` classifications vs `inferred` / `insufficient_evidence`, displayed separately | Implemented |
 | Active procurement notice vs historical contract award | Withdrawn/cancelled language is detected; historical award notices are not distinguished | **Gap** |
@@ -40,7 +38,7 @@ Tests (`lib/ai/product-matching.test.ts`):
 
 On the live FreeTender payload, all 50 entries were rejected with `no explicit requirement`. Their titles are purchase lists ("Entry and Mid Level Desktop Computer") and the descriptions only contain buyer, country, sector and closing date. The current demand lexicon does not treat "Supply of ..." or "Purchase of ..." as demand, so an ordinary tender title can indeed be classified as lacking explicit demand.
 
-This did **not** change the ERP outcome: none of the entries mentions ERP/CRM or custom software, so they would be rejected for product mismatch anyway. Changing the demand lexicon is a shared-extractor change that needs its own regression pass; it is recommended next, not applied here.
+This **did not** change the ERP outcome: none of the entries mentions ERP/CRM or custom software, so they are rejected for product mismatch anyway. The demand lexicon now also recognizes `supply of` and `purchase of` as procurement demand (with regression tests), so an ordinary tender title is no longer classified as "no explicit requirement"; the remaining gap is active-notice vs contract-award classification.
 
 ## 4. Qualification thresholds
 

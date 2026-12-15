@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { extractEvidence } from "@/lib/ai/evidence-extract";
 import {
   evaluateEvidence,
   industryDefaults,
+  planSearch,
   productTokens,
   profileInput,
   type EvidenceRow,
@@ -78,5 +80,32 @@ describe("product phrase matching", () => {
     );
     expect(evaluation.rankings[0].matches).toEqual(expect.arrayContaining(["erp"]));
     expect(evaluation.rankings[0].points).toBeGreaterThan(0);
+  });
+});
+
+describe("remote delivery", () => {
+  it("does not reject a foreign buyer when remote delivery is allowed", () => {
+    const foreign = row("The buyer requires ERP implementation support");
+    foreign.location = "Austin, Texas, United States";
+    const strict = evaluateEvidence(foreign, profile, search, "2026-12-15");
+    expect(strict.reject).toBe("location");
+    const remote = evaluateEvidence(foreign, profile, { ...search, remote: true }, "2026-12-15");
+    expect(remote.reject).toBeNull();
+    expect(remote.reasons.join(" ")).toMatch(/Remote delivery allowed/);
+    expect(remote.rankings[0].points).toBeGreaterThan(0);
+  });
+
+  it("uses planning signals in generated queries without relaxing the keyword filter", () => {
+    const plan = planSearch(profile, { ...search, planningSignals: ["warehouse"] });
+    expect(plan.queries.join(" ")).toMatch(/warehouse/);
+    const evaluation = evaluateEvidence(row("office furniture supply"), profile, { ...search, planningSignals: ["warehouse"] }, "2026-12-15");
+    expect(evaluation.reject).not.toBeNull();
+  });
+});
+
+describe("tender demand verbs", () => {
+  it("recognizes ordinary procurement language as explicit demand", () => {
+    expect(extractEvidence("Supply of desktop computers and printers").explicitDemand.value).toBe("true");
+    expect(extractEvidence("Purchase of CCTV cameras").explicitDemand.value).toBe("true");
   });
 });
