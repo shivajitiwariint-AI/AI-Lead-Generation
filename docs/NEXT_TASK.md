@@ -212,3 +212,12 @@ Next queued items:
 - No database migration or configuration change; no paid API calls, campaigns or customer communications.
 - Smoke tests: health 200 (`ede3afe`), ready 200 (`database ok`), `/research` 307 to sign-in, `/auth/signin` 200, unauthenticated `/api/v1/research/discovery` 401 JSON.
 - Owner next: run the authenticated live FreeTender search and verify organization extraction, distinct rejection reasons and qualification; confirm whether the feed supports keyword parameters or extra pages.
+
+## Live production investigation - Smart Discovery (2026-12-15)
+
+- VERIFIED: production serves ede3afe (dpl_7qjUzQt8rHsAGY18QUjhpwEuAv9r); both production aliases point to it; health 200 and ready 200.
+- FINDING: no Smart Discovery run exists after the corrective deployment. The newest run (cc55a7f5, 03:01:17Z) predates the 03:29Z deployment, so the reported "missing organization" result came from the pre-fix build. The owner should hard-refresh and rerun.
+- FINDING: the live FreeTender feed (authorized URL, 50 items) is hardware/consumables/medical procurement. No ERP, CRM, inventory, custom software, website, AI automation, document AI or IT outsourcing requirement is present. Zero qualified leads is the correct outcome for this source; the limitation is reported, not worked around.
+- FIXED from live data: the "Buyer · Country · Sector · Closes date" description format is now parsed for organization and closing date; all 50 live entries extract both. Rejected-entry diagnostics now include score, product, extraction method, reasons and source link; the dashboard labels a previous run when a new attempt did not complete.
+- Validation: type-check; 403 unit tests (1 opt-in skipped); 13 TiDB integration tests; build 58/58 pages; Smart browser 11/11. Report: docs/SMART_DISCOVERY_LIVE_PRODUCTION_FIX_REPORT.md.
+- NOT deployed. If approved, rollback target is dpl_7qjUzQt8rHsAGY18QUjhpwEuAv9r. No migration or configuration change.

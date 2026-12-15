@@ -101,6 +101,9 @@ export type SmartRejected = {
   feedUrl?: string;
   reject: string | null;
   reasons: string[];
+  score?: number;
+  product?: string;
+  extraction?: string;
 };
 
 export type SmartStats = {
@@ -195,6 +198,36 @@ function labelledDate(text: string, labels: string[]): string | null {
 const ORG_SUFFIX =
   /\b(Department|Authority|Corporation|Commission|Council|Board|Ministry|Directorate|Municipality|University|Institute|Limited|Ltd\.?|Trust|Society)\b/;
 const ORG_CONNECTOR = /^(of|and|for|the|&)$/;
+
+/**
+ * Structured feed descriptions often read "Buyer · Country · Sector · Closes
+ * date". When the last segment is clearly a closing-date marker, the first
+ * segment is used verbatim as the organization and the date is parsed.
+ * Purely source-grounded.
+ */
+function segmentMetadata(text: string): { organization?: string; closing?: string } {
+  for (const line of String(text ?? "").split(/\n+/)) {
+    const parts = line
+      .split("·")
+      .map((part) => part.trim())
+      .filter(Boolean);
+    if (parts.length < 3) continue;
+    const closingMatch = /^clos(?:e|es|ing)\s*[:\-]?\s*(.+)$/i.exec(parts[parts.length - 1]);
+    if (!closingMatch) continue;
+    const organization = parts[0];
+    return {
+      organization:
+        organization.length >= 3 &&
+        organization.length <= 120 &&
+        !/^\d/.test(organization) &&
+        !/^clos(?:e|es|ing)\b/i.test(organization)
+          ? organization
+          : undefined,
+      closing: parseDate(closingMatch[1]) ?? undefined,
+    };
+  }
+  return {};
+}
 
 /**
  * Conservative organization span taken verbatim from the source.
@@ -328,6 +361,7 @@ export function normalizeFeedText(raw: string): string {
 export function draftFromFeedEntry(entry: SmartFeedEntry): SmartDraft {
   const text = normalizeFeedText([entry.title, entry.summary].filter(Boolean).join("\n\n"));
   const evidence = extractEvidence(text, { sourceUrl: entry.url });
+  const segments = segmentMetadata(text);
   const title = cap(resolved(evidence.title), 200) ?? cap(entry.title, 200) ?? "Untitled requirement";
   const summary = cap(entry.summary, 1800) ?? cap(entry.title, 1800) ?? title;
   const budgetAmount = resolved(evidence.budget);
@@ -343,6 +377,7 @@ export function draftFromFeedEntry(entry: SmartFeedEntry): SmartDraft {
       cap(entry.organization ?? null, 100) ??
       labelledOrganization(text) ??
       cap(resolved(evidence.organization), 100) ??
+      segments.organization ??
       organizationFromText(text),
     industry: cap(resolved(evidence.buyerIndustry), 100),
     location: cap(resolved(evidence.location), 100),
@@ -359,6 +394,8 @@ export function draftFromFeedEntry(entry: SmartFeedEntry): SmartDraft {
       resolved(evidence.deadline) ??
       labelledDate(text, [
         "closing date",
+        "closes",
+        "close date",
         "bid submission end date",
         "bid end date",
         "tender closing date",
@@ -367,6 +404,7 @@ export function draftFromFeedEntry(entry: SmartFeedEntry): SmartDraft {
         "due date",
         "deadline",
       ]) ??
+      segments.closing ??
       undefined,
     budget: budget ?? undefined,
     eligibility: cap(resolved(evidence.eligibility), 100) ?? undefined,
@@ -519,6 +557,9 @@ export function assembleSmartResults(params: {
       company: base.company || null,
       url: base.url || null,
       feedUrl: base.feedUrl,
+      score: base.score,
+      product: base.rankings[0]?.product,
+      extraction: base.draft?.extraction,
     };
     // Report the engine's actual reason first; a missing organization is
     // additional context, not a replacement for e.g. a product mismatch.

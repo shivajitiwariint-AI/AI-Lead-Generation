@@ -532,3 +532,32 @@ describe("Smart Discovery feed extraction fix", () => {
     }
   });
 });
+
+describe("structured feed segment metadata", () => {
+  it("reads the buyer and closing date from the production description format", () => {
+    const entry = {
+      feedUrl: FEED,
+      title: "Entry and Mid Level Laptop - Notebook",
+      url: "https://freetender.example/tender/1",
+      summary:
+        "Health and Family Welfare Department Kerala · India · IT & Telecom · Closes 24 Dec 2026",
+    };
+    const draft = draftFromFeedEntry(entry);
+    expect(draft.company).toBe("Health and Family Welfare Department Kerala");
+    expect(draft.deadline).toBe("2026-12-24");
+
+    const lower = draftFromFeedEntry({
+      ...entry,
+      summary: "urban affairs department · India · IT & Telecom · Closes 25 Dec 2026",
+    });
+    expect(lower.company).toBe("urban affairs department");
+    expect(lower.deadline).toBe("2026-12-25");
+
+    const noClosing = draftFromFeedEntry({
+      ...entry,
+      summary: "Some Organization · India · IT & Telecom",
+    });
+    expect(noClosing.company).toBeNull();
+    expect(noClosing.deadline).toBeUndefined();
+  });
+});

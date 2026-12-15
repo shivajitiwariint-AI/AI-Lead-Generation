@@ -172,6 +172,7 @@ export function SmartDiscovery() {
   const [stage, setStage] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [runId, setRunId] = useState<string | null>(null);
+  const [attempted, setAttempted] = useState(false);
   const [notices, setNotices] = useState<string[]>([]);
   const [review, setReview] = useState<SmartCandidate | null>(null);
   const [reviewForm, setReviewForm] = useState<ReviewForm | null>(null);
@@ -271,6 +272,8 @@ export function SmartDiscovery() {
     const controller = new AbortController();
     abortRef.current = controller;
     setRunning(true);
+    setAttempted(true);
+    setRunId(null);
     setError(null);
     setNotices([]);
     setReview(null);
@@ -754,6 +757,15 @@ export function SmartDiscovery() {
 
         {activeRun && stats && (
           <div className="space-y-3" data-testid="smart-dashboard">
+            {attempted && !runId && (
+              <p
+                role="status"
+                className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900/40 dark:bg-amber-900/10 dark:text-amber-200"
+              >
+                Your latest search did not complete, so no new run was saved. The results below are from
+                the previous run on {new Date(activeRun.createdAt).toLocaleString()}.
+              </p>
+            )}
             <div className="grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-6">
               <Stat label="Total scanned" value={stats.scanned} />
               <Stat label="Relevant" value={stats.relevant} hint={`${stats.verified} verified · ${stats.inferred} inferred`} />
@@ -853,9 +865,20 @@ export function SmartDiscovery() {
               <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
                 {rejected.slice(0, 100).map((item, index) => (
                   <li key={`${item.title}-${index}`}>
-                    <span className="font-medium">{item.company || "Unknown company"}</span> · {item.title} ·{" "}
+                    <span className="font-medium">{item.company || "Unknown company"}</span> ·{" "}
+                    {item.title} · score {item.score ?? "-"} · product {item.product ?? "none"} ·
+                    extraction {item.extraction ?? "deterministic"} ·{" "}
                     <span className="text-amber-700">{item.reject ?? "rejected"}</span>
                     {item.reasons?.length ? ` · ${item.reasons.slice(0, 3).join("; ")}` : ""}
+                    {item.url?.startsWith("https://") && (
+                      <>
+                        {" "}
+                        ·{" "}
+                        <a href={item.url} target="_blank" rel="noopener noreferrer" className="underline">
+                          source
+                        </a>
+                      </>
+                    )}
                   </li>
                 ))}
               </ul>
