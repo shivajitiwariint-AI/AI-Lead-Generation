@@ -11,6 +11,7 @@ import {
   assembleSmartResults,
   buildSmartSearch,
   draftFromFeedEntry,
+  draftFromOvertureRecord,
   draftRow,
   needsGroundedExtraction,
   opportunitySources,
@@ -22,6 +23,11 @@ import {
   type SmartRecord,
   type SmartRejected,
 } from "@/lib/ai/smart-discovery";
+import {
+  effectiveOvertureStatus,
+  getOvertureJobForTenant,
+  getOvertureResearchRun,
+} from "@/lib/overture-jobs";
 import type { IcpSearchMergeInput } from "@/lib/icp";
 
 const asJson = (value: unknown): Prisma.InputJsonValue => JSON.parse(JSON.stringify(value));
@@ -96,6 +102,8 @@ export async function runSmartDiscovery(params: {
   planningSignals?: string[];
   marketScope?: MarketScope;
   opportunityTypes?: OpportunityType[];
+  /** Async Overture job enqueued for this search (merged later, see below). */
+  overtureJobId?: string | null;
   now?: Date;
 }): Promise<SmartRunResult> {
   const { tenantId, actorId, profile, icps, input, feeds } = params;
@@ -129,6 +137,7 @@ export async function runSmartDiscovery(params: {
         limit: input.limit,
         marketScope: params.marketScope ?? "domestic",
         opportunityTypes: params.opportunityTypes ?? [],
+        overtureJobId: params.overtureJobId ?? null,
         entries: entries.map((entry) => entry.url).sort(),
         feeds: feeds.map((feed) => feed.url).sort(),
       })
@@ -348,6 +357,7 @@ export async function runSmartDiscovery(params: {
       sources: plan.sources,
       marketScope: params.marketScope ?? "domestic",
       opportunityTypes: params.opportunityTypes ?? [],
+      ...(params.overtureJobId ? { overture: { jobId: params.overtureJobId } } : {}),
       stats: assembled.stats,
       rejected,
       duplicates: assembled.duplicates,
@@ -413,6 +423,273 @@ export async function runSmartDiscovery(params: {
     candidates: assembled.candidates,
     rejected,
     duplicates: assembled.duplicates,
+    warnings,
+  };
+}
+
+export type MergeOvertureResult =
+  | {
+      ok: true;
+      alreadyMerged: boolean;
+      added: number;
+      rejected: number;
+      duplicates: number;
+      records: number;
+      datasetRelease: string | null;
+      attribution: string | null;
+      warnings: string[];
+    }
+  | { ok: false; status: number; message: string };
+
+function deterministicOvertureCandidateId(runId: string, sourceRecordId: string, name: string): string {
+  const hex = createHash("sha256").update(`${runId}:${sourceRecordId || name}`).digest("hex");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
+/**
+ * Merge a completed overture.places ResearchRun into an existing Smart run.
+ *
+ * The Overture records are normalized to reviewable drafts (kind business,
+ * never explicit), evaluated with the SAME profile/search stored on the run,
+ * deduplicated against CRM leads and the run's existing candidates, and
+ * appended as pending-review candidates. Nothing enters CRM, nothing is
+ * approved. Re-merging the same job into the same run is a no-op.
+ */
+export async function mergeOvertureIntoSmartRun(params: {
+  tenantId: string;
+  actorId: string;
+  runId: string;
+  overtureJobId: string;
+  profile: Strategy;
+}): Promise<MergeOvertureResult> {
+  const { tenantId, runId, overtureJobId, profile } = params;
+  const run = await prisma.researchRun.findFirst({
+    where: { tenantId, id: runId, discoveryType: "evidence_review" },
+  });
+  const criteria = (run?.criteria ?? {}) as Record<string, any>;
+  const smart = criteria.smart as Record<string, any> | undefined;
+  if (!run || !smart) return { ok: false, status: 404, message: "Discovery run not found." };
+  if (criteria.version !== profile.version) {
+    return { ok: false, status: 409, message: "The approved discovery profile changed. Search again." };
+  }
+  const already = smart.overture;
+  if (already?.jobId === overtureJobId && already?.mergedAt) {
+    return {
+      ok: true,
+      alreadyMerged: true,
+      added: Number(already.candidates ?? 0),
+      rejected: Number(already.rejected ?? 0),
+      duplicates: Number(already.duplicates ?? 0),
+      records: Number(already.records ?? 0),
+      datasetRelease: already.datasetRelease ?? null,
+      attribution: already.attribution ?? null,
+      warnings: [],
+    };
+  }
+
+  const job = await getOvertureJobForTenant(tenantId, overtureJobId);
+  if (!job) return { ok: false, status: 404, message: "Overture job not found." };
+  const effective = effectiveOvertureStatus(job);
+  if (job.status !== "completed") {
+    return {
+      ok: false,
+      status: 409,
+      message: `Overture job is ${effective}; directory results are available only after the local worker completes it.`,
+    };
+  }
+  const overtureRun = await getOvertureResearchRun(tenantId, overtureJobId);
+  if (!overtureRun) {
+    return { ok: false, status: 409, message: "Completed Overture job has no ResearchRun yet. Retry in a moment." };
+  }
+  const search = criteria.search as Search | undefined;
+  if (!search || typeof search !== "object") {
+    return { ok: false, status: 409, message: "Discovery run search is unavailable. Search again." };
+  }
+
+  const rawRecords = Array.isArray(overtureRun.results) ? overtureRun.results : [];
+  const preRejected: SmartRejected[] = [];
+  const records: SmartRecord[] = [];
+  for (const raw of rawRecords.slice(0, 20)) {
+    const normalized = draftFromOvertureRecord(raw, {
+      overtureJobId: job.id,
+      overtureRunId: overtureRun.id,
+    });
+    if (!normalized) {
+      preRejected.push({
+        title: "Overture record without a business name",
+        company: null,
+        url: null,
+        reject: "missing organization",
+        reasons: ["The directory record has no business name and was skipped"],
+      });
+      continue;
+    }
+    records.push({
+      id: deterministicOvertureCandidateId(runId, normalized.sourceRecordId, normalized.draft.company ?? ""),
+      draft: normalized.draft,
+      row: draftRow(normalized.draft),
+    });
+  }
+
+  const [leads, existingResults] = await Promise.all([
+    prisma.lead.findMany({ where: { tenantId }, select: { company: true, sourceUrl: true }, take: 5001 }),
+    Promise.resolve(Array.isArray(run.results) ? (run.results as Array<Record<string, any>>) : []),
+  ]);
+  if (leads.length > 5000) {
+    return { ok: false, status: 409, message: "CRM duplicate review exceeded 5,000 records. No Overture results were merged." };
+  }
+  // Existing candidates (including rejected-after-review ones) act as
+  // pseudo-leads so a directory record never resurrects or duplicates them.
+  const pseudoLeads = existingResults.map((item) => ({
+    company: typeof item.company === "string" ? item.company : null,
+    sourceUrl: typeof item.url === "string" ? item.url : null,
+  }));
+  const today = new Date().toISOString().slice(0, 10);
+  const assembled = assembleSmartResults({
+    records,
+    profile,
+    search,
+    leads: [...leads, ...pseudoLeads],
+    today,
+  });
+  const overtureCriteria = (overtureRun.criteria ?? {}) as Record<string, any>;
+  const datasetRelease =
+    (typeof overtureCriteria?.meta?.release === "string" ? overtureCriteria.meta.release : null) ??
+    records[0]?.draft?.sourceMeta?.datasetRelease ??
+    null;
+  const attribution = records[0]?.draft?.sourceMeta?.attribution ?? "Overture Maps Foundation - Places";
+  const warnings: string[] = [];
+  if (preRejected.length) warnings.push(`${preRejected.length} Overture record(s) were skipped (no business name).`);
+  const now = new Date();
+
+  const outcome = await prisma.$transaction(async (tx) => {
+    const fresh = await tx.researchRun.findFirst({
+      where: { tenantId, id: runId, discoveryType: "evidence_review" },
+    });
+    if (!fresh) return { merged: false as const };
+    const freshCriteria = (fresh.criteria ?? {}) as Record<string, any>;
+    const freshSmart = freshCriteria.smart as Record<string, any>;
+    if (freshSmart?.overture?.jobId === overtureJobId && freshSmart?.overture?.mergedAt) {
+      return { merged: true as const, already: true as const };
+    }
+    const freshResults = Array.isArray(fresh.results) ? (fresh.results as Array<Record<string, any>>) : [];
+    const existingIds = new Set(freshResults.map((item) => String(item.id)));
+    const newCandidates = assembled.candidates.filter((candidate) => !existingIds.has(candidate.id));
+    const mergedResults = [
+      ...freshResults,
+      ...newCandidates.map((candidate) => ({ ...candidate, runId })),
+    ];
+    const mergedRejected = [...(freshSmart.rejected ?? []), ...preRejected, ...assembled.rejected].slice(0, 300);
+    const rejectedCounts: Record<string, number> = {};
+    for (const item of mergedRejected) {
+      const key = (item as SmartRejected).reject ?? "other";
+      rejectedCounts[key] = (rejectedCounts[key] ?? 0) + 1;
+    }
+    const prevStats = (freshSmart.stats ?? {}) as Record<string, number>;
+    const stats = {
+      scanned: Number(prevStats.scanned ?? 0) + rawRecords.length,
+      relevant: Number(prevStats.relevant ?? 0) + newCandidates.length,
+      verified: Number(prevStats.verified ?? 0),
+      inferred: Number(prevStats.inferred ?? 0) + newCandidates.length,
+      rejected: Number(prevStats.rejected ?? 0) + assembled.rejected.length + preRejected.length,
+      duplicates: Number(prevStats.duplicates ?? 0) + assembled.duplicates.length,
+      pendingReview: mergedResults.filter((item) => item.reviewStatus === "pending").length,
+      approvedQualified: mergedResults.filter(
+        (item) => item.reviewStatus === "approved" || item.reviewStatus === "in_crm"
+      ).length,
+    };
+    const nextCriteria = {
+      ...freshCriteria,
+      diagnostics: { ...(freshCriteria.diagnostics ?? {}), rejected: rejectedCounts },
+      smart: {
+        ...freshSmart,
+        stats,
+        rejected: mergedRejected,
+        duplicates: [...(freshSmart.duplicates ?? []), ...assembled.duplicates].slice(0, 200),
+        usage: {
+          ...(freshSmart.usage ?? {}),
+          overtureRecords: rawRecords.length,
+          overtureCandidates: newCandidates.length,
+        },
+        overture: {
+          jobId: overtureJobId,
+          researchRunId: overtureRun.id,
+          mergedAt: now.toISOString(),
+          records: rawRecords.length,
+          candidates: newCandidates.length,
+          rejected: assembled.rejected.length + preRejected.length,
+          duplicates: assembled.duplicates.length,
+          datasetRelease,
+          attribution,
+        },
+      },
+    };
+    await tx.researchRun.update({
+      where: { id: runId },
+      data: {
+        results: asJson(mergedResults),
+        criteria: asJson(nextCriteria),
+        foundCount: stats.scanned,
+        ...(fresh.status === "no_matches" && newCandidates.length ? { status: "completed" } : {}),
+      },
+    });
+    const pendingDrafts = newCandidates.filter(
+      (candidate) => candidate.reviewStatus === "pending" && candidate.draft
+    );
+    if (pendingDrafts.length) {
+      const existingDrafts = await tx.researchSource.findMany({
+        where: { tenantId, id: { in: pendingDrafts.map((d) => d.id) } },
+        select: { id: true },
+      });
+      const existingDraftIds = new Set(existingDrafts.map((d) => d.id));
+      for (const draft of pendingDrafts) {
+        if (existingDraftIds.has(draft.id)) continue;
+        await tx.researchSource.create({
+          data: {
+            id: draft.id,
+            tenantId,
+            name: (draft.draft?.company ?? draft.title).slice(0, 200),
+            sourceType: "discovery_evidence_draft",
+            url: draft.url,
+            approved: false,
+            config: asJson({
+              ...(draft.draft as SmartDraft),
+              runId,
+              reviewStatus: "pending",
+              authorized: false,
+              extractedAt: now.toISOString(),
+            }),
+          },
+        });
+      }
+    }
+    return { merged: true as const, already: false as const, added: newCandidates.length };
+    // Generous bounds: creating up to 20 draft rows over TiDB can exceed the
+    // 5s default interactive-transaction timeout under load.
+  }, { timeout: 30_000, maxWait: 10_000 });
+  if (!outcome.merged) return { ok: false, status: 404, message: "Discovery run not found." };
+  if (outcome.already) {
+    return {
+      ok: true,
+      alreadyMerged: true,
+      added: 0,
+      rejected: assembled.rejected.length + preRejected.length,
+      duplicates: assembled.duplicates.length,
+      records: rawRecords.length,
+      datasetRelease,
+      attribution,
+      warnings,
+    };
+  }
+  return {
+    ok: true,
+    alreadyMerged: false,
+    added: outcome.added,
+    rejected: assembled.rejected.length + preRejected.length,
+    duplicates: assembled.duplicates.length,
+    records: rawRecords.length,
+    datasetRelease,
+    attribution,
     warnings,
   };
 }

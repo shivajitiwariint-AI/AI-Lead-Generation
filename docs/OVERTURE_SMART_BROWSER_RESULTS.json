@@ -1,0 +1,43 @@
+{
+  "base": "http://127.0.0.1:3100",
+  "ranAt": "2026-12-15T12:43:40.097Z",
+  "steps": [
+    {
+      "name": "Select approved website-development ICP; Noida location defaults; Domestic market",
+      "status": "passed"
+    },
+    {
+      "name": "Government-only search does not enqueue Overture directory prospects",
+      "status": "passed"
+    },
+    {
+      "name": "Direct/website search enqueues Overture job via API before worker starts (queued, waiting)",
+      "status": "passed"
+    },
+    {
+      "name": "Re-clicking Find reuses the same Overture job (duplicate protection)",
+      "status": "passed"
+    },
+    {
+      "name": "Cross-tenant job access from browser session is 404",
+      "status": "passed"
+    },
+    {
+      "name": "Local worker executes; Overture completes and candidates appear for review",
+      "status": "passed"
+    },
+    {
+      "name": "Overture candidate stays pending human review (never auto-imported to CRM)",
+      "status": "passed"
+    },
+    {
+      "name": "Reopening the run shows the completed job without a duplicate",
+      "status": "passed"
+    },
+    {
+      "name": "Cancellation via the UI panel cancels a newly queued job",
+      "status": "passed"
+    }
+  ],
+  "mainJobId": "d84a6e00-82e6-462d-a163-d760ca3a1bc2"
+}

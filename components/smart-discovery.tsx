@@ -10,6 +10,7 @@ import { formatIndustry } from "@/lib/industry";
 import { evidenceKinds } from "@/lib/ai/discovery-strategy";
 import { tedNoticesToEntries } from "@/lib/ted";
 import { orchestrateSources } from "@/lib/ai/source-orchestration";
+import { countryCodeFromName, planOvertureJob } from "@/lib/ai/overture-planning";
 import { BUSINESS_OPPORTUNITY_LABELS, opportunityMode } from "@/lib/ai/opportunity-mode";
 import type {
   SmartCandidate,
@@ -83,6 +84,17 @@ type SmartRunRow = {
       icpVersions?: Array<{ id: string; version: number; name?: string }>;
       feeds?: Array<{ id: string; name: string; url: string }>;
       sources?: string[];
+      overture?: {
+        jobId?: string;
+        researchRunId?: string;
+        mergedAt?: string;
+        records?: number;
+        candidates?: number;
+        rejected?: number;
+        duplicates?: number;
+        datasetRelease?: string | null;
+        attribution?: string | null;
+      };
     };
   };
 };
@@ -131,6 +143,23 @@ type ReviewForm = {
   withdrawn: boolean;
   authorized: boolean;
 };
+
+type OvertureJobState = {
+  status: string;
+  workerOnline: boolean | null;
+  resultCount: number;
+  error: string | null;
+  createdAt: string | null;
+  datasetRelease: string | null;
+};
+
+function formatElapsed(ms: number): string {
+  const seconds = Math.max(0, Math.floor(ms / 1000));
+  if (seconds < 60) return `${seconds}s`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ${seconds % 60}s`;
+  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+}
 
 const locationLabel = (location: { locality?: string; city?: string; state?: string; country?: string }) =>
   [location.locality, location.city, location.state, location.country].filter(Boolean).join(", ");
@@ -204,6 +233,11 @@ export function SmartDiscovery() {
   const [newFeed, setNewFeed] = useState({ url: "", authorized: false });
   const [feedBusy, setFeedBusy] = useState(false);
   const [tedBusy, setTedBusy] = useState(false);
+  const [overtureJobId, setOvertureJobId] = useState<string | null>(null);
+  const [overture, setOverture] = useState<OvertureJobState | null>(null);
+  const [overtureNotice, setOvertureNotice] = useState<string | null>(null);
+  const [nowTick, setNowTick] = useState(() => Date.now());
+  const mergeAttemptRef = useRef("");
   const [tedError, setTedError] = useState<string | null>(null);
   const [ted, setTed] = useState<{
     total: number;
@@ -301,6 +335,113 @@ export function SmartDiscovery() {
     approvedIcps.find((icp) => icp.id === id)?.name ??
     "Approved ICP";
 
+  // Overture (Task 3): the job id is persisted on the Smart run, so reopening
+  // a run resumes polling/merging without creating a duplicate job.
+  const storedOverture = activeRun?.criteria.smart?.overture;
+  const effectiveOvertureJobId = overtureJobId ?? storedOverture?.jobId ?? null;
+  const overtureMerged = !!storedOverture?.mergedAt;
+  const overtureDisplayStatus =
+    overture?.status ?? (storedOverture ? (overtureMerged ? "completed" : "pending") : null);
+  const overtureWaitingForWorker =
+    overtureDisplayStatus === "pending" && overture?.workerOnline === false;
+
+  useEffect(() => {
+    if (overtureDisplayStatus !== "pending" && overtureDisplayStatus !== "running") return;
+    const timer = setInterval(() => setNowTick(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [overtureDisplayStatus]);
+
+  useEffect(() => {
+    if (!effectiveOvertureJobId) return;
+    let stopped = false;
+    const poll = async () => {
+      try {
+        const res = await fetch(`/api/v1/research/overture-jobs/${effectiveOvertureJobId}`, {
+          cache: "no-store",
+        });
+        if (stopped) return;
+        if (!res.ok) {
+          if (res.status === 404) {
+            setOverture(null);
+            setOvertureNotice("The Overture job for this search is no longer available.");
+          }
+          return;
+        }
+        const job = await res.json();
+        if (stopped) return;
+        setOverture({
+          status: job.status,
+          workerOnline: typeof job.worker?.online === "boolean" ? job.worker.online : null,
+          resultCount: typeof job.resultCount === "number" ? job.resultCount : 0,
+          error: job.error ?? null,
+          createdAt: job.createdAt ?? null,
+          datasetRelease: job.connector?.datasetRelease ?? null,
+        });
+        if (job.status !== "completed" || !activeRun || overtureMerged) return;
+        const mergeKey = `${activeRun.id}:${effectiveOvertureJobId}`;
+        if (mergeAttemptRef.current === mergeKey || !data?.scope || !data?.profile?.version) return;
+        mergeAttemptRef.current = mergeKey;
+        const mergeRes = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "smart-overture-merge",
+            runId: activeRun.id,
+            overtureJobId: effectiveOvertureJobId,
+            confirm: true,
+            scope: data.scope,
+            version: data.profile.version,
+          }),
+        });
+        const mergeJson = await mergeRes.json().catch(() => null);
+        if (stopped) return;
+        if (!mergeRes.ok) {
+          mergeAttemptRef.current = "";
+          setOvertureNotice(mergeJson?.error?.message || "Overture results could not be added to this run yet.");
+          return;
+        }
+        if (mergeJson.added > 0) {
+          toast.success(
+            `${mergeJson.added} potential business(es) from Overture added for human review`
+          );
+        } else {
+          toast.info("Overture completed; no new businesses passed qualification for this run.");
+        }
+        await load().catch(() => undefined);
+      } catch {
+        /* transient network failure: the next poll retries */
+      }
+    };
+    void poll();
+    const timer = setInterval(() => void poll(), 5000);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+    // activeRun/overtureMerged/data are read through refs-like closure values;
+    // resubscribe when the run identity or merge state changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [effectiveOvertureJobId, activeRun?.id, overtureMerged, data?.scope, data?.profile?.version]);
+
+  const cancelOverture = async () => {
+    if (!effectiveOvertureJobId) return;
+    try {
+      const res = await fetch(`/api/v1/research/overture-jobs/${effectiveOvertureJobId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "cancel" }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(json?.error?.message || "Could not cancel the Overture job");
+      setOverture((current) =>
+        current ? { ...current, status: json.status ?? "cancelled" } : current
+      );
+      toast.success("Overture job cancelled");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not cancel the Overture job");
+    }
+  };
+
   const findCustomers = async () => {
     if (!selected.length) return toast.error("Select an approved ICP first.");
     if (!data?.profile) return toast.error("Approve the free-only discovery profile in Advanced settings first.");
@@ -312,8 +453,75 @@ export function SmartDiscovery() {
     setError(null);
     setNotices([]);
     setReview(null);
+    setOvertureJobId(null);
+    setOverture(null);
+    setOvertureNotice(null);
+    mergeAttemptRef.current = "";
     try {
       const feedWarnings: string[] = [];
+      const overtureWarnings: string[] = [];
+      // Overture (Task 3): plan from approved ICP + location, enqueue through
+      // the existing job API, and let cloud sources continue independently.
+      // The DuckDB query never blocks this request; polling + merge below
+      // add the directory prospects once the local worker completes.
+      let overtureJobIdForRun: string | undefined;
+      const planResult = planOvertureJob({
+        locationText: location,
+        icpLocations: selectedIcps.flatMap((icp) => icp.locations ?? []),
+        icpIds: selected,
+        targetIndustries: selectedIcps.flatMap((icp) => icp.targetIndustries ?? []),
+        products: selectedIcps.flatMap((icp) => icp.products ?? []),
+        keywords: selectedIcps.flatMap((icp) => icp.positiveKeywords ?? []),
+        marketScope,
+        opportunityTypes,
+        limit,
+        homeCountry:
+          countryCodeFromName(
+            selectedIcps.flatMap((icp) => (icp.locations ?? []).map((loc) => loc.country)).find(Boolean)
+          ) ?? undefined,
+      });
+      if (planResult.ok) {
+        try {
+          const plan = planResult.plan;
+          const res = await fetch("/api/v1/research/overture-jobs", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "Idempotency-Key": plan.planKey },
+            body: JSON.stringify({
+              bbox: plan.bbox,
+              country: plan.country,
+              locality: plan.locality,
+              categories: plan.categories,
+              maxResults: plan.maxResults,
+              timeoutMs: plan.timeoutMs,
+              icpIds: selected,
+              authorized: true,
+            }),
+            signal: controller.signal,
+          });
+          const json = await res.json().catch(() => null);
+          if (!res.ok) throw new Error(json?.error?.message || "could not be queued");
+          overtureJobIdForRun = json.jobId;
+          setOvertureJobId(json.jobId);
+          setOverture({
+            status: json.status,
+            workerOnline: typeof json.worker?.online === "boolean" ? json.worker.online : null,
+            resultCount: 0,
+            error: null,
+            createdAt: json.createdAt ?? null,
+            datasetRelease: json.connector?.datasetRelease ?? null,
+          });
+          if (json.duplicate) {
+            overtureWarnings.push("Reused the already-queued Overture job for this search plan.");
+          }
+        } catch (err) {
+          if (err instanceof Error && err.name === "AbortError") throw err;
+          overtureWarnings.push(
+            `Overture directory search could not be queued: ${err instanceof Error ? err.message : "failed"}. Other sources continue.`
+          );
+        }
+      } else {
+        overtureWarnings.push(planResult.message);
+      }
       const chosenFeeds = feeds.filter((feed) => feedIds.includes(feed.id));
       const tedKeywords = Array.from(
         new Set(
@@ -379,6 +587,7 @@ export function SmartDiscovery() {
           limit,
           marketScope,
           opportunityTypes,
+          overtureJobId: overtureJobIdForRun,
           entries,
           scope: data.scope,
           version: data.profile.version,
@@ -388,7 +597,7 @@ export function SmartDiscovery() {
       const json = await res.json().catch(() => null);
       if (!res.ok) throw new Error(json?.error?.message || "Smart Discovery failed");
       setRunId(json.runId);
-      setNotices([...feedWarnings, ...(json.warnings ?? [])]);
+      setNotices([...feedWarnings, ...overtureWarnings, ...(json.warnings ?? [])]);
       setStage("Completed");
       await load();
       if (json.duplicateRequest) toast.info("An identical search just ran - its saved results were reused.");
@@ -828,6 +1037,81 @@ export function SmartDiscovery() {
               <li key={notice}>{notice}</li>
             ))}
           </ul>
+        )}
+
+        {effectiveOvertureJobId && overtureDisplayStatus && (
+          <div
+            className="space-y-1 rounded-md border border-border p-3"
+            data-testid="overture-status"
+            data-overture-status={overtureDisplayStatus}
+            data-job-id={effectiveOvertureJobId}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-medium">
+                Overture Places — potential businesses{" "}
+                <span className="text-muted-foreground">(local worker · directory prospects, not buyer requirements)</span>
+              </p>
+              {(overtureDisplayStatus === "pending" || overtureDisplayStatus === "running") && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  data-testid="overture-cancel"
+                  onClick={cancelOverture}
+                >
+                  Cancel Overture job
+                </Button>
+              )}
+            </div>
+            <p role="status" className="text-xs">
+              {overtureDisplayStatus === "expired"
+                ? "Expired before execution (30-minute limit)"
+                : overtureWaitingForWorker
+                  ? "Waiting for local worker (queued)"
+                  : overtureDisplayStatus === "pending"
+                    ? "Queued"
+                    : overtureDisplayStatus === "running"
+                      ? "Running on the local worker"
+                      : overtureDisplayStatus === "completed"
+                        ? "Completed"
+                        : overtureDisplayStatus === "failed"
+                          ? "Failed"
+                          : overtureDisplayStatus === "cancelled"
+                            ? "Cancelled"
+                            : overtureDisplayStatus}
+              {overture?.createdAt &&
+              (overtureDisplayStatus === "pending" || overtureDisplayStatus === "running")
+                ? ` · elapsed ${formatElapsed(nowTick - Date.parse(overture.createdAt))}`
+                : ""}
+              {overtureDisplayStatus === "completed" && overture
+                ? ` · ${overture.resultCount} record(s) retrieved`
+                : ""}
+              {overtureMerged
+                ? ` · ${storedOverture?.candidates ?? 0} added for human review (${storedOverture?.records ?? 0} record(s) scanned)`
+                : ""}
+            </p>
+            {overtureWaitingForWorker && (
+              <p className="text-xs text-amber-700">
+                No local worker is online. On the owner&apos;s machine, install Python + DuckDB once
+                (`pip install duckdb`), then start the worker with `node scripts/worker-local.js` (or the
+                worker supervisor). This queued job runs automatically when it connects and expires 30
+                minutes after enqueue.
+              </p>
+            )}
+            {overtureDisplayStatus === "failed" && overture?.error && (
+              <p role="alert" className="text-xs text-destructive">
+                {overture.error}
+              </p>
+            )}
+            {(overtureMerged || overtureDisplayStatus === "completed") && (
+              <p className="text-xs text-muted-foreground">
+                Dataset release {overture?.datasetRelease ?? storedOverture?.datasetRelease ?? "unknown"} ·
+                attribution:{" "}
+                {storedOverture?.attribution ?? "Overture Maps Foundation - Places"} · additional cost INR 0
+              </p>
+            )}
+            {overtureNotice && <p className="text-xs text-amber-700">{overtureNotice}</p>}
+          </div>
         )}
 
         <details className="rounded-md border border-border p-3" data-testid="smart-sources">
@@ -1294,12 +1578,15 @@ function CandidateCard({
   const mode = opportunityMode(candidate, { remote, targetLocation });
   const product = candidate.rankings?.[0]?.product ?? "No product";
   const matches = candidate.rankings?.[0]?.matches ?? [];
+  const sourceMeta = candidate.draft?.sourceMeta;
   return (
     <div
       className="space-y-1 rounded-md border border-border p-3"
       data-smart-candidate={candidate.id}
       data-classification={candidate.classification}
       data-company={candidate.company}
+      data-source={sourceMeta ? "overture_places" : "evidence"}
+      data-mode={mode}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <label className="flex items-center gap-2 text-sm font-medium">
@@ -1319,10 +1606,35 @@ function CandidateCard({
       <p className="text-xs text-muted-foreground">
         {classificationLabel(candidate.classification)} · product {product}
         {matches.length ? ` (${matches.slice(0, 3).join(", ")})` : ""} · location{" "}
-        {candidate.location || "unknown"} · closing {candidate.deadline ?? "unknown"}
+        {candidate.location || "unknown"} · closing {candidate.deadline ?? "unknown"} ·{" "}
+        {BUSINESS_OPPORTUNITY_LABELS[mode]}
       </p>
       {!!candidate.reasons?.length && (
         <p className="text-xs text-muted-foreground">{candidate.reasons.slice(0, 4).join(" · ")}</p>
+      )}
+      {sourceMeta && (
+        <div className="space-y-0.5 text-xs text-muted-foreground" data-testid="overture-candidate-meta">
+          <p>
+            Category: {sourceMeta.category ? sourceMeta.category.replace(/_/g, " ") : "unknown"} · Website:{" "}
+            {sourceMeta.website ? (
+              <a href={sourceMeta.website} target="_blank" rel="noopener noreferrer" className="underline">
+                {sourceMeta.website}
+              </a>
+            ) : (
+              "not listed"
+            )}
+          </p>
+          <p>
+            Overture release {sourceMeta.datasetRelease ?? "unknown"} · source{" "}
+            {sourceMeta.provider ?? "unknown"}/{sourceMeta.dataset ?? "unknown"}
+            {sourceMeta.license ? ` (${sourceMeta.license})` : ""} · confidence{" "}
+            {sourceMeta.confidence ?? "unknown"} · {sourceMeta.attribution}
+          </p>
+          <p>
+            Suggested next action: human review of this directory listing — verify the business and any
+            need before outreach. No buying intent is implied.
+          </p>
+        </div>
       )}
       {!!candidate.missing?.length && (
         <p className="text-xs text-amber-700">Missing information: {candidate.missing.join(", ")}</p>

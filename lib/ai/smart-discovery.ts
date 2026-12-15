@@ -81,6 +81,21 @@ export function opportunitySources(types: OpportunityType[] = []): SourceKind[] 
   return picked.size ? Array.from(picked) : undefined;
 }
 
+export type OvertureSourceMeta = {
+  source: "overture_places";
+  sourceRecordId: string;
+  category: string | null;
+  website: string | null;
+  datasetRelease: string | null;
+  dataset: string | null;
+  provider: string | null;
+  license: string | null;
+  confidence: number | null;
+  attribution: string;
+  overtureJobId: string;
+  overtureRunId: string;
+};
+
 export type SmartDraft = {
   title: string;
   company: string | null;
@@ -102,6 +117,8 @@ export type SmartDraft = {
   /** How the facts were obtained during the staged workflow. */
   extraction?: "deterministic" | "local_ai";
   warnings?: string[];
+  /** Present only for Overture directory records (inferred prospects). */
+  sourceMeta?: OvertureSourceMeta;
 };
 
 export type SmartCandidate = {
@@ -455,6 +472,94 @@ export function draftFromFeedEntry(entry: SmartFeedEntry): SmartDraft {
   };
   draft.missingFields = missingForApproval(draft);
   return draft;
+}
+
+/**
+ * Normalize one Overture Places record (worker output) into a reviewable
+ * Smart draft. Directory records are potential businesses only: kind
+ * "business", explicit always false, never a confirmed buyer requirement.
+ * Only source-present fields are used; nothing is invented.
+ */
+export function draftFromOvertureRecord(
+  record: unknown,
+  meta: { overtureJobId: string; overtureRunId: string }
+): { draft: SmartDraft; sourceRecordId: string } | null {
+  if (!record || typeof record !== "object") return null;
+  const row = record as Record<string, unknown>;
+  const name = cap(typeof row.name === "string" ? row.name : null, 100);
+  if (!name) return null;
+  const category = cap(typeof row.category === "string" ? row.category : null, 80);
+  const websiteRaw = typeof row.website === "string" ? row.website.trim() : "";
+  let website: string | null = null;
+  try {
+    const url = new URL(websiteRaw);
+    if (url.protocol === "https:" || url.protocol === "http:") website = url.toString().slice(0, 300);
+  } catch {
+    website = null;
+  }
+  const locality = cap(typeof row.locality === "string" ? row.locality : null, 100);
+  const region = cap(typeof row.region === "string" ? row.region : null, 100);
+  const country = cap(typeof row.country === "string" ? row.country : null, 100);
+  const locationText = [locality, region, country].filter(Boolean).join(", ") || null;
+  const provenance = (row.provenance ?? {}) as Record<string, unknown>;
+  const dataset = cap(typeof provenance.dataset === "string" ? provenance.dataset : null, 100);
+  const provider = cap(typeof provenance.provider === "string" ? provenance.provider : null, 100);
+  const license = cap(typeof provenance.license === "string" ? provenance.license : null, 100);
+  const datasetRelease = cap(typeof row.datasetRelease === "string" ? row.datasetRelease : null, 30);
+  const attribution =
+    cap(typeof row.attribution === "string" ? row.attribution : null, 300) ??
+    "Overture Maps Foundation - Places";
+  const confidence = typeof row.confidence === "number" && Number.isFinite(row.confidence) ? row.confidence : null;
+  const categoryLabel = category ? category.replace(/_/g, " ") : null;
+  const title = categoryLabel
+    ? `${categoryLabel}${locality ? ` in ${locality}` : ""}`.slice(0, 200)
+    : `Business listing${locality ? ` in ${locality}` : ""}`.slice(0, 200);
+  const evidence = [
+    `Overture Maps Places directory listing for ${name} (inferred prospect, not a buyer requirement).`,
+    categoryLabel ? `Category: ${categoryLabel}.` : null,
+    locationText ? `Location: ${locationText}.` : null,
+    website ? `Website: ${website}.` : "No website listed in the directory record.",
+    `Dataset release ${datasetRelease ?? "unknown"}; source ${provider ?? "unknown"}/${dataset ?? "unknown"}` +
+      `${license ? ` (${license})` : ""}; confidence ${confidence ?? "unknown"}.`,
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .slice(0, 1800);
+  const draft: SmartDraft = {
+    title,
+    company: name,
+    industry: categoryLabel,
+    location: locationText,
+    url: website ?? "",
+    evidence,
+    kind: "business",
+    explicit: false,
+    withdrawn: false,
+    excerpts: {
+      organization: name,
+      buyerIndustry: categoryLabel,
+      location: locationText,
+      title,
+    },
+    missingFields: [],
+    extraction: "deterministic",
+    sourceMeta: {
+      source: "overture_places",
+      sourceRecordId: cap(typeof row.sourceRecordId === "string" ? row.sourceRecordId : null, 64) ?? "",
+      category,
+      website,
+      datasetRelease,
+      dataset,
+      provider,
+      license,
+      confidence,
+      attribution,
+      overtureJobId: meta.overtureJobId,
+      overtureRunId: meta.overtureRunId,
+    },
+  };
+  draft.missingFields = missingForApproval(draft);
+  return { draft, sourceRecordId: draft.sourceMeta?.sourceRecordId ?? "" };
 }
 
 /** Build an evaluator row for a draft. It is explicitly NOT authorized. */

@@ -32,6 +32,7 @@ import {
 } from "@/lib/ai/smart-discovery";
 import {
   approveSmartEvidence,
+  mergeOvertureIntoSmartRun,
   rejectSmartEvidence,
   runSmartDiscovery,
 } from "@/lib/ai/smart-discovery-run";
@@ -74,6 +75,13 @@ const action = z.discriminatedUnion("action", [
       .max(7)
       .default([]),
     entries: z.array(smartFeedEntry).max(MAX_SMART_ENTRIES).default([]),
+    overtureJobId: id.optional(),
+  }),
+  z.object({
+    action: z.literal("smart-overture-merge"),
+    runId: id,
+    overtureJobId: id,
+    confirm: z.literal(true),
   }),
   z.object({
     action: z.literal("feed-save"),
@@ -640,6 +648,7 @@ export async function POST(req: Request) {
           planningSignals: businessContext.planningSignals,
           marketScope: body.marketScope,
           opportunityTypes: body.opportunityTypes,
+          overtureJobId: body.overtureJobId ?? null,
         });
         await audit(result.runId);
         return json(result);
@@ -652,6 +661,28 @@ export async function POST(req: Request) {
         }
         throw error;
       }
+    }
+    if (body.action === "smart-overture-merge") {
+      const result = await mergeOvertureIntoSmartRun({
+        tenantId,
+        actorId: ctx.userId,
+        runId: body.runId,
+        overtureJobId: body.overtureJobId,
+        profile,
+      });
+      if (!result.ok) {
+        return NextResponse.json(
+          {
+            error: {
+              code: result.status === 404 ? "NOT_FOUND" : "CONFLICT",
+              message: result.message,
+            },
+          },
+          { status: result.status }
+        );
+      }
+      await audit(body.runId);
+      return json(result);
     }
     if (body.action === "approve-evidence" || body.action === "reject-evidence") {
       const result =
