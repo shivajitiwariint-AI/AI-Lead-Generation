@@ -30,6 +30,8 @@ const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
 const SYNC_JOB = "ollama.sync_models";
 const INFERENCE_JOB = "ollama.inference";
 const OVERTURE_JOB = "overture.places";
+const WEBSITE_JOB = "website.lighthouse";
+const WEBSITE_SCRIPT = path.join(__dirname, "lighthouse_probe.mjs");
 const OVERTURE_SCRIPT = path.join(__dirname, "overture_places.py");
 const OVERTURE_DEFAULT_TIMEOUT_MS = 90_000;
 const JOB_LEASE_MS = 210_000; // Covers the 180s Ollama timeout plus tag and database reads.
@@ -587,6 +589,154 @@ async function main() {
     return { status: "completed", runId: run.id, count: output.records.length };
   };
 
+  const sanitizeWebsiteResult = (result) => {
+    const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+    const scores = result?.scores ?? {};
+    const metrics = result?.metrics ?? {};
+    return {
+      url: String(result?.url ?? "").slice(0, 500),
+      finalUrl: String(result?.finalUrl ?? "").slice(0, 500),
+      available: result?.available === true,
+      https: result?.https === true,
+      fetchedAt: String(result?.fetchedAt ?? "").slice(0, 40) || null,
+      formFactor: String(result?.formFactor ?? "mobile").slice(0, 20),
+      scores: {
+        performance: num(scores.performance),
+        accessibility: num(scores.accessibility),
+        bestPractices: num(scores.bestPractices),
+        seo: num(scores.seo),
+      },
+      metrics: {
+        lcpMs: num(metrics.lcpMs),
+        tbtMs: num(metrics.tbtMs),
+        clsMilli: num(metrics.clsMilli),
+        ttfbMs: num(metrics.ttfbMs),
+      },
+      audits: (Array.isArray(result?.audits) ? result.audits : []).slice(0, 20).map((a) => ({
+        id: String(a?.id ?? "").slice(0, 60),
+        title: String(a?.title ?? "").slice(0, 120),
+        score: num(a?.score),
+        displayValue: a?.displayValue ? String(a.displayValue).slice(0, 120) : null,
+      })),
+      error: result?.error ? String(result.error).slice(0, 300) : null,
+      durationMs: num(result?.durationMs),
+      observation: String(result?.observation ?? "Website observation only - not a confirmed buying requirement.").slice(0, 300),
+    };
+  };
+
+  // Local Lighthouse website intelligence (M03). The probe script revalidates
+  // the URL and DNS before launching headless Chrome; results are factual
+  // website observations, never buying intent.
+  const runWebsite = async (job, shouldStop = () => false) => {
+    const url = String(job.payload?.url ?? "");
+    if (!/^https:\/\//i.test(url) || url.length > 500) {
+      throw new Error("website.lighthouse payload needs a public HTTPS url");
+    }
+    const timeoutMs = Number.isInteger(Number(job.payload?.timeoutMs)) && Number(job.payload.timeoutMs) >= 5000 && Number(job.payload.timeoutMs) <= 120000
+      ? Number(job.payload.timeoutMs)
+      : 90000;
+    const startedAt = new Date();
+    const output = await new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, [WEBSITE_SCRIPT], {
+        cwd: path.join(__dirname, ".."),
+        windowsHide: true,
+        stdio: ["pipe", "pipe", "pipe"],
+      });
+      let stdout = "";
+      let stderr = "";
+      let settled = false;
+      const finish = (error, value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        clearInterval(watcher);
+        if (error) reject(error);
+        else resolve(value);
+      };
+      const timer = setTimeout(() => {
+        child.kill();
+        finish(new Error(`Website analysis timed out after ${timeoutMs}ms`));
+      }, timeoutMs + 20000);
+      let checking = false;
+      const watcher = setInterval(async () => {
+        if (settled || checking) return;
+        checking = true;
+        try {
+          if (shouldStop()) {
+            child.kill();
+            finish(new Error("Website job cancelled"));
+            return;
+          }
+          const fresh = await prisma.automationJob.findFirst({
+            where: { id: job.id, tenantId: job.tenantId },
+            select: { status: true },
+          });
+          if (!fresh || fresh.status !== "running") {
+            child.kill();
+            finish(new Error("Website job cancelled"));
+            return;
+          }
+          await prisma.automationJob.updateMany({
+            where: { id: job.id, status: "running" },
+            data: {
+              heartbeatAt: new Date(),
+              leaseExpiresAt: new Date(Date.now() + JOB_LEASE_MS),
+            },
+          });
+        } catch {
+          // Transient DB read: job timeout still bounds execution.
+        } finally {
+          checking = false;
+        }
+      }, 1000);
+      child.stdout.on("data", (chunk) => {
+        if (stdout.length < 2_000_000) stdout += chunk;
+      });
+      child.stderr.on("data", (chunk) => {
+        if (stderr.length < 20_000) stderr += chunk;
+      });
+      child.on("error", (error) => finish(error));
+      child.on("close", (code) => {
+        if (code !== 0) return finish(new Error(`Lighthouse probe exited ${code}: ${stderr.slice(0, 300)}`));
+        let parsed;
+        try {
+          parsed = JSON.parse(stdout);
+        } catch {
+          return finish(new Error("Lighthouse probe returned invalid JSON"));
+        }
+        if (!parsed?.ok) {
+          return finish(
+            new Error(`${parsed?.error?.code ?? "WEBSITE_FAILED"}: ${parsed?.error?.message ?? "unknown error"}`)
+          );
+        }
+        finish(null, { result: sanitizeWebsiteResult(parsed.result), startedAt });
+      });
+      child.stdin.end(JSON.stringify({ url, timeoutMs }));
+    });
+    const run = await prisma.researchRun.create({
+      data: {
+        tenantId: job.tenantId,
+        discoveryType: "website_lighthouse",
+        status: "completed",
+        query: `Website analysis ${url}`.slice(0, 500),
+        startedAt: output.startedAt,
+        completedAt: new Date(),
+        foundCount: 1,
+        createdCount: 0,
+        criteria: {
+          source: "lighthouse_local",
+          jobId: job.id,
+          request: { url, timeoutMs },
+          result: output.result,
+          attribution: "Local Lighthouse (Chrome) - website observations only",
+        },
+        results: [output.result],
+      },
+      select: { id: true },
+    });
+    return { status: "completed", runId: run.id, count: 1 };
+  };
+
   const processJobs = async (limit = 5) => {
     if (!tenantId) return 0;
     let processed = 0;
@@ -595,7 +745,7 @@ async function main() {
         where: {
           tenantId,
           status: "pending",
-          jobType: { in: [SYNC_JOB, INFERENCE_JOB, OVERTURE_JOB] },
+          jobType: { in: [SYNC_JOB, INFERENCE_JOB, OVERTURE_JOB, WEBSITE_JOB] },
           runAt: { lte: new Date() },
         },
         orderBy: { runAt: "asc" },
@@ -619,7 +769,7 @@ async function main() {
         if (job.jobType === SYNC_JOB) {
           const tags = await heartbeat();
           outcome = await syncModels(tags);
-        } else if (job.jobType === OVERTURE_JOB) {
+        } else if (job.jobType === OVERTURE_JOB || job.jobType === WEBSITE_JOB) {
           const expiresAt = job.payload?.expiresAt;
           if (typeof expiresAt === "string" && Date.parse(expiresAt) < Date.now()) {
             await prisma.automationJob.updateMany({
@@ -634,7 +784,9 @@ async function main() {
             log(`job ${job.jobType} expired before execution`);
             continue;
           }
-          outcome = await runOverture(job, () => stopping);
+          outcome = job.jobType === OVERTURE_JOB
+            ? await runOverture(job, () => stopping)
+            : await runWebsite(job, () => stopping);
         } else {
           outcome = await runInference(job);
         }

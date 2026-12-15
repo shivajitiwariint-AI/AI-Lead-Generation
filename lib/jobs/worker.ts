@@ -6,6 +6,7 @@ import { sendEmail } from "@/lib/ai/email";
 import { checkBudget } from "@/lib/ai-gateway";
 import { OLLAMA_INFERENCE_JOB, OLLAMA_SYNC_JOB } from "@/lib/ollama-worker";
 import { OVERTURE_PLACES_JOB } from "@/lib/overture-jobs";
+import { WEBSITE_LIGHTHOUSE_JOB } from "@/lib/website-jobs";
 import {
   backoffMs,
   getJobTimeoutMs,
@@ -191,7 +192,7 @@ export async function drainJobs(opts?: {
   // applies so a restarted bridge can reclaim interrupted work.
   const where: any = {
     status: "pending", runAt: { lte: now },
-    jobType: { notIn: [OLLAMA_SYNC_JOB, OLLAMA_INFERENCE_JOB, OVERTURE_PLACES_JOB] },
+    jobType: { notIn: [OLLAMA_SYNC_JOB, OLLAMA_INFERENCE_JOB, OVERTURE_PLACES_JOB, WEBSITE_LIGHTHOUSE_JOB] },
   };
   if (opts?.tenantId) where.tenantId = opts.tenantId;
 

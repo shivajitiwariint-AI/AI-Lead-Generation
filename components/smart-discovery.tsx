@@ -1743,6 +1743,126 @@ export function SmartDiscovery() {
   );
 }
 
+type WebsiteObservation = {
+  url: string;
+  finalUrl?: string;
+  available?: boolean;
+  fetchedAt?: string | null;
+  scores?: { performance: number | null; accessibility: number | null; bestPractices: number | null; seo: number | null };
+  metrics?: { lcpMs: number | null; tbtMs: number | null; clsMilli: number | null; ttfbMs: number | null };
+  audits?: Array<{ id: string; title: string; score: number | null; displayValue: string | null }>;
+  error?: string | null;
+};
+
+/**
+ * Local Lighthouse website check (M03): enqueues a website.lighthouse job
+ * for this candidate's public HTTPS website and shows the worker's factual
+ * observations. A low score is an observation, never buying intent.
+ */
+function WebsiteCheck({ url }: { url: string }) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [result, setResult] = useState<WebsiteObservation | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => () => {
+    if (timerRef.current) clearInterval(timerRef.current);
+  }, []);
+
+  const start = async () => {
+    setError(null);
+    setResult(null);
+    setBusy("Queued - waiting for local worker");
+    try {
+      const res = await fetch("/api/v1/research/website-jobs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url, authorized: true }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(json?.error?.message || "Could not queue the website check");
+      const jobId = json.jobId as string;
+      if (timerRef.current) clearInterval(timerRef.current);
+      timerRef.current = setInterval(async () => {
+        try {
+          const pollRes = await fetch(`/api/v1/jobs/${jobId}`, { cache: "no-store" });
+          const pollJson = await pollRes.json().catch(() => null);
+          const status = pollJson?.job?.status;
+          if (status === "completed") {
+            if (timerRef.current) clearInterval(timerRef.current);
+            setBusy(null);
+            setResult((pollJson?.researchRun?.results?.[0] as WebsiteObservation) ?? null);
+          } else if (status === "failed" || status === "cancelled" || status === "dead_letter") {
+            if (timerRef.current) clearInterval(timerRef.current);
+            setBusy(null);
+            setError(pollJson?.job?.error || "Website analysis did not complete.");
+          } else if (status === "running") {
+            setBusy("Analyzing locally…");
+          }
+        } catch {
+          /* transient poll failure: next tick retries */
+        }
+      }, 5000);
+    } catch (err) {
+      setBusy(null);
+      setError(err instanceof Error ? err.message : "Could not queue the website check");
+    }
+  };
+
+  const scoreLabel = (label: string, value: number | null | undefined) =>
+    `${label} ${value === null || value === undefined ? "n/a" : value}`;
+
+  return (
+    <span className="inline-flex flex-col gap-1">
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        data-testid="website-check"
+        disabled={busy !== null}
+        onClick={start}
+      >
+        {busy ? busy : "Check website (local Lighthouse)"}
+      </Button>
+      {error && (
+        <span role="alert" className="text-xs text-destructive">
+          {error}
+        </span>
+      )}
+      {result && (
+        <span className="block space-y-0.5 text-xs text-muted-foreground" data-testid="website-result">
+          {result.available ? (
+            <>
+              <span className="block">
+                {scoreLabel("Performance", result.scores?.performance)} ·{" "}
+                {scoreLabel("Accessibility", result.scores?.accessibility)} ·{" "}
+                {scoreLabel("Best practices", result.scores?.bestPractices)} · {scoreLabel("SEO", result.scores?.seo)}
+                {result.fetchedAt ? ` · checked ${new Date(result.fetchedAt).toLocaleString()}` : ""}
+              </span>
+              <span className="block">
+                LCP {result.metrics?.lcpMs ?? "n/a"}ms · TBT {result.metrics?.tbtMs ?? "n/a"}ms · CLS{" "}
+                {result.metrics?.clsMilli !== null && result.metrics?.clsMilli !== undefined
+                  ? result.metrics.clsMilli / 1000
+                  : "n/a"}{" "}
+                · TTFB {result.metrics?.ttfbMs ?? "n/a"}ms
+              </span>
+              {(result.audits ?? []).filter((a) => a.score !== null && a.score < 100).slice(0, 3).map((a) => (
+                <span key={a.id} className="block text-amber-700">
+                  {a.title}
+                  {a.displayValue ? ` (${a.displayValue})` : ""}
+                </span>
+              ))}
+            </>
+          ) : (
+            <span className="block">Website could not be loaded{result.error ? `: ${result.error}` : ""}.</span>
+          )}
+          <span className="block">Website observation only - not a confirmed buying requirement.</span>
+        </span>
+      )}
+    </span>
+  );
+}
+
 function CandidateCard({
   candidate,
   owner,
@@ -1835,6 +1955,7 @@ function CandidateCard({
         <Button type="button" size="sm" variant="outline" onClick={onReview}>
           Review requirement
         </Button>
+        {candidate.url.startsWith("https://") && <WebsiteCheck url={candidate.url} />}
         {owner && candidate.reviewStatus === "pending" && (
           <Button type="button" size="sm" variant="outline" onClick={onReject}>
             Reject

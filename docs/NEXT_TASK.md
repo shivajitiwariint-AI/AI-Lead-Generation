@@ -335,3 +335,11 @@ RELEASED 2026-12-15 as `dpl_QmyP9zLU2GgmPoqQ6aphpxc5sjrT` (commit `d348d37`), al
 
 - DONE: official open-data CSV connector (`lib/canadabuys.ts`, `POST /api/v1/research/canadabuys`, Smart orchestration for international markets). Live-verified: scanned 990 open notices, keyword matches with buyer/deadline/classification/region + canonical URLs; no value column in source (values stay unknown); contact columns never selected and emails redacted from descriptions.
 - NEXT TASK: M03 local Lighthouse website intelligence.
+
+## Local Lighthouse website intelligence (M03, 2026-12-15)
+
+- DONE: `website.lighthouse` job on the existing local worker (`scripts/lighthouse_probe.mjs`, lighthouse 13.8, Playwright Chromium discovery, mobile form factor). Strict guards: HTTPS public URLs only, no embedded credentials or non-standard ports, DNS must resolve only to public addresses, private/reserved ranges blocked (unit-tested), bounded timeouts, Chrome always killed, DB cancellation polling with heartbeat renewal.
+- DONE: tenant API `POST /api/v1/research/website-jobs` (202, dedupe pending/running per URL, dataSourceDaily quota, 30-min expiry, 1 attempt) + tenant-scoped `GET /api/v1/jobs/[id]` returning the linked `website_lighthouse` ResearchRun observation. Cloud drain cannot claim the job type.
+- DONE UI: Smart candidate cards with public HTTPS websites get a "Check website (local Lighthouse)" action showing Performance/Accessibility/Best Practices/SEO scores, LCP/TBT/CLS/TTFB, failing audits and fetched timestamp - always labeled observation-only, never buying intent.
+- Live acceptance: example.com analyzed through API+worker (Performance 100, Accessibility 96, Best Practices 100, SEO 80; LCP 915ms); private-IP and plain-HTTP enqueue attempts rejected 400. Additional spend INR 0 (no PageSpeed key).
+- NEXT TASK: M04 structured Ollama business intelligence verification in the discovery workflow, then M20 proposal API/UI.

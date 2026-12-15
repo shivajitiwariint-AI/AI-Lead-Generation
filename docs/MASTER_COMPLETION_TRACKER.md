@@ -13,7 +13,7 @@ at the highest status its acceptance evidence actually supports.
 |---|---|---|---|
 | M01 | Overture Smart Discovery integration | **LIVE_VERIFIED** | Task 3 (`5a959e0`): browser 9/9 on isolated tenant with real worker; job `d84a6e00…`, 18 inferred candidates in run `27e026a5…`. Report: `docs/OVERTURE_SMART_DISCOVERY_ACCEPTANCE_REPORT.md`. Not deployed. |
 | M02 | Dynamic ICP/industry/geographic planning | **LIVE_VERIFIED** | Expanded planner: all-10-industry category matrix (9 structured industries mapped, custom unfiltered), 39 curated city boxes incl. international (London/US/AU/AE/SG/DE/NL…), multi-location bounded plans (≤3 jobs, mention order, domestic home-country filter), engine location-list split fix. Browser multi-location step (Noida+Delhi) merges both. Report §M02 in tracker log below. |
-| M03 | Local Lighthouse website intelligence | **NOT_STARTED** | Next after M02/M08: `website.lighthouse` local-worker job + probe script + API + UI analyze action. |
+| M03 | Local Lighthouse website intelligence | **LIVE_VERIFIED** | `website.lighthouse` local-worker job (`scripts/lighthouse_probe.mjs`, lighthouse 13.8 + Playwright Chromium discovery), SSRF guards (HTTPS-only, credential/port rules, DNS all-public check, private/reserved IP classification unit-tested), API enqueue (202, dedupe, quota, expiry) + tenant-scoped `GET /api/v1/jobs/[id]` linked ResearchRun, Smart candidate "Check website" UI with scores/audits/metrics. Live acceptance: example.com available=true, Performance 100 / Accessibility 96 / Best Practices 100 / SEO 80, LCP 915ms, private-IP and HTTP rejected 400. Cloud drain excludes the job type. |
 | M04 | Local Ollama business intelligence | **IMPLEMENTED** (partial verification) | Grounded extraction + lead prompts exist and ran live in Task 2 acceptance (`qwen2.5:3b`, run `connected`). Structured per-candidate BI panel not yet surfaced in Smart UI. Next: verify structured analysis in discovery workflow. |
 | M05 | Company business setup completion | **IMPLEMENTED** | AI Business Setup preview/apply verified in browser suites (13/13 regression). Field-label grouping audit remains. |
 | M06 | ICP functionality completion | **IMPLEMENTED** | CRUD/version/approval/products verified by suites + integration tests (13/13). AI suggestions exist in setup flow; never auto-approved. |
@@ -59,3 +59,7 @@ at the highest status its acceptance evidence actually supports.
   redacted from descriptions). Commit follows.
 - Next executable task: **M03** - local Lighthouse website intelligence
   (`website.lighthouse` worker job, SSRF-guarded probe, API + UI analyze).
+- 2026-12-15 (M03): Lighthouse local-worker job live-verified (example.com
+  scores/audits/metrics through API+worker; SSRF rejections 400). Commit follows.
+- Next executable task: **M04** - verify structured Ollama business
+  intelligence in the discovery workflow; then M20 proposal API/UI.

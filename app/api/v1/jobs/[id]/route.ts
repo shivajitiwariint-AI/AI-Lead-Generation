@@ -7,6 +7,72 @@ import { authorizeTenant } from "@/lib/api-guard";
 import { prisma } from "@/lib/prisma";
 import { recordAudit } from "@/lib/activity";
 import { canReplay } from "@/lib/jobs/queue-policy";
+import { getOvertureResearchRun, sanitizeOvertureError } from "@/lib/overture-jobs";
+import { getWebsiteResearchRun, WEBSITE_LIGHTHOUSE_JOB } from "@/lib/website-jobs";
+
+/**
+ * GET /api/v1/jobs/[id]
+ * Tenant-scoped single-job status. For locally executed jobs
+ * (overture.places, website.lighthouse) the linked ResearchRun written by
+ * the worker is included once completed. Cross-tenant ids return 404.
+ */
+export async function GET(
+  _req: NextRequest,
+  { params }: { params: { id: string } }
+) {
+  const ctx = await getAuthContext();
+  if (!ctx.isAuthenticated || !ctx.tenantId) {
+    return NextResponse.json(
+      { error: { code: "UNAUTHENTICATED", message: "Sign in required" } },
+      { status: 401 }
+    );
+  }
+  const denied = authorizeTenant(ctx);
+  if (denied) return denied;
+  const job = await prisma.automationJob.findFirst({
+    where: { id: params.id, tenantId: ctx.tenantId },
+  });
+  if (!job) {
+    return NextResponse.json(
+      { error: { code: "NOT_FOUND", message: "Job not found" } },
+      { status: 404 }
+    );
+  }
+  let run = null;
+  if (job.status === "completed") {
+    if (job.jobType === WEBSITE_LIGHTHOUSE_JOB) {
+      run = await getWebsiteResearchRun(ctx.tenantId, job.id);
+    } else if (job.jobType === "overture.places") {
+      run = await getOvertureResearchRun(ctx.tenantId, job.id);
+    }
+  }
+  return NextResponse.json(
+    {
+      job: {
+        id: job.id,
+        jobType: job.jobType,
+        status: job.status,
+        attempts: job.attempts,
+        maxAttempts: job.maxAttempts,
+        createdAt: job.createdAt.toISOString(),
+        startedAt: job.startedAt?.toISOString() ?? null,
+        completedAt: job.finishedAt?.toISOString() ?? null,
+        error: sanitizeOvertureError(job.error),
+      },
+      researchRun: run
+        ? {
+            id: run.id,
+            discoveryType: run.discoveryType,
+            status: run.status,
+            foundCount: run.foundCount,
+            results: Array.isArray(run.results) ? run.results : [],
+            criteria: run.criteria ?? null,
+          }
+        : null,
+    },
+    { headers: { "Cache-Control": "no-store" } }
+  );
+}
 
 // Master Phase 7: manual status writes are restricted to safe transitions.
 // - replay (action:"replay" or status:"pending"): failed/dead_letter → pending
