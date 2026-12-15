@@ -20,7 +20,7 @@ at the highest status its acceptance evidence actually supports.
 | M07 | Direct business discovery | **IMPLEMENTED** (domestic live) | Overture direct prospects live-verified domestic (Task 3). International direct = M27. |
 | M08 | UK Contracts Finder | **LIVE_VERIFIED** | Official OCDS Search API verified live 2026-12-15 (`lib/contracts-finder.ts` + route + Smart orchestration + manual panel search). API ignores server keyword params (verified), so bounded recent-page scan (≤5×100) with client-side keyword/CPV filtering, tender/amendment only, awards excluded. Live API acceptance: 401 unauthenticated, 200 scanned 300 (0 keyword matches that day - honest). 4 unit tests. |
 | M09 | UK Find a Tender | **LIVE_VERIFIED** | Official OCDS API 1.0 (`lib/find-tender.ts`, legacy /api/2 returns 404). Server stage filter works per-stage (comma list returns 0 - verified, connector fetches tender+planning passes separately). Live acceptance returned real active notices (GBP values, deadlines, canonical /Notice/ URLs). Smart orchestration integrated with CF/FT buyer+title dedupe. 2 unit tests. |
-| M10 | CanadaBuys | **NOT_STARTED** | Registry `documented_not_integrated`. Next: verify official dataset/API access; implement or BLOCKED_EXTERNAL with guide. |
+| M10 | CanadaBuys | **LIVE_VERIFIED** | Official open-data CSV verified live (`lib/canadabuys.ts` + route + Smart orchestration): scanned 990 open notices, keyword matches returned with buyer/deadline/classification/region and canonical notice URLs. No value column exists (values stay null); personal contact columns never selected and emails redacted from descriptions (residual "@" is a time format, verified). 4 unit tests. |
 | M11 | Indian gov procurement (GeM/CPPP/states/NICSI/PSU) | **BLOCKED_EXTERNAL** (evaluation pending) | No documented open API for these uses; needs written authorization. Owner guide: `docs/OWNER_EXTERNAL_DEPENDENCIES.md`. Manual import exists (evidence/CSV). |
 | M12 | Additional intl procurement (TED/SAM/AusTender/GeBIZ/UAE) | **IMPLEMENTED** (TED only) | TED live-verified + in main workflow. SAM.gov needs API key (owner), AusTender/GeBIZ/UAE not integrated - see owner deps. |
 | M13 | Freelance marketplaces | **BLOCKED_EXTERNAL** | Upwork/Freelancer need owner OAuth/app approval; others manual-only. No scraping. Setup guide in owner deps. |
@@ -54,3 +54,8 @@ at the highest status its acceptance evidence actually supports.
   the international step). Commit follows.
 - Next executable task: **M10** - verify CanadaBuys official access live;
   then M03 Lighthouse worker integration.
+- 2026-12-15 (M10): CanadaBuys open-data CSV connector live-verified
+  (990 scanned, real matches, contact columns never selected, emails
+  redacted from descriptions). Commit follows.
+- Next executable task: **M03** - local Lighthouse website intelligence
+  (`website.lighthouse` worker job, SSRF-guarded probe, API + UI analyze).

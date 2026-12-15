@@ -11,6 +11,7 @@ import { evidenceKinds } from "@/lib/ai/discovery-strategy";
 import { tedNoticesToEntries } from "@/lib/ted";
 import { contractsFinderNoticesToEntries } from "@/lib/contracts-finder";
 import { findTenderNoticesToEntries } from "@/lib/find-tender";
+import { canadaBuysNoticesToEntries } from "@/lib/canadabuys";
 import { orchestrateSources } from "@/lib/ai/source-orchestration";
 import { countryCodeFromName, planOvertureJobs } from "@/lib/ai/overture-planning";
 import { BUSINESS_OPPORTUNITY_LABELS, opportunityMode } from "@/lib/ai/opportunity-mode";
@@ -642,6 +643,25 @@ export function SmartDiscovery() {
                   const json = await res.json().catch(() => null);
                   if (!res.ok) throw new Error(json?.error?.message || "could not be retrieved");
                   return findTenderNoticesToEntries(json.notices ?? []) as FeedEntry[];
+                },
+              },
+            ]
+          : []),
+        ...(marketScope !== "domestic" && tedKeywords.length
+          ? [
+              {
+                key: "canadabuys",
+                name: "CanadaBuys (CA)",
+                run: async (signal: AbortSignal): Promise<FeedEntry[]> => {
+                  const res = await fetch("/api/v1/research/canadabuys", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ keywords: tedKeywords, limit: 20 }),
+                    signal,
+                  });
+                  const json = await res.json().catch(() => null);
+                  if (!res.ok) throw new Error(json?.error?.message || "could not be retrieved");
+                  return canadaBuysNoticesToEntries(json.notices ?? []) as FeedEntry[];
                 },
               },
             ]
