@@ -110,3 +110,36 @@ Until then it remains the rollback path.
 Never echo `DATABASE_URL` or any secret in commands, logs or reports. Pass
 values via `--env-file` or environment variables, and print only masked
 forms. Connection strings in this repository's docs are always placeholders.
+
+## Execution status (2026-12-16, owner-approved round)
+
+Done and verified (no secret was printed at any step):
+
+1. Created two new TiDB users with least privilege:
+   - a runtime user with **SELECT/INSERT/UPDATE/DELETE on `ai_lead_gen` only**
+     (used by Vercel production),
+   - a local dev/worker user with the same DML on `ai_lead_gen` plus full
+     access to the disposable scratch schema `ai_lead_gen_ui_test`.
+2. Updated the Vercel `DATABASE_URL` for **Production** and **Preview**
+   (stored as Secret; the value was piped via stdin and never echoed).
+3. Switched the local `.env` to the dev user and restarted the local worker -
+   fresh heartbeat confirmed, Ollama reachable.
+4. Deployed the approved commit to production and verified:
+   `GET /api/health` 200 (`version: 85779a7`), `GET /api/ready` database ok,
+   protected APIs 401 unauthenticated. The new runtime user is serving
+   production.
+
+Remaining owner steps:
+
+1. **Revoke the exposed admin credential** in the TiDB Cloud console (reset
+   its password or delete the user). This last step is intentionally left to
+   the owner: doing it from here would require re-handling the compromised
+   secret in a command line, which is exactly what must not happen again.
+   Keep it until you are satisfied with the production deployment (it is the
+   rollback path for pre-rotation deployments).
+2. For future schema migrations, create/keep an admin credential in the TiDB
+   console and pass it only via a local, untracked environment variable -
+   the runtime and dev users intentionally have no DDL on production.
+3. If the old credential is ever needed for a rollback of a pre-rotation
+   deployment, it still works until step 1 is done - plan the revocation
+   once `85779a7` is accepted.
