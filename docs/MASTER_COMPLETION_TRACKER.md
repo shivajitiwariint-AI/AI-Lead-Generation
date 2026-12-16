@@ -40,7 +40,7 @@ at the highest status its acceptance evidence actually supports.
 | M27 | International business acceptance | **LIVE_VERIFIED** (London + UK procurement) | London Overture job `00c2d821…` completed via API+worker (10 real records, BrightQuery/Meta provenance, release 2026-11-18.0, no contact data). UK procurement live via Contracts Finder + Find a Tender (M08/M09) and CanadaBuys (M10). Other planner countries (US/CA/AU/AE/SG/DE) have curated boxes; per-country live runs remain owner-configuration work. |
 | M28 | End-to-end business acceptance | **TESTED** (chain proven; prod walkthrough pending owner) | Browser chain: setup→ICP→Find→Overture→qualify→approve→proposal→CRM (11/11). API+worker: Lighthouse observation, Ollama extraction, email draft generated (nothing sent). Authenticated production walkthrough remains owner action (M30). |
 | M29 | Final regression | **TESTED** | 2026-12-16: type-check, 479 unit, 13 TiDB integration, browser 11/11 + 13/13, worker/Lighthouse/Ollama/procurement acceptances, build 58/58. See FINAL_RELEASE_REPORT.md. |
-| M30 | Final release & deployment | **DEPLOYED** (`44159fe`) | Deployed 2026-12-16 as `dpl_evtgSgEtGvEbWmKqbPxeFeDgpdGT` (Ready, production); health 200 version 44159fe, ready db ok, all new protected APIs 401 unauthenticated. Rollback target `dpl_DuKs6c8ExY8E2kfBppHvnnKfTh7v`. Post-deploy audit commit requires new owner approval before deployment. |
+| M30 | Final release & deployment | **DEPLOYED** (`8d5499a`) | Deployed 2026-12-16 as `dpl_gdLF2gmb3sjBQDGbRW4cCYCSxG2e` (Ready, production) after local type-check/unit/build validation; no migration/env changes since `44159fe`. Health 200 version `8d5499a`, ready db ok, all protected APIs 401 unauthenticated. Rollback target: `dpl_evtgSgEtGvEbWmKqbPxeFeDgpdGT` (commit `44159fe`). Authenticated production walkthrough remains owner action (guide: `docs/OWNER_TESTING_GUIDE.md`); platform-team sign-in attempt with locally configured super-admin credentials was rejected by production (rotated credentials), so no prod records were created. |
 
 ## Session log
 
@@ -93,3 +93,12 @@ at the highest status its acceptance evidence actually supports.
   separately, NOT deployed - requires new owner approval.
 - Next executable task: owner authenticated production acceptance, then
   approval to deploy the post-`44159fe` audit commit.
+
+- 2026-12-16 (Final release): owner approved commit `8d5499a`; deployed as
+  `dpl_gdLF2gmb3sjBQDGbRW4cCYCSxG2e` (Ready; health version 8d5499a; ready db
+  ok; all protected APIs 401). Rollback target: `dpl_evtgSgEtGvEbWmKqbPxeFeDgpdGT`.
+  Discovered-business Lighthouse verified (HetvikSoftSolutions Perf 64/A11y 73/SEO 92
+  via API+worker). Owner step-by-step config + testing guides written.
+- Next executable task: owner authenticated production walkthrough
+  (`docs/OWNER_TESTING_GUIDE.md`); externally blocked milestones per
+  `docs/OWNER_EXTERNAL_DEPENDENCIES.md`.

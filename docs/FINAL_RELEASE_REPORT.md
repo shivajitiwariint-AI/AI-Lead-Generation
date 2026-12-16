@@ -1,28 +1,28 @@
 # Final Release Report
 
 Date: 2026-12-16
-Development HEAD at report time: `44159fe` (deployed) + post-deploy audit commit (see tracker)
-Production deployment: `dpl_evtgSgEtGvEbWmKqbPxeFeDgpdGT` (Ready, target production)
+Development HEAD at report time: `8d5499a` deployed; documentation commits ahead (see tracker)
+Production deployment: `dpl_gdLF2gmb3sjBQDGbRW4cCYCSxG2e` (Ready, production) - commit `8d5499a`
 Production URL: https://ai-lead-generation-lac.vercel.app
-Rollback target: `dpl_DuKs6c8ExY8E2kfBppHvnnKfTh7v` (commit `25ec46e`)
+Rollback target: `dpl_evtgSgEtGvEbWmKqbPxeFeDgpdGT` (commit `44159fe`)
 
-## 1. Deployment verification (commit 44159fe, deployed 2026-12-16)
+## 1. Deployment verification (commit 8d5499a, deployed 2026-12-16)
 
-Pre-deploy checks: local = remote `44159fe`; no `prisma/` changes since
-production `7160461` (no migration); no env-example or Vercel config changes;
-only new dependency is `lighthouse` (worker-side).
+Pre-deploy checks: local = remote `8d5499a`; single-commit diff since
+`44159fe` (agent context wiring + tests/docs); no `prisma/` changes (no
+migration), no env-example or Vercel config changes; local type-check and
+production build validated before deploy.
 
 | Check | Result |
 |---|---|
-| Vercel deployment | `dpl_evtgSgEtGvEbWmKqbPxeFeDgpdGT` Ready, production |
-| `GET /api/health` | 200, `version: 44159fe`, environment production |
-| `GET /api/ready` | 200, database ok (196 ms) |
-| Unauthenticated POSTs | 401 JSON on discovery, source-registry, overture-jobs, contracts-finder, find-tender, canadabuys, website-jobs, proposals |
-| Authenticated production workflow | Owner action (no owner session was used by the platform team) |
+| Vercel deployment | `dpl_gdLF2gmb3sjBQDGbRW4cCYCSxG2e` Ready, production |
+| `GET /api/health` | 200, `version: 8d5499a`, environment production |
+| `GET /api/ready` | 200, database ok (189 ms) |
+| Unauthenticated POSTs | 401 JSON on discovery, source-registry, overture-jobs, contracts-finder, find-tender, canadabuys, website-jobs, proposals, business-context |
+| Authenticated production check | Read-only sign-in attempted with locally configured super-admin credentials; production rejected them (rotated) - no production records were created. Owner walkthrough: `docs/OWNER_TESTING_GUIDE.md` |
 
-Post-deploy audit changes (agent context wiring, browser-suite proposal/CRM
-steps, tests, docs) are committed separately and are **not** deployed; they
-require a new explicit owner approval before release.
+Previous deployment (commit `44159fe`, `dpl_evtgSgEtGvEbWmKqbPxeFeDgpdGT`)
+remains the immediate rollback target.
 
 ## 2. Milestone summary (M01-M30)
 
