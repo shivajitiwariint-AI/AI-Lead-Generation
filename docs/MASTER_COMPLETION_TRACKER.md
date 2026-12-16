@@ -163,3 +163,31 @@ at the highest status its acceptance evidence actually supports.
   INR 0. NOT deployed (owner approval required); production worker last
   heartbeat 06:01:24Z - restart after deploy, then bounded prod acceptance
   against run `1ecca128` baseline.
+
+- 2026-12-16 (Smart Discovery result reuse & processing fix): read-only
+  audit of post-`b99ec87` production run `08f9a184` showed the screenshot
+  zeros were the run's pre-merge state (created 07:40:52, merge finished
+  07:41:18) served back by the identical-search dedup - not a failed
+  pipeline (stored: 10 records, scanned 10, rejected 10, 0 candidates, 0
+  eligible websites, 0 AI calls). Confirmed defects fixed: (1) run
+  idempotency now includes a PIPELINE_VERSION and never reuses a failed or
+  zero-stat saved result (hardcoded scanned:0 fallback removed); (2) a merge
+  entry is final only with mergedAt + websiteStage done, so
+  pre-website-intelligence merges resume the Lighthouse stage and existing
+  candidates are re-qualified in place (human review state preserved,
+  counters re-derived so retries cannot double-count); (3) intentional
+  Retry bypasses dedup once (schema-validated `retry`), reusing raw
+  retrieval (Overture job) while rerunning qualification only. Evidence:
+  `docs/SMART_DISCOVERY_REUSE_FIX_REPORT.md` - type-check clean, 498 unit
+  tests, production build, browser 13/13 + 11/11 + 2/2 on a fresh scratch
+  DB, worker heartbeat 21s fresh while 5 bounded Lighthouse jobs queued,
+  INR 0. Threshold 60 unchanged. NOT deployed (owner approval required).
+- 2026-12-16 (Credential exposure): the TiDB connection string appeared in
+  agent terminal output and is treated as compromised. Read-only audit
+  found 0 occurrences in git history, tracked files, workspace artifacts or
+  the docs archive; the remaining copies are the local session store and
+  `.env`. Rotation procedure prepared in
+  `docs/CREDENTIAL_ROTATION_PROCEDURE.md` (new TiDB user -> Vercel
+  Production/Preview -> local `.env` + worker restart -> deploy -> verify ->
+  decommission old user). NOT rotated - owner approval required for the
+  coordinated change. Do not print secrets in future logs.

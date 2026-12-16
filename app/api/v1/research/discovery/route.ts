@@ -80,6 +80,10 @@ const action = z.discriminatedUnion("action", [
     entries: z.array(smartFeedEntry).max(MAX_SMART_ENTRIES).default([]),
     overtureJobId: id.optional(),
     overtureJobIds: z.array(id).max(3).optional(),
+    /** Intentional Retry: reprocess through the current qualification
+     * pipeline. Raw retrieval caching is unchanged (the Overture job is
+     * reused); only the final qualification result is recomputed. */
+    retry: z.boolean().optional().default(false),
   }),
   z.object({
     action: z.literal("smart-overture-merge"),
@@ -669,6 +673,7 @@ export async function POST(req: Request) {
           opportunityTypes: body.opportunityTypes,
           overtureJobId: body.overtureJobId ?? null,
           overtureJobIds: body.overtureJobIds ?? (body.overtureJobId ? [body.overtureJobId] : []),
+          retry: body.retry === true,
         });
         await audit(result.runId);
         return json(result);

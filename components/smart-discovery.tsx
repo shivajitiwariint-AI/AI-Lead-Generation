@@ -283,6 +283,7 @@ export function SmartDiscovery() {
   const [overtureNotice, setOvertureNotice] = useState<string | null>(null);
   const [nowTick, setNowTick] = useState(() => Date.now());
   const mergeAttemptRef = useRef("");
+  const retryRef = useRef(false);
   const [tedError, setTedError] = useState<string | null>(null);
   const [ted, setTed] = useState<{
     total: number;
@@ -588,6 +589,10 @@ export function SmartDiscovery() {
   };
 
   const findCustomers = async () => {
+    // Consume the Retry intent exactly once: an early return must not leak it
+    // into the next ordinary search (which would needlessly skip dedup).
+    const shouldRetry = retryRef.current;
+    retryRef.current = false;
     if (!selected.length) return toast.error("Select an approved ICP first.");
     if (!data?.profile) return toast.error("Approve the free-only discovery profile in Advanced settings first.");
     const controller = new AbortController();
@@ -824,6 +829,7 @@ export function SmartDiscovery() {
           entries,
           scope: data.scope,
           version: data.profile.version,
+          retry: shouldRetry,
         }),
         signal: controller.signal,
       });
@@ -1386,7 +1392,7 @@ export function SmartDiscovery() {
             </>
           )}
           {activeRun && !running && (
-            <Button type="button" size="sm" variant="outline" onClick={findCustomers}>
+            <Button type="button" size="sm" variant="outline" onClick={() => { retryRef.current = true; void findCustomers(); }}>
               Retry
             </Button>
           )}

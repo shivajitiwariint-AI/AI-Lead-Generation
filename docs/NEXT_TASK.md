@@ -448,3 +448,16 @@ and businesses without relevant problems are not promoted — the intended
 Task 3 behavior. What remains is the owner's authenticated production
 demonstration above (I cannot run it: owner credentials are rotated and no
 production records may be created or real sends made without approval).
+
+## Smart Discovery reuse fix + credential exposure (2026-12-16)
+
+- DONE: result-reuse defects fixed (run dedup staleness + pipeline version,
+  merge resume for pre-website intelligence entries, one-shot Retry) - see
+  `docs/SMART_DISCOVERY_REUSE_FIX_REPORT.md`. Verified: type-check/build
+  clean, 498 unit tests, browser 13/13 + 11/11 + 2/2 on a fresh scratch DB.
+- SECURITY: the exposed TiDB credential is treated as compromised. Rotation
+  procedure ready in `docs/CREDENTIAL_ROTATION_PROCEDURE.md`; NOT rotated
+  (owner approval required). Never print connection strings in logs.
+- NEXT TASK: owner-approved deploy of the fix commit, then the bounded
+  production acceptance (Direct+Website, Domestic, Noida, limit 5,
+  threshold 60); owner-approved credential rotation.

@@ -22,6 +22,7 @@ import {
   websiteObservationSummary,
   type MarketScope,
   type OpportunityType,
+  type SmartCandidate,
   type SmartDraft,
   type SmartFeedEntry,
   type SmartInput,
@@ -37,6 +38,14 @@ import { enqueueWebsiteJob, getWebsiteResearchRun } from "@/lib/website-jobs";
 import type { IcpSearchMergeInput } from "@/lib/icp";
 
 const asJson = (value: unknown): Prisma.InputJsonValue => JSON.parse(JSON.stringify(value));
+
+/**
+ * Bump when the qualification pipeline changes (e.g. website-intelligence
+ * before final scoring) so that identical-search dedup does not reuse results
+ * produced by an older pipeline version. Raw retrieval caching is unaffected;
+ * only the final qualification result is invalidated.
+ */
+const PIPELINE_VERSION = 2;
 
 type RunStats = {
   pendingReview?: number;
@@ -113,8 +122,14 @@ export async function runSmartDiscovery(params: {
   /** Bounded multi-location Overture jobs (max 3), first mirrors overtureJobId. */
   overtureJobIds?: string[];
   now?: Date;
+  /** When true, bypasses the identical-search dedup and reprocesses through the
+   * current qualification pipeline (intentional Retry). Raw retrieval caching
+   * is unchanged - the Overture job is reused, not re-requested - and final
+   * results are deduplicated against existing candidates so no duplicate
+   * leads are created. */
+  retry?: boolean;
 }): Promise<SmartRunResult> {
-  const { tenantId, actorId, profile, icps, input, feeds } = params;
+  const { tenantId, actorId, profile, icps, input, feeds, retry: forceRetry } = params;
   const now = params.now ?? new Date();
   const today = now.toISOString().slice(0, 10);
   const warnings: string[] = [];
@@ -139,6 +154,7 @@ export async function runSmartDiscovery(params: {
   const idempotencyKey = createHash("sha256")
     .update(
       JSON.stringify({
+        pipelineVersion: PIPELINE_VERSION,
         tenantId,
         icpIds: [...input.icpIds].sort(),
         location: input.location ?? "",
@@ -166,24 +182,29 @@ export async function runSmartDiscovery(params: {
     const criteria = run.criteria as { smart?: { idempotencyKey?: string } } | null;
     return criteria?.smart?.idempotencyKey === idempotencyKey;
   });
-  if (duplicate) {
-    const criteria = duplicate.criteria as {
-      smart?: {
-        stats?: SmartRunResult["stats"];
-        rejected?: SmartRejected[];
-        duplicates?: SmartRunResult["duplicates"];
-      };
-    } | null;
+  // Intentional Retry bypasses dedup so the search is reprocessed through the
+  // current qualification pipeline. A saved result is also considered stale
+  // (and reprocessed) when it failed or carries no usable qualification stats -
+  // e.g. it was produced before the website-intelligence stage existed, or it
+  // is a failed run whose fallback stats are scanned: 0 - so stale results are
+  // never silently served in place of a fresh pipeline run.
+  const statsOnDuplicate = (duplicate?.criteria as { smart?: { stats?: SmartRunResult["stats"] } })?.smart
+    ?.stats;
+  const isStale =
+    !duplicate ||
+    duplicate.status === "failed" ||
+    !statsOnDuplicate ||
+    Number(statsOnDuplicate.scanned ?? 0) === 0;
+  if (!forceRetry && duplicate && !isStale) {
     return {
       runId: duplicate.id,
       duplicateRequest: true,
       status: duplicate.status,
-      stats:
-        criteria?.smart?.stats ??
-        ({ scanned: 0, relevant: 0, verified: 0, inferred: 0, rejected: 0, duplicates: 0, pendingReview: 0, approvedQualified: 0 } as SmartRunResult["stats"]),
+      stats: statsOnDuplicate as SmartRunResult["stats"],
       candidates: (duplicate.results as SmartRunResult["candidates"]) ?? [],
-      rejected: criteria?.smart?.rejected ?? [],
-      duplicates: criteria?.smart?.duplicates ?? [],
+      rejected: (duplicate.criteria as { smart?: { rejected?: SmartRejected[] } })?.smart?.rejected ?? [],
+      duplicates: (duplicate.criteria as { smart?: { duplicates?: SmartRunResult["duplicates"] } })?.smart
+        ?.duplicates ?? [],
       warnings: ["An identical search was just completed; its saved result was reused instead of creating a duplicate run."],
     };
   }
@@ -527,7 +548,9 @@ async function persistOvertureWebsiteStage(
  * never explicit), evaluated with the SAME profile/search stored on the run,
  * deduplicated against CRM leads and the run's existing candidates, and
  * appended as pending-review candidates. Nothing enters CRM, nothing is
- * approved. Re-merging the same job into the same run is a no-op.
+ * approved. Re-merging the same job is a no-op only once its website stage is
+ * complete; an incomplete or pre-website-intelligence merge is resumed and
+ * its existing candidates are re-qualified in place (never duplicated).
  */
 export async function mergeOvertureIntoSmartRun(params: {
   tenantId: string;
@@ -550,7 +573,11 @@ export async function mergeOvertureIntoSmartRun(params: {
     (Array.isArray(smart.overtureJobs) ? smart.overtureJobs : []).find(
       (entry: any) => entry?.jobId === overtureJobId
     ) ?? (smart.overture?.jobId === overtureJobId ? smart.overture : null);
-  if (alreadyEntry?.mergedAt) {
+  // A merge is final only when the website stage is complete. An older merged
+  // job whose websiteStage was never recorded (pre website-intelligence) or
+  // is still pending resumes the website stage below instead of being a hard
+  // no-op, so eligible Lighthouse jobs can still execute before final scoring.
+  if (alreadyEntry?.mergedAt && alreadyEntry.websiteStage === "done") {
     return {
       ok: true,
       alreadyMerged: true,
@@ -794,45 +821,108 @@ export async function mergeOvertureIntoSmartRun(params: {
     if (!fresh) return { merged: false as const };
     const freshCriteria = (fresh.criteria ?? {}) as Record<string, any>;
     const freshSmart = freshCriteria.smart as Record<string, any>;
-    if (
-      (freshSmart?.overture?.jobId === overtureJobId && freshSmart?.overture?.mergedAt) ||
-      (Array.isArray(freshSmart?.overtureJobs) &&
-        freshSmart.overtureJobs.some((e: any) => e?.jobId === overtureJobId && e?.mergedAt))
-    ) {
+    const freshEntry =
+      (Array.isArray(freshSmart?.overtureJobs) ? freshSmart.overtureJobs : []).find(
+        (e: any) => e?.jobId === overtureJobId
+      ) ?? (freshSmart?.overture?.jobId === overtureJobId ? freshSmart.overture : null);
+    // Only a completed website stage makes this merge final. A previously
+    // merged entry without website intelligence (pre-fix) is reprocessed
+    // instead of being a hard no-op, so Lighthouse can still run before final
+    // scoring; existing candidates are refreshed in place (never duplicated)
+    // and human review state is preserved.
+    if (freshEntry?.mergedAt && freshEntry.websiteStage === "done") {
       return { merged: true as const, already: true as const };
     }
+    const isReprocess = Boolean(freshEntry?.mergedAt);
     const freshResults = Array.isArray(fresh.results) ? (fresh.results as Array<Record<string, any>>) : [];
-    const existingIds = new Set(freshResults.map((item) => String(item.id)));
-    const newCandidates = assembled.candidates.filter((candidate) => !existingIds.has(candidate.id));
+    const existingById = new Map(freshResults.map((item) => [String(item.id), item]));
+    const newCandidates: SmartCandidate[] = [];
+    let refreshed = 0;
+    for (const candidate of assembled.candidates) {
+      const existing = existingById.get(candidate.id);
+      if (!existing) {
+        newCandidates.push(candidate);
+        continue;
+      }
+      // Re-qualify with the current pipeline, but never override a human
+      // decision (reviewStatus / CRM link stay as the reviewer left them).
+      existingById.set(candidate.id, {
+        ...existing,
+        ...candidate,
+        reviewStatus: existing.reviewStatus ?? candidate.reviewStatus,
+        existingLead: existing.existingLead ?? candidate.existingLead,
+      });
+      refreshed++;
+    }
     const mergedResults = [
-      ...freshResults,
+      ...Array.from(existingById.values()),
       ...newCandidates.map((candidate) => ({ ...candidate, runId })),
     ];
-    const mergedRejected = [...(freshSmart.rejected ?? []), ...preRejected, ...assembled.rejected].slice(0, 300);
+    const mergedRejected = (() => {
+      const combined = [
+        ...((freshSmart.rejected ?? []) as SmartRejected[]),
+        ...preRejected,
+        ...assembled.rejected,
+      ];
+      if (!isReprocess) return combined.slice(0, 300);
+      // Reprocess: one entry per record, fresh reason wins, so the rejected
+      // counts stay reconciled instead of accumulating on every retry.
+      const byKey = new Map<string, SmartRejected>();
+      for (const item of combined) {
+        byKey.set(`${item.url ?? ""}|${item.company ?? ""}|${item.title ?? ""}`, item);
+      }
+      return Array.from(byKey.values()).slice(0, 300);
+    })();
     const rejectedCounts: Record<string, number> = {};
     for (const item of mergedRejected) {
       const key = (item as SmartRejected).reject ?? "other";
       rejectedCounts[key] = (rejectedCounts[key] ?? 0) + 1;
     }
+    const mergedDuplicates = (() => {
+      const combined = [
+        ...((freshSmart.duplicates ?? []) as Array<{ id: string; company: string; reason: string }>),
+        ...assembled.duplicates,
+      ];
+      if (!isReprocess) return combined.slice(0, 200);
+      return Array.from(new Map(combined.map((d) => [String(d.id), d])).values()).slice(0, 200);
+    })();
     const prevStats = (freshSmart.stats ?? {}) as Record<string, number>;
-    const stats = {
-      scanned: Number(prevStats.scanned ?? 0) + rawRecords.length,
-      relevant: Number(prevStats.relevant ?? 0) + newCandidates.length,
-      verified: Number(prevStats.verified ?? 0),
-      inferred: Number(prevStats.inferred ?? 0) + newCandidates.length,
-      rejected: Number(prevStats.rejected ?? 0) + assembled.rejected.length + preRejected.length,
-      duplicates: Number(prevStats.duplicates ?? 0) + assembled.duplicates.length,
-      pendingReview: mergedResults.filter((item) => item.reviewStatus === "pending").length,
-      approvedQualified: mergedResults.filter(
-        (item) => item.reviewStatus === "approved" || item.reviewStatus === "in_crm"
-      ).length,
-    };
+    const stats = isReprocess
+      ? {
+          // Re-derived from the stored run so a retry never double-counts.
+          scanned: Math.max(Number(prevStats.scanned ?? 0), rawRecords.length),
+          relevant: mergedResults.length,
+          verified: mergedResults.filter((item) =>
+            String(item.classification ?? "").startsWith("explicit")
+          ).length,
+          inferred: mergedResults.filter(
+            (item) => !String(item.classification ?? "").startsWith("explicit")
+          ).length,
+          rejected: mergedRejected.length,
+          duplicates: mergedDuplicates.length,
+          pendingReview: mergedResults.filter((item) => item.reviewStatus === "pending").length,
+          approvedQualified: mergedResults.filter(
+            (item) => item.reviewStatus === "approved" || item.reviewStatus === "in_crm"
+          ).length,
+        }
+      : {
+          scanned: Number(prevStats.scanned ?? 0) + rawRecords.length,
+          relevant: Number(prevStats.relevant ?? 0) + newCandidates.length,
+          verified: Number(prevStats.verified ?? 0),
+          inferred: Number(prevStats.inferred ?? 0) + newCandidates.length,
+          rejected: Number(prevStats.rejected ?? 0) + assembled.rejected.length + preRejected.length,
+          duplicates: Number(prevStats.duplicates ?? 0) + assembled.duplicates.length,
+          pendingReview: mergedResults.filter((item) => item.reviewStatus === "pending").length,
+          approvedQualified: mergedResults.filter(
+            (item) => item.reviewStatus === "approved" || item.reviewStatus === "in_crm"
+          ).length,
+        };
     const mergedEntry = {
       jobId: overtureJobId,
       researchRunId: overtureRun.id,
       mergedAt: now.toISOString(),
       records: rawRecords.length,
-      candidates: newCandidates.length,
+      candidates: newCandidates.length + refreshed,
       rejected: assembled.rejected.length + preRejected.length,
       duplicates: assembled.duplicates.length,
       datasetRelease,
@@ -853,11 +943,11 @@ export async function mergeOvertureIntoSmartRun(params: {
         ...freshSmart,
         stats,
         rejected: mergedRejected,
-        duplicates: [...(freshSmart.duplicates ?? []), ...assembled.duplicates].slice(0, 200),
+        duplicates: mergedDuplicates,
         usage: {
           ...(freshSmart.usage ?? {}),
           overtureRecords: rawRecords.length,
-          overtureCandidates: newCandidates.length,
+          overtureCandidates: newCandidates.length + refreshed,
           aiCalls: Number((freshSmart.usage as any)?.aiCalls ?? 0) + enrichmentAiCalls,
           enrichmentAttempts: enrichPool.length,
         },
@@ -871,7 +961,7 @@ export async function mergeOvertureIntoSmartRun(params: {
         results: asJson(mergedResults),
         criteria: asJson(nextCriteria),
         foundCount: stats.scanned,
-        ...(fresh.status === "no_matches" && newCandidates.length ? { status: "completed" } : {}),
+        ...(fresh.status === "no_matches" && mergedResults.length ? { status: "completed" } : {}),
       },
     });
     const pendingDrafts = newCandidates.filter(
