@@ -342,6 +342,14 @@ RELEASED 2026-12-15 as `dpl_QmyP9zLU2GgmPoqQ6aphpxc5sjrT` (commit `d348d37`), al
 - DONE M04: live Ollama grounded extraction through the discovery workflow (`qwen2.5:3b` connected run with structured JSON; deterministic fallback with honest notice when the gateway wait elapses). Fixed chat model selection to never pick embedding-only models (unit-tested).
 - NEXT TASK: M27 international live acceptance.
 
+## International acceptance + registry/agent/setup docs (2026-12-16)
+
+- DONE M27: London Overture job `00c2d821…` completed via authenticated API + local worker (10 real records, BrightQuery/CDLA provenance, release 2026-11-18.0, no contact data). UK procurement live (M08/M09), CanadaBuys live (M10).
+- DONE M16: runtime registry now exposes per-source connectivity, workerRequired, dataRetention and aiProcessing (definitions + runtime states, unit-tested); registration never implies working integration.
+- DONE M17: agent instructions §6 contracts for 16 logical roles verified against code.
+- DONE M25: `docs/LOCAL_WORKER_DISCOVERY_SETUP.md` unified Windows setup; `docs/OWNER_EXTERNAL_DEPENDENCIES.md` exact owner actions for blocked sources (GeM/CPPP, SAM.gov key, marketplaces, deployment approval).
+- NEXT TASK: M29 final regression sweep, then M30 deployment on owner approval.
+
 ## Local Lighthouse website intelligence (M03, 2026-12-15)
 
 - DONE: `website.lighthouse` job on the existing local worker (`scripts/lighthouse_probe.mjs`, lighthouse 13.8, Playwright Chromium discovery, mobile form factor). Strict guards: HTTPS public URLs only, no embedded credentials or non-standard ports, DNS must resolve only to public addresses, private/reserved ranges blocked (unit-tested), bounded timeouts, Chrome always killed, DB cancellation polling with heartbeat renewal.

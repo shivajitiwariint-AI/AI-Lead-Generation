@@ -65,6 +65,14 @@ export type DiscoverySourceDefinition = {
   termsUrl: string | null;
   status: SourceStatus;
   limitations: string;
+  /** Retention conditions for retrieved records (defaults applied at runtime). */
+  dataRetention?: string;
+  /** Whether AI processing of retrieved content is permitted/assessed. */
+  aiProcessing?: string;
+  /** True when execution requires the owner's local worker. */
+  workerRequired?: boolean;
+  /** Operational connectivity, distinct from registration status. */
+  connectivity?: "connected" | "configured" | "blocked_external" | "registered" | "manual_only";
 };
 
 const ALL = ["*"];
@@ -115,6 +123,10 @@ export const DISCOVERY_SOURCES: DiscoverySourceDefinition[] = [
     status: "verified",
     limitations:
       "Connector verified live (release 2026-11-18.0) but executes only on the owner's local worker via DuckDB - connector availability is separate from worker online status. Records are inferred business prospects, never confirmed buying intent, and no personal contact data (emails/phones) is selected.",
+    workerRequired: true,
+    connectivity: "connected",
+    dataRetention: "Tenant ResearchRun records retained under the platform data policy; records carry dataset attribution and must not be redistributed beyond licence terms.",
+    aiProcessing: "Organization-level open data only; no personal contact fields are selected, so AI summarisation of listings is permitted under the dataset licence.",
   },
   {
     id: "authorized_feed",
@@ -788,7 +800,30 @@ export type RuntimeSourceState = {
   execution?: string;
   /** Actual worker online state for this tenant; null when unknown here. */
   workerOnline?: boolean | null;
+  /** Operational connectivity distinct from registration (M16). */
+  connectivity: string;
+  workerRequired: boolean;
+  dataRetention: string;
+  aiProcessing: string;
 };
+
+function deriveConnectivity(source: DiscoverySourceDefinition): string {
+  if (source.connectivity) return source.connectivity;
+  switch (source.status) {
+    case "verified":
+      return "connected";
+    case "authorization_required":
+      return "blocked_external";
+    case "documented_not_integrated":
+      return "registered";
+    case "manual_only":
+      return "manual_only";
+    case "unsupported":
+      return "blocked_external";
+    default:
+      return "registered";
+  }
+}
 
 /**
  * Layer tenant runtime state over the static registry: saved authorized feeds
@@ -839,6 +874,10 @@ export function runtimeSourceStates(input: {
             ? source.status === "verified"
             : false,
       lastRetrieval,
+      connectivity: deriveConnectivity(source),
+      workerRequired: source.workerRequired ?? false,
+      dataRetention: source.dataRetention ?? "Per source terms; see limitations",
+      aiProcessing: source.aiProcessing ?? "Not assessed - confirm source terms before AI processing",
       ...(source.id === "overture_places"
         ? { execution: "local_worker", workerOnline: null }
         : {}),

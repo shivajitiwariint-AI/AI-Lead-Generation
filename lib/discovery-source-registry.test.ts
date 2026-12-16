@@ -55,6 +55,14 @@ describe("runtime source registry", () => {
     expect(state.ted.lastRetrieval).toBe("2026-12-15T11:00:00.000Z");
     expect(state.upwork.authorized).toBe(false);
     expect(state.upwork.lastRetrieval).toBeNull();
+    // M16: connectivity is distinct from registration status.
+    expect(state.ted.connectivity).toBe("connected");
+    expect(state.upwork.connectivity).toBe("blocked_external");
+    expect(state.contracts_finder.connectivity).toBe("connected");
+    expect(state.overture_places.workerRequired).toBe(true);
+    expect(state.overture_places.execution).toBe("local_worker");
+    expect(state.overture_places.dataRetention).toMatch(/attribution/);
+    expect(state.authorized_feed.aiProcessing).toMatch(/Not assessed/);
   });
 
   it("reports no retrieval when nothing ran", () => {

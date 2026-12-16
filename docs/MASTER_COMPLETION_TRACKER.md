@@ -26,8 +26,8 @@ at the highest status its acceptance evidence actually supports.
 | M13 | Freelance marketplaces | **BLOCKED_EXTERNAL** | Upwork/Freelancer need owner OAuth/app approval; others manual-only. No scraping. Setup guide in owner deps. |
 | M14 | Job portals / remote contracts | **BLOCKED_EXTERNAL** | No permitted automated access verified (LinkedIn prohibited; others partner/manual). Vacancies never treated as requirements. |
 | M15 | Corporate procurement / private RFP | **IMPLEMENTED** (partial) | Authorized feeds + inbound + manual evidence paths exist and are Smart-integrated; no open corporate portal API is available without owner authorization. |
-| M16 | Runtime source registry completion | **IMPLEMENTED** (extension in progress) | 30+ sources with honest statuses; overture workerOnline/lastRetrieval layered. Next: retention/AI-processing/worker fields per source. |
-| M17 | AI agent instructions completion | **IMPLEMENTED** (documentation + partial runtime) | `docs/AI_AGENT_INSTRUCTIONS_AND_ASSIGNMENTS.md`; business-context resolver consumed by Smart planning. Next: per-agent contract table + runtime usage audit. |
+| M16 | Runtime source registry completion | **TESTED** | Registry extended (M16 fields): `connectivity` (connected/configured/blocked_external/registered/manual_only) derived per source, `workerRequired`, `dataRetention`, `aiProcessing` in definitions + runtime states; overture workerOnline/lastRetrieval layered separately. 30+ sources registered honestly (not represented as working integrations). Unit-tested. |
+| M17 | AI agent instructions completion | **TESTED** | `docs/AI_AGENT_INSTRUCTIONS_AND_ASSIGNMENTS.md` §6: 16 logical agent roles with runtime homes, business-context delivery, tools/limits, failure handling and human gates verified against code; residual direct-profile reads documented honestly. No duplicate agents created. |
 | M18 | Qualification & ranking completion | **TESTED** | Existing engine reused everywhere; stop-word fix, unknown-industry handling, threshold preservation all unit-tested (459). |
 | M19 | Unified Smart Discovery completion | **LIVE_VERIFIED** (domestic) | Simplified workflow + multi-source orchestration + overture async merge; browser suites 9/9 + 13/13. International live = M27. |
 | M20 | Proposal preparation API/UI | **TESTED** | Engine extended (deliverables, timeline, budget assumptions, risks - all source-grounded, nothing invented); authorized `POST /api/v1/research/proposals` (approved/in-CRM candidates only, 409 otherwise, audited, nothing persisted/sent); Smart review panel "Prepare proposal draft" with structured sections + locally editable draft text. API acceptance ALL PASS (pending→409, approved→draft with ERP Suite capabilities). UI panel itself not browser-clicked this session; engine/API live-verified. |
@@ -35,9 +35,9 @@ at the highest status its acceptance evidence actually supports.
 | M22 | Email & follow-up workflow | **IMPLEMENTED** (not live-verified) | Existing SMTP/draft/approval code + tests. Live send needs owner mailbox + authorized test recipient (owner deps). |
 | M23 | Security & multi-tenant regression | **TESTED** | Tenant/RBAC/subscription/ICP/SSRF/job controls exercised across suites (459 unit, 13 integration, browser cross-tenant 404s). |
 | M24 | Cost & resource management | **IMPLEMENTED** | INR 0 additional spend; quotas, bounded retries/timeouts/concurrency, dedupe, offline handling implemented. Local electricity/bandwidth excluded honestly. |
-| M25 | Local worker owner setup | **IMPLEMENTED** | `docs/OVERTURE_WORKER_IMPLEMENTATION_REPORT.md` §4 + worker scripts; unified `node scripts/worker-local.js`. Next: extend setup doc with Lighthouse (M03). |
+| M25 | Local worker owner setup | **IMPLEMENTED** | `docs/LOCAL_WORKER_DISCOVERY_SETUP.md`: unified Windows setup (Node+Lighthouse deps, Python/DuckDB, Chromium discovery, Ollama models), `.worker.env`, start/stop/verify commands, troubleshooting. Worker status visible in app; cloud sources unaffected when laptop offline. |
 | M26 | Domestic business acceptance | **LIVE_VERIFIED** (Noida website-dev ICP) | Task 3 browser run: 18 inferred prospects, human review gate, proposal/email-draft steps are M20/M22 (engine-level tested). Other Medhavya product lines need owner-approved ICPs/catalogue prices. |
-| M27 | International business acceptance | **NOT_STARTED** | Next executable: live Overture job for an approved international city (e.g. London) via API+worker after M02 international boxes; procurement intl depends on M08-M12. |
+| M27 | International business acceptance | **LIVE_VERIFIED** (London + UK procurement) | London Overture job `00c2d821…` completed via API+worker (10 real records, BrightQuery/Meta provenance, release 2026-11-18.0, no contact data). UK procurement live via Contracts Finder + Find a Tender (M08/M09) and CanadaBuys (M10). Other planner countries (US/CA/AU/AE/SG/DE) have curated boxes; per-country live runs remain owner-configuration work. |
 | M28 | End-to-end business acceptance | **IN_PROGRESS** | Discovery→review→CRM proven in browser; proposal/email-draft UI steps pending M20/M22. |
 | M29 | Final regression | **TESTED** (per-milestone) | Full suite re-run at each commit; final consolidated run before M30. |
 | M30 | Final release & deployment | **BLOCKED_EXTERNAL** (owner approval) | Production still `7160461`. Do not deploy without explicit owner approval; rollback target `dpl_DuKs6c8ExY8E2kfBppHvnnKfTh7v`. |
@@ -68,3 +68,10 @@ at the highest status its acceptance evidence actually supports.
 - Next executable task: **M27** - international live acceptance (London
   Overture job via API+worker; UK procurement already live via M08/M09);
   then M16 registry fields, M17 agent contracts, M25 setup doc, M28-M30.
+- 2026-12-15 (M27): London Overture live job completed (10 records,
+  BrightQuery provenance). UK procurement live (M08/M09/M10).
+- 2026-12-16 (M16+M17+M25): registry connectivity/retention/AI fields,
+  agent contract table, worker setup guide, owner external dependencies
+  documented. Commit follows.
+- Next executable task: **M29/M30** - final regression sweep, then owner
+  approval for production deployment (M30 BLOCKED_EXTERNAL until approval).
