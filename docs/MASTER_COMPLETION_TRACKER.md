@@ -294,3 +294,26 @@ at the highest status its acceptance evidence actually supports.
   Browser suites 13/13 + 11/11 + 2/2 + processing-UI 5/5. Evidence:
   `docs/PRODUCTION_PIPELINE_DIAGNOSTIC.md`. NOT deployed (owner approval
   required).
+
+- 2026-12-16 (Release `2082922` deployed): production
+  `dpl_7defLTMvFYYNZDNQkJ9GGs9yJkxC` (https://ai-lead-generation-lac.vercel.app),
+  health 200 `version: 2082922`, ready database ok, protected APIs 401,
+  worker `ShivajiTiwari-prod-restart` online (heartbeat seconds). Rollback
+  target: `dpl_EcHn2JSdjRiBxgUJDyhgMA8Sx18m` (`5930871`, post-rotation
+  credentials). No schema or env changes.
+  AI verification (explicitly requested): with the Ollama provider registered
+  in the scratch DB, real `ollama.inference` jobs executed (e.g.
+  `db9b1553-9b32-4aab-be05-74e0c70999b9` completed, localInferenceRun latency
+  52.6 s; `992639c2-...` completed, 23.5 s; earlier `e3ca66ec-...` 45.3 s).
+  A consumed-by-qualification response could NOT be demonstrated: the worker
+  is serial, so the inference queues behind the Overture query (˜2.5 min) and
+  Lighthouse jobs, and the bounded gateway wait (40 s) expires first. The
+  uncontended latency (~23-26 s) fits the 40 s bound, the contended one
+  (45-55 s) does not. This is reported as a limitation, not as AI acceptance:
+  the deterministic fallback keeps results valid and no AI output is
+  discarded silently (it is recorded as an attempt without a consumed call).
+  A follow-up approved change (async enrichment or a larger bound) is
+  required for guaranteed consumption.
+  Stage display verified by the processing-UI suite (5/5): skipped stages
+  (government-only search), active stages during processing, terminal
+  done/failed states, no active stage after completion.
