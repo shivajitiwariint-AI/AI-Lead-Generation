@@ -1,6 +1,11 @@
 {
   "regions": ["sin1"],
   "fluid": true,
+  "git": {
+    "deploymentEnabled": {
+      "main": false
+    }
+  },
   "crons": [
     {
       "path": "/api/cron/dispatch-due-jobs",
