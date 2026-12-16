@@ -538,3 +538,17 @@ guaranteeing leads.
   recovery); browser regression 13/13 + 11/11 + 2/2; unit 507.
 - OWNER: authenticated production walkthrough still pending; revoke the old
   TiDB admin credential once satisfied.
+
+## Production pipeline diagnostic fixes (2026-12-16)
+
+- Fixed (NOT deployed): local AI wait 25 s -> 40 s; activity-tracker
+  skipped/failed accuracy; merge draft-creation race (createMany
+  skipDuplicates). Evidence: `docs/PRODUCTION_PIPELINE_DIAGNOSTIC.md`
+  (run `479e14a0` trace, website job ids/observations, preliminary -> final
+  breakdown).
+- Scratch limitation: the e2e seed has no Ollama provider row, so local
+  inference cannot be enqueued in the browser suite; production job
+  evidence is in the report.
+- NEXT TASK: owner-approved deploy of this fix commit, then the bounded
+  production acceptance (Direct+Website, Domestic, Noida, limit 5,
+  threshold 60).

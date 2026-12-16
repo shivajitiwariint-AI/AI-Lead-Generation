@@ -971,25 +971,28 @@ export async function mergeOvertureIntoSmartRun(params: {
         select: { id: true },
       });
       const existingDraftIds = new Set(existingDrafts.map((d) => d.id));
-      for (const draft of pendingDrafts) {
-        if (existingDraftIds.has(draft.id)) continue;
-        await tx.researchSource.create({
-          data: {
-            id: draft.id,
-            tenantId,
-            name: (draft.draft?.company ?? draft.title).slice(0, 200),
-            sourceType: "discovery_evidence_draft",
-            url: draft.url,
-            approved: false,
-            config: asJson({
-              ...(draft.draft as SmartDraft),
-              runId,
-              reviewStatus: "pending",
-              authorized: false,
-              extractedAt: now.toISOString(),
-            }),
-          },
-        });
+      // skipDuplicates: a long-running merge (website stage + bounded AI wait)
+      // can overlap a human approval of the same candidate id; the unique
+      // primary key must never abort the whole merge transaction.
+      const rows = pendingDrafts
+        .filter((draft) => !existingDraftIds.has(draft.id))
+        .map((draft) => ({
+          id: draft.id,
+          tenantId,
+          name: (draft.draft?.company ?? draft.title).slice(0, 200),
+          sourceType: "discovery_evidence_draft",
+          url: draft.url,
+          approved: false,
+          config: asJson({
+            ...(draft.draft as SmartDraft),
+            runId,
+            reviewStatus: "pending",
+            authorized: false,
+            extractedAt: now.toISOString(),
+          }),
+        }));
+      if (rows.length) {
+        await tx.researchSource.createMany({ data: rows, skipDuplicates: true });
       }
     }
     return { merged: true as const, already: false as const, added: newCandidates.length };

@@ -272,3 +272,25 @@ at the highest status its acceptance evidence actually supports.
   absence of a deployment after the config push - releases are explicit
   (`vercel deploy --prod`). Threshold, company settings and qualification
   rules unchanged.
+
+- 2026-12-16 (Production pipeline diagnostic, run `479e14a0` at 17:02 IST,
+  release `5930871`): exact trace - Overture job `3b562c07` reused as raw
+  cache; 10 records, all honestly rejected (8 `minimum score` at 40-45 < 60,
+  2 `no product match` at 20); 0 website jobs because no record had both a
+  public HTTPS URL and a passing hard filter (6 records have no website in
+  the Overture data itself, 2 are http-only, 2 failed the product filter);
+  0 qualified. Confirmed defects fixed: (1) the local AI wait was 25 s while
+  a real local inference takes ~30 s, so the `ollama.inference` job
+  `0a6d8bdd-977c-4dc4-829b-5eeda18d2bab` executed but its output was
+  discarded - now a bounded 40 s; (2) the activity tracker showed
+  Lighthouse/AI stages as completed although no website was analyzed and no
+  AI result was consumed - stages now report skipped/failed with factual
+  notes; (3) a merge could abort on a researchSource primary-key race when
+  a human approval overlapped the merge transaction - draft creation now
+  uses createMany with skipDuplicates. Scratch workflow test (actual
+  permitted records): 9 website jobs with ids and statuses, real
+  observations (e.g. datopic.com 76/88/100, LCP 2582 ms), candidates
+  `prelim 35 -> final 38` with `breakdown.website` 3 fully explained.
+  Browser suites 13/13 + 11/11 + 2/2 + processing-UI 5/5. Evidence:
+  `docs/PRODUCTION_PIPELINE_DIAGNOSTIC.md`. NOT deployed (owner approval
+  required).

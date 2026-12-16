@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  AlertTriangle,
   BrainCircuit,
   Check,
   CircleDashed,
@@ -10,8 +11,14 @@ import {
   Globe2,
 } from "lucide-react";
 
-export type ProcessingStageStatus = "done" | "active" | "pending" | "skipped";
-export type ProcessingStage = { id: string; label: string; status: ProcessingStageStatus };
+export type ProcessingStageStatus = "done" | "active" | "pending" | "skipped" | "failed";
+export type ProcessingStage = {
+  id: string;
+  label: string;
+  status: ProcessingStageStatus;
+  /** Short factual explanation for skipped/failed stages (never invented). */
+  note?: string;
+};
 export type ProcessingState = "idle" | "running" | "completed" | "failed" | "cancelled";
 
 export type WebsiteJobView = {
@@ -70,6 +77,7 @@ function StageIcon({ status }: { status: ProcessingStageStatus }) {
   if (status === "done") return <Check className="h-3.5 w-3.5" aria-hidden />;
   if (status === "active") return <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" aria-hidden />;
   if (status === "skipped") return <MinusCircle className="h-3.5 w-3.5" aria-hidden />;
+  if (status === "failed") return <AlertTriangle className="h-3.5 w-3.5" aria-hidden />;
   return <CircleDashed className="h-3.5 w-3.5" aria-hidden />;
 }
 
@@ -198,11 +206,13 @@ export function SmartProcessingPanel({
             className={`flex items-start gap-2 text-xs ${
               stage.status === "active"
                 ? "font-medium text-foreground"
-                : stage.status === "done"
-                  ? "text-muted-foreground"
-                  : stage.status === "skipped"
-                    ? "text-muted-foreground/60"
-                    : "text-muted-foreground/80"
+                : stage.status === "failed"
+                  ? "text-destructive"
+                  : stage.status === "done"
+                    ? "text-muted-foreground"
+                    : stage.status === "skipped"
+                      ? "text-muted-foreground/60"
+                      : "text-muted-foreground/80"
             }`}
           >
             <span
@@ -211,7 +221,9 @@ export function SmartProcessingPanel({
                   ? "border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-900/10 dark:text-emerald-300"
                   : stage.status === "active"
                     ? "border-primary/40 bg-primary/10 text-primary animate-pulse motion-reduce:animate-none"
-                    : "border-border text-muted-foreground"
+                    : stage.status === "failed"
+                      ? "border-destructive/40 bg-destructive/10 text-destructive"
+                      : "border-border text-muted-foreground"
               }`}
             >
               <StageIcon status={stage.status} />
@@ -220,6 +232,8 @@ export function SmartProcessingPanel({
               {stage.label}
               {stage.status === "skipped" && <span className="ml-1 text-[10px]">(not applicable)</span>}
               {stage.status === "active" && <span className="ml-1 text-[10px] text-primary">in progress</span>}
+              {stage.status === "failed" && <span className="ml-1 text-[10px]">(did not complete)</span>}
+              {stage.note && <span className="ml-1 text-[10px] text-muted-foreground">· {stage.note}</span>}
             </span>
           </li>
         ))}

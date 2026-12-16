@@ -1341,12 +1341,66 @@ export function SmartDiscovery() {
         : attempted || activeRun
           ? "completed"
           : "idle";
+
+  // Real run data for the tracker (null only while a brand-new search has not
+  // been saved yet - never mix in a previous run's counters).
+  const progressRun = running && !runId ? null : activeRun;
+  const progressStats = progressRun?.criteria.smart?.stats;
+  const progressUsage = progressRun?.criteria.smart?.usage;
+  const progressResults = progressRun?.results ?? [];
+  const websiteJobCount = smartOvertureList.reduce(
+    (total, entry) => total + (entry.websiteJobs ?? []).length,
+    0
+  );
+  const websiteJobStatuses = websiteJobList
+    .map((job) => websiteJobsById[job.jobId]?.status)
+    .filter((status): status is string => !!status);
+  const websiteJobsCompleted = websiteJobStatuses.filter((status) => status === "completed").length;
+  const websiteJobsFailed = websiteJobStatuses.filter((status) =>
+    ["failed", "dead_letter", "cancelled"].includes(status)
+  ).length;
+  const aiCallsUsed = Number(progressUsage?.aiCalls ?? 0);
+  const aiAttempts = Number(progressUsage?.enrichmentAttempts ?? 0);
+  const aiOutcome: ProcessingStageStatus = aiCallsUsed > 0 ? "done" : aiAttempts > 0 ? "failed" : "skipped";
+  const aiNote =
+    aiCallsUsed > 0
+      ? `${aiCallsUsed} local AI call(s) recorded`
+      : aiAttempts > 0
+        ? "AI attempt returned no usable result - deterministic fallback used"
+        : "no record required AI extraction";
+
   const processingStages: ProcessingStage[] = (() => {
     const finished = processingState === "completed";
     const stopped = processingState === "failed" || processingState === "cancelled";
     const retrieving = running && stage.startsWith("Retrieving");
     const evaluating = running && stage.startsWith("Filtering");
     const started = running || attempted || !!activeRun;
+    // A stage is only "done" when its work actually executed: zero queued
+    // Lighthouse jobs is "not applicable", never a completed analysis.
+    const lighthouseStatus: ProcessingStageStatus = !overtureApplicable
+      ? "skipped"
+      : websiteEntriesDone || allMerged
+        ? websiteJobCount === 0
+          ? "skipped"
+          : websiteJobsCompleted > 0
+            ? "done"
+            : websiteJobsFailed > 0
+              ? "failed"
+              : "done"
+        : websiteAnyPending || (overtureCompleted && !allMerged)
+          ? "active"
+          : "pending";
+    const aiStatus: ProcessingStageStatus = !overtureApplicable
+      ? finished
+        ? aiOutcome
+        : evaluating
+          ? "active"
+          : "pending"
+      : websiteEntriesDone
+        ? allMerged
+          ? aiOutcome
+          : "active"
+        : "pending";
     const stages: ProcessingStage[] = [
       { id: "profile", label: "Understanding Company Profile", status: data?.profile ? "done" : "active" },
       { id: "strategy", label: "Preparing ICP Search Strategy", status: selected.length ? "done" : "active" },
@@ -1365,6 +1419,7 @@ export function SmartDiscovery() {
                 : started
                   ? "active"
                   : "pending",
+        note: !overtureApplicable ? "not part of the selected opportunity types" : undefined,
       },
       {
         id: "retrieve",
@@ -1374,28 +1429,19 @@ export function SmartDiscovery() {
       {
         id: "lighthouse",
         label: "Analyzing Websites with Lighthouse",
-        status: !overtureApplicable
-          ? "skipped"
-          : websiteEntriesDone
-            ? "done"
-            : websiteAnyPending || (overtureCompleted && !allMerged)
-              ? "active"
-              : "pending",
+        status: lighthouseStatus,
+        note:
+          lighthouseStatus === "skipped" && overtureApplicable && started
+            ? "no Lighthouse job was queued for these records"
+            : lighthouseStatus === "failed"
+              ? "website analysis did not complete"
+              : undefined,
       },
       {
         id: "ai-relevance",
         label: "Analyzing Business Relevance with AI",
-        status: !overtureApplicable
-          ? finished
-            ? "done"
-            : evaluating
-              ? "active"
-              : "pending"
-          : websiteEntriesDone
-            ? allMerged
-              ? "done"
-              : "active"
-            : "pending",
+        status: aiStatus,
+        note: aiStatus === "failed" || aiStatus === "skipped" ? aiNote : undefined,
       },
       {
         id: "qualification",
@@ -1418,10 +1464,6 @@ export function SmartDiscovery() {
       : stages;
   })();
 
-  const progressRun = runId ? activeRun : null;
-  const progressStats = progressRun?.criteria.smart?.stats;
-  const progressUsage = progressRun?.criteria.smart?.usage;
-  const progressResults = progressRun?.results ?? [];
   const liveCounters: ProcessingCounters = {
     recordsRetrieved:
       liveEntries +

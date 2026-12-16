@@ -634,7 +634,12 @@ export async function requestWorkerCompletion(input: {
     options: { systemLength: system.length, temperature: input.temperature, maxTokens: input.maxTokens },
   });
   if (!queued.ok) throw new Error(queued.message);
-  const deadline = Date.now() + 25_000;
+  // Bounded wait for the local inference. Real qwen2.5:3b runs on the owner's
+  // machine take ~30s (observed in production), so the old 25s deadline threw
+  // away completed AI output and silently fell back to deterministic
+  // extraction while the job kept running. 40s covers the observed latency
+  // with margin and stays within the serverless request budget.
+  const deadline = Date.now() + 40_000;
   while (Date.now() < deadline) {
     await new Promise(resolve => setTimeout(resolve, 1000));
     const run = await prisma.localInferenceRun.findFirst({

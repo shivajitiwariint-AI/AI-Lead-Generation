@@ -149,6 +149,19 @@ async function prepareFixture() {
   if (!link) {
     await prisma.iCPProduct.create({ data: { tenantId: tenant.id, icpId: icp.id, productName: "Website Development" } });
   }
+  // Isolate the fixture from other suites sharing the scratch DB: the approved
+  // profile minimum is mutable scratch state (profile-persistence approves it
+  // with 43), which would reject honest directory scores (~38) before the
+  // merge workflow under test can be observed. The ICP threshold is 0 by
+  // design here; align the profile minimum with it.
+  const freshProfile = await prisma.researchSource.findUnique({ where: { id: profile.id }, select: { config: true } });
+  const freshConfig = (freshProfile?.config ?? {});
+  if (Number(freshConfig.minimum ?? 0) !== 0) {
+    await prisma.researchSource.update({
+      where: { id: profile.id },
+      data: { config: { ...freshConfig, minimum: 0 } },
+    });
+  }
   return icp;
 }
 
