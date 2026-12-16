@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { businessContextPromptLines, salesObjectiveText } from "@/lib/business-context";
 import { generateText } from "@/lib/ai-gateway";
 import { recordAudit, recordLeadActivity, type ActorType } from "@/lib/activity";
 import { loadOffers, matchOffers, type OfferMatch } from "@/lib/ai/matching";
@@ -156,17 +157,11 @@ export async function qualifyAndMatchLead(
     `Requirement: ${lead.requirement ?? "not provided"}`,
     ...buildQualificationFragment(reConfig),
     ...buildSoftwareQualFragment(swConfig),
+    ...businessContextPromptLines(profile as any),
     offers.length
       ? `Company offers: ${offers.map((o) => `${o.name} (${o.offerType})`).join("; ")}`
       : `Company offers: not configured`,
-    `Sales objective: ${
-      Array.isArray((profile as any)?.salesObjectives)
-        ? ((profile as any).salesObjectives as any[])
-            .map((o) => o?.objective)
-            .filter(Boolean)
-            .join("; ") || "not set"
-        : "not set"
-    }`,
+    `Sales objective: ${salesObjectiveText(profile as any) || "not set"}`,
   ].join("\n");
 
   const ai = await generateText({

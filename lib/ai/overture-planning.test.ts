@@ -152,6 +152,33 @@ describe("overture planning gates", () => {
     expect(domesticMismatch.ok).toBe(false);
   });
 
+  it("different ICPs produce different category plans (M06)", () => {
+    const website = planOvertureJob({
+      locationText: "Noida",
+      icpIds: ["web-icp"],
+      products: ["Website Development"],
+      keywords: ["website"],
+      opportunityTypes: ["website"],
+      limit: 10,
+    });
+    const health = planOvertureJob({
+      locationText: "Noida",
+      icpIds: ["health-icp"],
+      targetIndustries: ["healthcare"],
+      products: ["Hospital Management"],
+      keywords: ["clinic"],
+      opportunityTypes: ["direct"],
+      limit: 10,
+    });
+    expect(website.ok && health.ok).toBe(true);
+    if (website.ok && health.ok) {
+      expect(website.plan.categories).toContain("software_development");
+      expect(health.plan.categories).toEqual(expect.arrayContaining(["hospital", "health_care"]));
+      expect(website.plan.categories).not.toEqual(health.plan.categories);
+      expect(website.plan.planKey).not.toBe(health.plan.planKey);
+    }
+  });
+
   it("plans multiple bounded locations in mention order, capped at three", () => {
     const resolved = resolveKnownLocations(["Delhi and Noida and Mumbai and Pune"]);
     expect(resolved.map((r) => r.label)).toEqual(["Delhi", "Noida", "Mumbai"]);

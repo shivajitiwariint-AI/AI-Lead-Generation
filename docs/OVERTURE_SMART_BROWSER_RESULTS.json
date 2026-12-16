@@ -1,6 +1,6 @@
 {
   "base": "http://127.0.0.1:3100",
-  "ranAt": "2026-12-15T14:23:38.809Z",
+  "ranAt": "2026-12-16T02:06:38.157Z",
   "steps": [
     {
       "name": "Select approved website-development ICP; Noida location defaults; Domestic market",
@@ -31,6 +31,10 @@
       "status": "passed"
     },
     {
+      "name": "Approve evidence, prepare proposal draft, then add to CRM (explicit human actions)",
+      "status": "passed"
+    },
+    {
       "name": "Reopening the run shows the completed job without a duplicate",
       "status": "passed"
     },
@@ -43,5 +47,5 @@
       "status": "passed"
     }
   ],
-  "mainJobId": "f3af339f-6e60-4950-8e6c-ce94bec6d171"
+  "mainJobId": "52736b1c-3abc-4c3b-91a0-5655a72ff4b1"
 }

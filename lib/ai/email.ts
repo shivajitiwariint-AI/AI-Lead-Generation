@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { salesObjectiveText } from "@/lib/business-context";
 import { prisma } from "@/lib/prisma";
 import { generateText } from "@/lib/ai-gateway";
 import { recordAudit, recordLeadActivity, type ActorType } from "@/lib/activity";
@@ -119,12 +120,7 @@ export async function generateOutreachEmail(
   if (!tenant) throw new Error("Tenant not found");
 
   const mode = tenant.operatingMode;
-  const objectives = Array.isArray((profile as any)?.salesObjectives)
-    ? ((profile as any).salesObjectives as any[])
-        .map((o) => o?.objective)
-        .filter(Boolean)
-        .join("; ")
-    : "";
+  const objectives = salesObjectiveText(profile as any);
   const matched = Array.isArray((latestQualification as any)?.matchedOffers)
     ? ((latestQualification as any).matchedOffers as any[]).filter((m) => m?.score >= 30)
     : [];

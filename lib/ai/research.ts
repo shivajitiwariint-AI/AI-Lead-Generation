@@ -1,4 +1,5 @@
 import { assessDuplicate } from "@/lib/lead-dedupe";
+import { businessContextPromptLines, salesObjectiveText } from "@/lib/business-context";
 import { prisma } from "@/lib/prisma";
 import { generateText } from "@/lib/ai-gateway";
 import { recordAudit, recordLeadActivity } from "@/lib/activity";
@@ -175,11 +176,8 @@ export async function executeResearchRun(opts: RunResearchOptions): Promise<{
         `Location: ${criteria.location ?? "any"}`,
         `Company size: ${criteria.companySize ?? "any"}`,
         `Keywords: ${criteria.keywords ?? ""}`,
-        `Sales objectives: ${
-          Array.isArray(profile?.salesObjectives)
-            ? (profile!.salesObjectives as any[]).map((o) => o?.objective).filter(Boolean).join("; ")
-            : "not set"
-        }`,
+        `Sales objectives: ${salesObjectiveText(profile as any) || "not set"}`,
+        ...businessContextPromptLines(profile as any),
         `Offer catalog: ${offers.map((o) => o.name).join(", ") || "generic services"}`,
         `Approved source: ${source?.name ?? "any"} (${source?.sourceType ?? "search"})`,
         `User-provided target description: ${run.query ?? ""}`,

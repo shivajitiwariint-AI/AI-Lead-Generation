@@ -311,10 +311,42 @@ async function prepareFixture() {
       await page.waitForSelector("#smart-review", { timeout: 30000 });
       const reviewText = await page.locator("#smart-review").innerText();
       assert.match(reviewText, /Inferred potential customer/);
-      await page.locator("#smart-review").getByRole("button", { name: "Close" }).click();
-      await page.waitForTimeout(500);
       assert.match(await candidate.innerText(), /Pending human review/);
       await shot("06-human-review-required");
+    });
+
+    await step("Approve evidence, prepare proposal draft, then add to CRM (explicit human actions)", async () => {
+      // Close the previous review and open an HTTPS-sourced candidate
+      // (evidence approval requires a public HTTPS source URL).
+      await page.locator("#smart-review").getByRole("button", { name: "Close" }).click().catch(() => undefined);
+      const candidate = page
+        .locator('[data-source="overture_places"][data-smart-candidate]:has(a[href^="https://"])')
+        .first();
+      await candidate.getByRole("button", { name: "Review requirement" }).click();
+      await page.waitForSelector("#smart-review", { timeout: 30000 });
+      await page.locator('#smart-review input[name="authorized"]').check();
+      await page.click("#smart-approve");
+      await page.waitForFunction(
+        () => document.querySelector('[data-stat="approved-qualified"] p')?.textContent?.trim() !== "0",
+        undefined,
+        { timeout: 30000 }
+      );
+      assert.match(await candidate.innerText(), /Evidence approved/);
+      await candidate.getByRole("button", { name: "Review requirement" }).click();
+      await page.waitForSelector("[data-testid=proposal-panel]", { timeout: 30000 });
+      await page.locator("[data-testid=proposal-panel]").getByRole("button", { name: "Prepare proposal draft" }).click();
+      await page.waitForFunction(
+        () => /Human approval is required/.test(document.querySelector("[data-testid=proposal-panel]")?.textContent ?? ""),
+        undefined,
+        { timeout: 60000 }
+      );
+      await shot("06b-proposal-draft");
+      await page.locator("#smart-review").getByRole("button", { name: "Add to lead workflow" }).click();
+      const continueBtn = page.getByRole("button", { name: "Continue", exact: true });
+      await continueBtn.waitFor({ timeout: 15000 }).catch(() => undefined);
+      await continueBtn.click({ timeout: 5000 }).catch(() => undefined);
+      await page.getByText("Lead added for manual review", { exact: true }).waitFor({ timeout: 30000 });
+      await shot("06c-added-to-crm");
     });
 
     await step("Reopening the run shows the completed job without a duplicate", async () => {

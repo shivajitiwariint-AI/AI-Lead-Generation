@@ -350,6 +350,13 @@ RELEASED 2026-12-15 as `dpl_QmyP9zLU2GgmPoqQ6aphpxc5sjrT` (commit `d348d37`), al
 - DONE M25: `docs/LOCAL_WORKER_DISCOVERY_SETUP.md` unified Windows setup; `docs/OWNER_EXTERNAL_DEPENDENCIES.md` exact owner actions for blocked sources (GeM/CPPP, SAM.gov key, marketplaces, deployment approval).
 - NEXT TASK: M29 final regression sweep, then M30 deployment on owner approval.
 
+## Production release + audit completion (2026-12-16)
+
+- DEPLOYED: commit `44159fe` → `dpl_evtgSgEtGvEbWmKqbPxeFeDgpdGT` (Ready). Health 200 `version: 44159fe`, ready db ok, discovery/source-registry/overture/contracts-finder/find-tender/canadabuys/website-jobs/proposals all 401 unauthenticated. Rollback target `dpl_DuKs6c8ExY8E2kfBppHvnnKfTh7v`. No migration (no prisma changes since `7160461`).
+- Artifact: `docs/FINAL_RELEASE_REPORT.md`.
+- Post-deploy audit commit (NOT deployed, needs new approval): agents consume the business-context resolver (qualification/research/email/orchestrator prompt lines + normalized objectives, string-form objectives supported); browser suite now proves approve→proposal→CRM (11/11); email draft generated live via Ollama worker (nothing sent); ICP plan-difference unit test.
+- NEXT TASK: owner authenticated production acceptance, then approval to deploy the audit commit.
+
 ## Local Lighthouse website intelligence (M03, 2026-12-15)
 
 - DONE: `website.lighthouse` job on the existing local worker (`scripts/lighthouse_probe.mjs`, lighthouse 13.8, Playwright Chromium discovery, mobile form factor). Strict guards: HTTPS public URLs only, no embedded credentials or non-standard ports, DNS must resolve only to public addresses, private/reserved ranges blocked (unit-tested), bounded timeouts, Chrome always killed, DB cancellation polling with heartbeat renewal.

@@ -172,6 +172,7 @@ function properties(value: unknown): Array<{ key: string; value: string }> {
 function objectives(value: unknown): Array<{ objective: string; targetMetric?: string; horizon?: string }> {
   if (!Array.isArray(value)) return [];
   return value.flatMap((raw) => {
+    if (typeof raw === "string" && raw.trim()) return [{ objective: raw.trim() }];
     if (!raw || typeof raw !== "object") return [];
     const item = raw as Record<string, unknown>;
     const objective = String(item.objective ?? "").trim();
@@ -206,6 +207,39 @@ const NEGATIVE_KEY = /negative|exclude|avoid|disqualif/i;
 
 const locationLabel = (location: IcpLocation) =>
   [location.locality, location.city, location.state, location.country].filter(Boolean).join(", ");
+
+/**
+ * Normalized sales-objective text for agent prompts. All AI agents must use
+ * this (via the resolver) instead of reading `salesObjectives` directly, so
+ * string and object forms are handled identically everywhere (M17).
+ */
+export function salesObjectiveText(company: CompanyRecord | null | undefined): string {
+  return resolveBusinessContext({ company })
+    .objectives.map((entry) => entry.objective)
+    .filter(Boolean)
+    .join("; ");
+}
+
+/**
+ * Prompt-ready business-context lines for AI agents (qualification, research,
+ * email, orchestrator). Planning signals are context only - never a hard
+ * filter - and unknown fields are omitted, never invented.
+ */
+export function businessContextPromptLines(company: CompanyRecord | null | undefined): string[] {
+  const context = resolveBusinessContext({ company });
+  const objectivesText = context.objectives.map((entry) => entry.objective).filter(Boolean).join("; ");
+  return [
+    `Company industry: ${context.industryLabel}`,
+    context.segments.length ? `Target segments: ${context.segments.join(", ")}` : null,
+    context.locations.length ? `Target locations: ${context.locations.join(", ")}` : null,
+    context.policies.markets.length ? `Target markets: ${context.policies.markets.join(", ")}` : null,
+    context.policies.delivery.length ? `Delivery models: ${context.policies.delivery.join(", ")}` : null,
+    objectivesText ? `Sales objectives: ${objectivesText}` : null,
+    context.planningSignals.length
+      ? `Planning signals (context only): ${context.planningSignals.slice(0, 12).join(", ")}`
+      : null,
+  ].filter((line): line is string => !!line);
+}
 
 export function resolveBusinessContext(input: {
   company?: CompanyRecord | null;

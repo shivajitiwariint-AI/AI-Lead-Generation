@@ -16,8 +16,8 @@ at the highest status its acceptance evidence actually supports.
 | M03 | Local Lighthouse website intelligence | **LIVE_VERIFIED** | `website.lighthouse` local-worker job (`scripts/lighthouse_probe.mjs`, lighthouse 13.8 + Playwright Chromium discovery), SSRF guards (HTTPS-only, credential/port rules, DNS all-public check, private/reserved IP classification unit-tested), API enqueue (202, dedupe, quota, expiry) + tenant-scoped `GET /api/v1/jobs/[id]` linked ResearchRun, Smart candidate "Check website" UI with scores/audits/metrics. Live acceptance: example.com available=true, Performance 100 / Accessibility 96 / Best Practices 100 / SEO 80, LCP 915ms, private-IP and HTTP rejected 400. Cloud drain excludes the job type. |
 | M04 | Local Ollama business intelligence | **LIVE_VERIFIED** | Grounded extraction through the discovery workflow verified live: worker completed `ollama.inference` (`qwen2.5:3b`, connected, structured JSON fields) for a real candidate's evidence; gateway timeout falls back deterministically with an honest notice (inference ~25s latency vs 25s gateway wait observed). Fixed model selection to never pick an embedding-only model for chat (unit-tested). Review panel already exposes "Extract with local AI" with verbatim-grounding merge rules. |
 | M05 | Company business setup completion | **TESTED** | AI Business Setup preview/apply verified in browser suites (13/13 regression); catalogue form inputs now carry aria-labels mirroring visible placeholders (19 inputs + remove-item buttons, label audit 2026-12-16); saved configuration influences discovery via business-context resolver (verified in Smart runs). |
-| M06 | ICP functionality completion | **IMPLEMENTED** | CRUD/version/approval/products verified by suites + integration tests (13/13). AI suggestions exist in setup flow; never auto-approved. |
-| M07 | Direct business discovery | **IMPLEMENTED** (domestic live) | Overture direct prospects live-verified domestic (Task 3). International direct = M27. |
+| M06 | ICP functionality completion | **TESTED** | CRUD/version/approval/products verified by suites + integration tests (13/13). Different approved ICPs produce different category/search plans (unit-tested 2026-12-16: website vs healthcare ICPs → distinct categories + plan keys). AI suggestions exist in setup flow; never auto-approved. |
+| M07 | Direct business discovery | **LIVE_VERIFIED** | Domestic direct prospects live (Noida Task 3 + multi-location M02); international direct live (London M27). Four classifications preserved; inferred never explicit. |
 | M08 | UK Contracts Finder | **LIVE_VERIFIED** | Official OCDS Search API verified live 2026-12-15 (`lib/contracts-finder.ts` + route + Smart orchestration + manual panel search). API ignores server keyword params (verified), so bounded recent-page scan (≤5×100) with client-side keyword/CPV filtering, tender/amendment only, awards excluded. Live API acceptance: 401 unauthenticated, 200 scanned 300 (0 keyword matches that day - honest). 4 unit tests. |
 | M09 | UK Find a Tender | **LIVE_VERIFIED** | Official OCDS API 1.0 (`lib/find-tender.ts`, legacy /api/2 returns 404). Server stage filter works per-stage (comma list returns 0 - verified, connector fetches tender+planning passes separately). Live acceptance returned real active notices (GBP values, deadlines, canonical /Notice/ URLs). Smart orchestration integrated with CF/FT buyer+title dedupe. 2 unit tests. |
 | M10 | CanadaBuys | **LIVE_VERIFIED** | Official open-data CSV verified live (`lib/canadabuys.ts` + route + Smart orchestration): scanned 990 open notices, keyword matches returned with buyer/deadline/classification/region and canonical notice URLs. No value column exists (values stay null); personal contact columns never selected and emails redacted from descriptions (residual "@" is a time format, verified). 4 unit tests. |
@@ -28,19 +28,19 @@ at the highest status its acceptance evidence actually supports.
 | M15 | Corporate procurement / private RFP | **IMPLEMENTED** (partial) | Authorized feeds + inbound + manual evidence paths exist and are Smart-integrated; no open corporate portal API is available without owner authorization. |
 | M16 | Runtime source registry completion | **TESTED** | Registry extended (M16 fields): `connectivity` (connected/configured/blocked_external/registered/manual_only) derived per source, `workerRequired`, `dataRetention`, `aiProcessing` in definitions + runtime states; overture workerOnline/lastRetrieval layered separately. 30+ sources registered honestly (not represented as working integrations). Unit-tested. |
 | M17 | AI agent instructions completion | **TESTED** | `docs/AI_AGENT_INSTRUCTIONS_AND_ASSIGNMENTS.md` §6: 16 logical agent roles with runtime homes, business-context delivery, tools/limits, failure handling and human gates verified against code; residual direct-profile reads documented honestly. No duplicate agents created. |
-| M18 | Qualification & ranking completion | **TESTED** | Existing engine reused everywhere; stop-word fix, unknown-industry handling, threshold preservation all unit-tested (459). |
-| M19 | Unified Smart Discovery completion | **LIVE_VERIFIED** (domestic) | Simplified workflow + multi-source orchestration + overture async merge; browser suites 9/9 + 13/13. International live = M27. |
-| M20 | Proposal preparation API/UI | **TESTED** | Engine extended (deliverables, timeline, budget assumptions, risks - all source-grounded, nothing invented); authorized `POST /api/v1/research/proposals` (approved/in-CRM candidates only, 409 otherwise, audited, nothing persisted/sent); Smart review panel "Prepare proposal draft" with structured sections + locally editable draft text. API acceptance ALL PASS (pending→409, approved→draft with ERP Suite capabilities). UI panel itself not browser-clicked this session; engine/API live-verified. |
-| M21 | CRM integration lifecycle | **TESTED** | Discovery→review→approve→CRM accept verified in browser suites; dedupe + provenance preserved. No auto-import. |
+| M18 | Qualification & ranking completion | **TESTED** | Existing engine reused everywhere; stop-word fix, unknown-industry handling, threshold preservation, comma-location split all unit-tested (480). Agents now consume resolver context lines (M17 wiring 2026-12-16). |
+| M19 | Unified Smart Discovery completion | **LIVE_VERIFIED** | Simplified workflow + multi-source orchestration (feeds/TED/CF/FT/CA/Overture/Lighthouse) + async merge; browser suites 11/11 + 13/13. |
+| M20 | Proposal preparation API/UI | **TESTED** | Engine extended (deliverables, timeline, budget assumptions, risks - all source-grounded, nothing invented); authorized `POST /api/v1/research/proposals` (approved/in-CRM candidates only, 409 otherwise, audited, nothing persisted/sent); Smart review panel "Prepare proposal draft" with structured sections + locally editable draft text. API acceptance ALL PASS; UI panel browser-clicked in 11/11 suite (approve→proposal→CRM). |
+| M21 | CRM integration lifecycle | **TESTED** | Discovery→review→approve→CRM verified in browser (11/11 suite incl. duplicate prevention, provenance/ICP version preserved on leads); proposal + email-draft tested at API level. Won/lost/pipeline use existing CRM modules + suites. |
 | M22 | Email & follow-up workflow | **IMPLEMENTED** (not live-verified) | Existing SMTP/draft/approval code + tests. Live send needs owner mailbox + authorized test recipient (owner deps). |
 | M23 | Security & multi-tenant regression | **TESTED** | Tenant/RBAC/subscription/ICP/SSRF/job controls exercised across suites (459 unit, 13 integration, browser cross-tenant 404s). |
 | M24 | Cost & resource management | **IMPLEMENTED** | INR 0 additional spend; quotas, bounded retries/timeouts/concurrency, dedupe, offline handling implemented. Local electricity/bandwidth excluded honestly. |
 | M25 | Local worker owner setup | **IMPLEMENTED** | `docs/LOCAL_WORKER_DISCOVERY_SETUP.md`: unified Windows setup (Node+Lighthouse deps, Python/DuckDB, Chromium discovery, Ollama models), `.worker.env`, start/stop/verify commands, troubleshooting. Worker status visible in app; cloud sources unaffected when laptop offline. |
 | M26 | Domestic business acceptance | **LIVE_VERIFIED** (Noida website-dev ICP) | Task 3 browser run: 18 inferred prospects, human review gate, proposal/email-draft steps are M20/M22 (engine-level tested). Other Medhavya product lines need owner-approved ICPs/catalogue prices. |
 | M27 | International business acceptance | **LIVE_VERIFIED** (London + UK procurement) | London Overture job `00c2d821…` completed via API+worker (10 real records, BrightQuery/Meta provenance, release 2026-11-18.0, no contact data). UK procurement live via Contracts Finder + Find a Tender (M08/M09) and CanadaBuys (M10). Other planner countries (US/CA/AU/AE/SG/DE) have curated boxes; per-country live runs remain owner-configuration work. |
-| M28 | End-to-end business acceptance | **IN_PROGRESS** | Discovery→review→CRM proven in browser; proposal/email-draft UI steps pending M20/M22. |
-| M29 | Final regression | **TESTED** (per-milestone) | Full suite re-run at each commit; final consolidated run before M30. |
-| M30 | Final release & deployment | **BLOCKED_EXTERNAL** (owner approval) | Production still `7160461`. Do not deploy without explicit owner approval; rollback target `dpl_DuKs6c8ExY8E2kfBppHvnnKfTh7v`. |
+| M28 | End-to-end business acceptance | **TESTED** (chain proven; prod walkthrough pending owner) | Browser chain: setup→ICP→Find→Overture→qualify→approve→proposal→CRM (11/11). API+worker: Lighthouse observation, Ollama extraction, email draft generated (nothing sent). Authenticated production walkthrough remains owner action (M30). |
+| M29 | Final regression | **TESTED** | 2026-12-16: type-check, 479 unit, 13 TiDB integration, browser 11/11 + 13/13, worker/Lighthouse/Ollama/procurement acceptances, build 58/58. See FINAL_RELEASE_REPORT.md. |
+| M30 | Final release & deployment | **DEPLOYED** (`44159fe`) | Deployed 2026-12-16 as `dpl_evtgSgEtGvEbWmKqbPxeFeDgpdGT` (Ready, production); health 200 version 44159fe, ready db ok, all new protected APIs 401 unauthenticated. Rollback target `dpl_DuKs6c8ExY8E2kfBppHvnnKfTh7v`. Post-deploy audit commit requires new owner approval before deployment. |
 
 ## Session log
 
@@ -73,5 +73,23 @@ at the highest status its acceptance evidence actually supports.
 - 2026-12-16 (M16+M17+M25): registry connectivity/retention/AI fields,
   agent contract table, worker setup guide, owner external dependencies
   documented. Commit follows.
-- Next executable task: **M29/M30** - final regression sweep, then owner
-  approval for production deployment (M30 BLOCKED_EXTERNAL until approval).
+- 2026-12-16 (Release): commit `44159fe` deployed to production
+  (`dpl_evtgSgEtGvEbWmKqbPxeFeDgpdGT`, Ready; health version 44159fe; all new
+  protected APIs 401 unauthenticated). Rollback: `dpl_DuKs6c8ExY8E2kfBppHvnnKfTh7v`.
+- 2026-12-16 (Audit completion): qualification/research/email/orchestrator
+  agents now consume the business-context resolver (prompt lines + normalized
+  objectives); browser suite extended with approve→proposal→CRM (11/11);
+  email-draft generation live-verified via worker (nothing sent). Committed
+  separately, NOT deployed - requires new owner approval.
+- Next executable task: owner authenticated production acceptance, then
+  approval to deploy the post-`44159fe` audit commit.
+- 2026-12-16 (Release): commit `44159fe` deployed to production
+  (`dpl_evtgSgEtGvEbWmKqbPxeFeDgpdGT`, Ready; health version 44159fe; all new
+  protected APIs 401 unauthenticated). Rollback: `dpl_DuKs6c8ExY8E2kfBppHvnnKfTh7v`.
+- 2026-12-16 (Audit completion): qualification/research/email/orchestrator
+  agents now consume the business-context resolver (prompt lines + normalized
+  objectives); browser suite extended with approve→proposal→CRM (11/11);
+  email-draft generation live-verified via worker (nothing sent). Committed
+  separately, NOT deployed - requires new owner approval.
+- Next executable task: owner authenticated production acceptance, then
+  approval to deploy the post-`44159fe` audit commit.

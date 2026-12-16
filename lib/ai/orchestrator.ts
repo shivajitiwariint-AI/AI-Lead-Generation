@@ -1,4 +1,5 @@
 import { isModuleAllowedForTenant } from "@/lib/module-access";
+import { resolveBusinessContext } from "@/lib/business-context";
 import { canonicalIndustry } from "@/lib/industry";
 import { runReview } from "./review-run";
 import { discoveryTemplates } from "./industry-store";
@@ -178,11 +179,10 @@ export async function runWorkflow(opts: RunOptions): Promise<WorkflowResult> {
     const strategy=(await prisma.researchSource.findFirst({where:{tenantId,sourceType:"discovery_profile",approved:true},
       orderBy:[{createdAt:"desc"},{id:"desc"}],select:{config:true}}))?.config as unknown as Strategy|undefined;
     const target = ((profile?.targetMarket ?? {}) as Record<string, any>) ?? {};
-    const locations: string[] = Array.isArray(target.locations)
-      ? target.locations.filter((x: any) => typeof x === "string" && x.trim())
-      : [];
+    const businessCtx = resolveBusinessContext({ company: profile as any });
+    const locations: string[] = businessCtx.locations;
     const freqMap = ((target.searchFrequencies ?? {}) as Record<string, any>) ?? {};
-    const segments = Array.isArray(target.segments) ? target.segments.join(", ") : "";
+    const segments = businessCtx.segments.join(", ");
     const reConfig = getRealEstateConfig(profile as any);
     const swConfig = getSoftwareConfig(profile as any);
     const perSearch = swConfig.enabled ? swConfig.maxResults || 5 : reConfig.enabled ? reConfig.maxResults || 5 : 5;
