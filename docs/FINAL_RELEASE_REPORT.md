@@ -1,27 +1,26 @@
 # Final Release Report
 
 Date: 2026-12-16
-Development HEAD at report time: `8d5499a` deployed; documentation commits ahead (see tracker)
-Production deployment: `dpl_gdLF2gmb3sjBQDGbRW4cCYCSxG2e` (Ready, production) - commit `8d5499a`
+Development HEAD at report time: `f03397c` deployed; documentation commits ahead (see tracker)
+Production deployment: `dpl_DnYWqYttvSuxhyUr6uKedZK7djgo` (Ready, production) - commit `f03397c`
 Production URL: https://ai-lead-generation-lac.vercel.app
-Rollback target: `dpl_evtgSgEtGvEbWmKqbPxeFeDgpdGT` (commit `44159fe`)
+Rollback target: `dpl_gdLF2gmb3sjBQDGbRW4cCYCSxG2e` (commit `cfc15f9`)
 
-## 1. Deployment verification (commit 8d5499a, deployed 2026-12-16)
+## 1. Deployment verification (commit f03397c, deployed 2026-12-16)
 
-Pre-deploy checks: local = remote `8d5499a`; single-commit diff since
-`44159fe` (agent context wiring + tests/docs); no `prisma/` changes (no
-migration), no env-example or Vercel config changes; local type-check and
-production build validated before deploy.
+Pre-deploy checks: local = remote `f03397c`; diff since `5bbd948` contains no
+`prisma/` changes (no migration) and no env-example or Vercel config changes;
+local type-check and production build validated before deploy.
 
 | Check | Result |
 |---|---|
-| Vercel deployment | `dpl_gdLF2gmb3sjBQDGbRW4cCYCSxG2e` Ready, production |
-| `GET /api/health` | 200, `version: 8d5499a`, environment production |
-| `GET /api/ready` | 200, database ok (189 ms) |
+| Vercel deployment | `dpl_DnYWqYttvSuxhyUr6uKedZK7djgo` Ready, production |
+| `GET /api/health` | 200, `version: f03397c`, environment production |
+| `GET /api/ready` | 200, database ok (180 ms) |
 | Unauthenticated POSTs | 401 JSON on discovery, source-registry, overture-jobs, contracts-finder, find-tender, canadabuys, website-jobs, proposals, business-context |
-| Authenticated production check | Read-only sign-in attempted with locally configured super-admin credentials; production rejected them (rotated) - no production records were created. Owner walkthrough: `docs/OWNER_TESTING_GUIDE.md` |
+| Authenticated production check | Read-only sign-in attempted with locally configured super-admin credentials; production rejected them (rotated) - no production records were created. Owner walkthrough: `docs/OWNER_TESTING_GUIDE.md`. Qualification fixes verified by replaying the actual `ce72f29a` records through the fixed pipeline (`lib/ai/prod-qualification-regression.test.ts`, passing). |
 
-Previous deployment (commit `44159fe`, `dpl_evtgSgEtGvEbWmKqbPxeFeDgpdGT`)
+Previous deployment (commit `cfc15f9`, `dpl_gdLF2gmb3sjBQDGbRW4cCYCSxG2e`)
 remains the immediate rollback target.
 
 ## 2. Milestone summary (M01-M30)
