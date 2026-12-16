@@ -141,3 +141,25 @@ at the highest status its acceptance evidence actually supports.
   profile with ICP products + Direct business source. UI fix committed
   (always-visible Overture/worker status line + config warning, browser
   suite 11/11) - NOT deployed, awaiting approval.
+- 2026-12-16 (Website intelligence before final qualification, owner
+  directive on `f03397c`): production runs showed 20 government tender
+  entries (feed `freetender.net`) evaluated in a Direct+Website-only search
+  (they classified as `request` by wording and failed `location`), and
+  website analysis only ran manually after final scoring. Fixed both:
+  (1) tender-feed origins are no longer retrieved when the selected
+  opportunity types exclude government sources (client skip + notice), with a
+  server pre-filter dropping any such entry as `source disabled`;
+  government/contract/freelance searches unchanged; (2) the Overture merge
+  now runs the required sequence - preliminary hard-filter screen -> <=5
+  local Lighthouse jobs (`website.lighthouse`, existing worker) ->
+  `website_pending` stage (12-min bound) -> bounded Ollama -> final
+  evaluation at the unchanged approved threshold -> human review. A
+  regression test caught and fixed audit boilerplate manufacturing
+  relevance/product points via the bare `website` keyword; observations now
+  attach for human review only (`applyWebsiteObservation`), never into
+  scoring text. Evidence: `docs/WEBSITE_INTELLIGENCE_ACCEPTANCE_REPORT.md` -
+  type-check/build clean, 498 unit tests, browser 13/13 + 11/11 (real
+  Lighthouse executed in-merge, observations on candidates) + 2/2, spend
+  INR 0. NOT deployed (owner approval required); production worker last
+  heartbeat 06:01:24Z - restart after deploy, then bounded prod acceptance
+  against run `1ecca128` baseline.

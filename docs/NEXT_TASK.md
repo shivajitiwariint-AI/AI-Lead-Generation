@@ -377,3 +377,35 @@ RELEASED 2026-12-15 as `dpl_QmyP9zLU2GgmPoqQ6aphpxc5sjrT` (commit `d348d37`), al
 - DONE UI: Smart candidate cards with public HTTPS websites get a "Check website (local Lighthouse)" action showing Performance/Accessibility/Best Practices/SEO scores, LCP/TBT/CLS/TTFB, failing audits and fetched timestamp - always labeled observation-only, never buying intent.
 - Live acceptance: example.com analyzed through API+worker (Performance 100, Accessibility 96, Best Practices 100, SEO 80; LCP 915ms); private-IP and plain-HTTP enqueue attempts rejected 400. Additional spend INR 0 (no PageSpeed key).
 - NEXT TASK: M04 structured Ollama business intelligence verification in the discovery workflow, then M20 proposal API/UI.
+
+## Website intelligence before final qualification (2026-12-16)
+
+- Task 1 DONE: opportunity-type source filtering. Tender-feed origins
+  (`freetender.net`, TED, Contracts Finder, Find a Tender, CanadaBuys) are no
+  longer retrieved for searches whose opportunity types exclude government
+  sources (client skip + notice), and a server pre-filter drops any such entry
+  with the accurate `source disabled` reason. Government/contract/freelance
+  and unrestricted searches unchanged (unit-tested).
+- Task 2 DONE: the Overture merge now runs website intelligence BEFORE final
+  qualification using the existing `website.lighthouse` jobs/worker/Ollama
+  pipeline: preliminary hard-filter screen -> <=5 eligible HTTPS candidates ->
+  `website_pending` stage (12-min bound) -> bounded grounded Ollama ->
+  final evaluation at the approved threshold -> human review. No new modules
+  or queues.
+- Task 3 DONE: observations are factual only and are attached via
+  `applyWebsiteObservation` WITHOUT entering scoring text; a regression test
+  proves the audit boilerplate can no longer manufacture relevance/product
+  points (caught during implementation). Records stay `inferred`.
+- Task 4 VERIFIED: pilot bounds - 10 directory records (maxResults), <=5
+  websites, bounded local AI, existing quotas/timeouts/cancellation, INR 0.
+- Task 5 DONE: preliminary score, website observation, AI explanation, final
+  score, effective threshold and exact rejection reasons all displayed;
+  threshold not lowered.
+- Evidence: `docs/WEBSITE_INTELLIGENCE_ACCEPTANCE_REPORT.md`; unit 498 pass,
+  type-check/build clean, browser suites 13/13 + 11/11 + 2/2 (real Lighthouse
+  executed in-merge on the scratch DB).
+- NOT deployed (owner approval required). Production worker last heartbeat
+  2026-12-16T06:01:24Z - restart after deploy.
+- NEXT TASK: owner-approved deploy of this commit, worker restart, then the
+  bounded production acceptance (Direct+Website, Domestic, Noida, limit 5,
+  threshold 60) compared against run `1ecca128`.

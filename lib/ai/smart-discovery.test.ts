@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  evaluateEvidence,
   industryDefaults,
   profileInput,
   type Strategy,
@@ -14,13 +15,23 @@ import {
   draftFromFeedEntry,
   draftFromOvertureRecord,
   draftRow,
+  excludesGovernmentSources,
   icpLocationLabel,
   needsGroundedExtraction,
   organizationFromText,
   opportunitySources,
+  applyWebsiteObservation,
+  preliminaryEligibleForWebsite,
+  tenderFeedKind,
+  websiteObservationSummary,
+  type SmartDraft,
   type SmartFeedEntry,
   type SmartRecord,
 } from "@/lib/ai/smart-discovery";
+import { TED_SEARCH_URL } from "@/lib/ted";
+import { CF_SEARCH_URL } from "@/lib/contracts-finder";
+import { FT_SEARCH_URL } from "@/lib/find-tender";
+import { CA_OPEN_TENDERS_URL } from "@/lib/canadabuys";
 
 const TODAY = "2026-12-15";
 const FEED = "https://feeds.example.test/requirements.xml";
@@ -677,5 +688,149 @@ describe("directory prospect qualification (production regression 2026-12-16)", 
     expect(assembled.candidates).toHaveLength(1);
     expect(assembled.candidates[0].classification).toBe("inferred");
     expect(assembled.candidates[0].explicit).toBe(false);
+  });
+
+  describe("opportunity-type source filtering (Task 1)", () => {
+    it("direct + website permits business/request/website and excludes government kinds", () => {
+      const permitted = opportunitySources(["direct", "website"])!;
+      expect(permitted).toEqual(expect.arrayContaining(["business", "request", "website"]));
+      for (const gov of ["tender", "procurement", "notice", "rfp", "supplier"]) {
+        expect(permitted).not.toContain(gov);
+      }
+    });
+
+    it("government searches still permit procurement kinds (functionality preserved)", () => {
+      const permitted = opportunitySources(["government"])!;
+      expect(permitted).toEqual(expect.arrayContaining(["tender", "procurement", "notice"]));
+      const contract = opportunitySources(["contract"])!;
+      expect(contract).toEqual(expect.arrayContaining(["procurement", "rfp"]));
+    });
+
+    it("unrestricted selection permits every source kind", () => {
+      expect(opportunitySources([])).toBeUndefined();
+      expect(opportunitySources(["all"])).toBeUndefined();
+    });
+
+    it("detects government tender feeds by origin (production freetender defect)", () => {
+      // Actual feed from run 1ecca128: 20 tender entries classified as plain
+      // "request" by wording and reached location scoring in a Direct search.
+      expect(tenderFeedKind("https://freetender.net/feed.xml?country=IN&sector=it-telecom")).toBe("tender");
+      expect(tenderFeedKind(TED_SEARCH_URL)).toBe("tender");
+      expect(tenderFeedKind(CF_SEARCH_URL)).toBe("tender");
+      expect(tenderFeedKind(FT_SEARCH_URL)).toBe("tender");
+      expect(tenderFeedKind(CA_OPEN_TENDERS_URL)).toBe("tender");
+      expect(tenderFeedKind("https://feeds.example.com/business.xml")).toBeNull();
+      expect(tenderFeedKind(null)).toBeNull();
+      expect(tenderFeedKind("not a url")).toBeNull();
+    });
+
+    it("government exclusion rule matches only searches with no government source", () => {
+      expect(excludesGovernmentSources(opportunitySources(["direct", "website"])!)).toBe(true);
+      expect(excludesGovernmentSources(opportunitySources(["government"])!)).toBe(false);
+      expect(excludesGovernmentSources(opportunitySources(["contract"])!)).toBe(false);
+      expect(excludesGovernmentSources(opportunitySources(["freelance"])!)).toBe(false);
+      expect(excludesGovernmentSources(undefined)).toBe(false);
+    });
+  });
+
+  describe("website intelligence eligibility (Task 2)", () => {
+    it("only https candidates that passed hard filters reach Lighthouse", () => {
+      expect(preliminaryEligibleForWebsite({ reject: null }, "https://example.com")).toBe(true);
+      // Minimum-score rejects still get website evidence before final scoring.
+      expect(preliminaryEligibleForWebsite({ reject: "minimum score" }, "https://example.com")).toBe(true);
+      // Hard-filter failures never reach Lighthouse.
+      expect(preliminaryEligibleForWebsite({ reject: "location" }, "https://example.com")).toBe(false);
+      expect(preliminaryEligibleForWebsite({ reject: "buyer" }, "https://example.com")).toBe(false);
+      expect(preliminaryEligibleForWebsite({ reject: "keyword" }, "https://example.com")).toBe(false);
+      // No URL, non-HTTPS or unsafe URLs are excluded.
+      expect(preliminaryEligibleForWebsite({ reject: null }, null)).toBe(false);
+      expect(preliminaryEligibleForWebsite({ reject: null }, undefined)).toBe(false);
+      expect(preliminaryEligibleForWebsite({ reject: null }, "http://example.com")).toBe(false);
+      expect(preliminaryEligibleForWebsite({ reject: null }, "javascript:alert(1)")).toBe(false);
+    });
+  });
+
+  describe("website observation summaries (Task 3/5)", () => {
+    it("reports measured scores and observed issues without inventing problems", () => {
+      const summary = websiteObservationSummary({
+        available: true,
+        fetchedAt: "2026-12-16T05:00:00.000Z",
+        scores: { performance: 42, accessibility: 88, bestPractices: 71, seo: 64 },
+        metrics: { lcpMs: 4200, tbtMs: 310 },
+        audits: [
+          // Lighthouse probe scales audit scores to 0-100.
+          { title: "Largest Contentful Paint", score: 40 },
+          { title: "Full accessibility scan passed", score: 100 },
+        ],
+      });
+      expect(summary).toContain("Performance 42");
+      expect(summary).toContain("Accessibility 88");
+      expect(summary).toContain("LCP 4200ms");
+      expect(summary).toContain("Largest Contentful Paint");
+      // Passing audits are not reported as issues.
+      expect(summary).not.toContain("Full accessibility scan passed");
+      // No fabricated conclusions or intent claims.
+      expect(summary).not.toMatch(/purchase intent|needs a website|buying/i);
+    });
+
+    it("states load failures factually", () => {
+      expect(
+        websiteObservationSummary({ available: false, fetchedAt: "2026-12-16T05:00:00.000Z", error: "net::ERR" })
+      ).toContain("could not be loaded");
+      expect(websiteObservationSummary(null)).toBeNull();
+      expect(websiteObservationSummary(undefined)).toBeNull();
+    });
+  });
+
+  describe("website observations never manufacture qualification points (Task 3)", () => {
+    const OBSERVATION =
+      "Website check 2026-12-16: Performance 42, Accessibility 88, Best practices 71, SEO 64; LCP 4200ms, TBT 310ms. Observed issues: Largest Contentful Paint.";
+
+    const baseDraft = (): SmartDraft => ({
+      title: "Grocery store in Noida",
+      company: "Grocery 4u Retail",
+      industry: "Retail & Wholesale",
+      location: "Noida",
+      url: "https://grocery4u.example.com/",
+      evidence: "Grocery 4u Retail, Noida. General store listing.",
+      kind: "business",
+      explicit: false,
+      withdrawn: false,
+      excerpts: {},
+      missingFields: [],
+    });
+
+    it("attaches the observation for human review without changing evidence or score", () => {
+      const profile = strategy({
+        products: ["Business Website Development"],
+        buyers: ["Retail & Wholesale"],
+        locations: ["Noida"],
+        keywords: ["website"],
+      });
+      const search = buildSmartSearch(
+        profile,
+        [],
+        { icpIds: [], location: "Noida", limit: 5 },
+        { sources: ["business"] }
+      );
+      const base = baseDraft();
+      const applied = applyWebsiteObservation(base, OBSERVATION, 35);
+      // The observation is stored for display only: evidence stays untouched.
+      expect(applied.evidence).toBe(base.evidence);
+      expect(applied.websiteObservation).toBe(OBSERVATION);
+      expect(applied.preliminaryScore).toBe(35);
+      const before = evaluateEvidence(draftRow(base), profile, search, TODAY);
+      const after = evaluateEvidence(draftRow(applied), profile, search, TODAY);
+      expect(after.score).toBe(before.score);
+      expect(after.reject).toBe(before.reject);
+
+      // Proof of the defect this guards against: with the bare "website"
+      // keyword in the profile, appending the observation boilerplate to the
+      // evidence would self-match and inflate the score (audit-completed
+      // points), which is exactly what must never happen.
+      const oldBehavior = { ...base, evidence: `${base.evidence} ${OBSERVATION}` };
+      const oldEval = evaluateEvidence(draftRow(oldBehavior), profile, search, TODAY);
+      expect(oldEval.score).toBeGreaterThan(after.score);
+    });
   });
 });

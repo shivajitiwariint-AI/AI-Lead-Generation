@@ -8,13 +8,18 @@ import { loadInboundEvidence } from "@/lib/ai/inbound-evidence";
 import {
   MAX_SMART_ENTRIES,
   applyExtractedFacts,
+  applyWebsiteObservation,
   assembleSmartResults,
   buildSmartSearch,
   draftFromFeedEntry,
   draftFromOvertureRecord,
   draftRow,
+  excludesGovernmentSources,
   needsGroundedExtraction,
   opportunitySources,
+  preliminaryEligibleForWebsite,
+  tenderFeedKind,
+  websiteObservationSummary,
   type MarketScope,
   type OpportunityType,
   type SmartDraft,
@@ -28,6 +33,7 @@ import {
   getOvertureJobForTenant,
   getOvertureResearchRun,
 } from "@/lib/overture-jobs";
+import { enqueueWebsiteJob, getWebsiteResearchRun } from "@/lib/website-jobs";
 import type { IcpSearchMergeInput } from "@/lib/icp";
 
 const asJson = (value: unknown): Prisma.InputJsonValue => JSON.parse(JSON.stringify(value));
@@ -243,6 +249,38 @@ export async function runSmartDiscovery(params: {
     records.push({ id: randomUUID(), draft, row: draftRow(draft), feedUrl: entry.feedUrl });
   }
 
+  // Opportunity-type source filter: feed entries whose kind is outside the
+  // selected opportunity types (e.g. government tenders in a Direct-only
+  // search) never enter evaluation. Tender-feed origin is checked as well as
+  // entry wording, because tender titles often classify as plain requests.
+  // They stay visible in the rejected list with an accurate source-disabled
+  // reason; approved evidence and inbound records added below are unaffected.
+  const permittedKinds = opportunitySources(params.opportunityTypes);
+  if (permittedKinds) {
+    const govExcluded = excludesGovernmentSources(permittedKinds);
+    for (let i = records.length - 1; i >= 0; i--) {
+      const rec = records[i];
+      if (!rec.draft) continue;
+      const tenderOrigin = govExcluded ? tenderFeedKind(rec.feedUrl) : null;
+      if (!permittedKinds.includes(rec.draft.kind) || tenderOrigin) {
+        preRejected.push({
+          title: rec.draft.title,
+          company: rec.draft.company,
+          url: rec.draft.url || null,
+          feedUrl: rec.feedUrl,
+          reject: "source disabled",
+          reasons: [
+            tenderOrigin
+              ? "Excluded by your opportunity-type selection: this government tender feed is outside the selected types"
+              : `Excluded by your opportunity-type selection: ${rec.draft.kind} records are outside the selected types`,
+          ],
+          extraction: rec.draft.extraction,
+        });
+        records.splice(i, 1);
+      }
+    }
+  }
+
   // Stage 3: bounded grounded extraction for potentially relevant entries only.
   // Clearly irrelevant entries (product/industry/location/date mismatch) never
   // reach the local worker, and the deterministic result always remains.
@@ -437,6 +475,8 @@ export type MergeOvertureResult =
   | {
       ok: true;
       alreadyMerged: boolean;
+      /** "website_pending" while bounded Lighthouse jobs are still running. */
+      stage?: "website_pending";
       added: number;
       rejected: number;
       duplicates: number;
@@ -450,6 +490,34 @@ export type MergeOvertureResult =
 function deterministicOvertureCandidateId(runId: string, sourceRecordId: string, name: string): string {
   const hex = createHash("sha256").update(`${runId}:${sourceRecordId || name}`).digest("hex");
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
+/** Persist website-stage state on this job's overture entry (criteria.smart.overtureJobs). */
+async function persistOvertureWebsiteStage(
+  runId: string,
+  overtureJobId: string,
+  fields: Record<string, unknown>
+): Promise<void> {
+  const fresh = await prisma.researchRun.findUnique({ where: { id: runId }, select: { criteria: true } });
+  if (!fresh) return;
+  const fc = (fresh.criteria ?? {}) as Record<string, any>;
+  const fs2 = (fc.smart ?? {}) as Record<string, any>;
+  const list: Array<Record<string, any>> =
+    Array.isArray(fs2.overtureJobs) && fs2.overtureJobs.length
+      ? fs2.overtureJobs.map((e: any) => ({ ...e }))
+      : fs2.overture?.jobId
+        ? [{ jobId: fs2.overture.jobId }]
+        : [];
+  const idx = list.findIndex((e) => e.jobId === overtureJobId);
+  const entry = { ...(list[idx] ?? { jobId: overtureJobId }), ...fields };
+  if (idx >= 0) list[idx] = entry;
+  else list.push(entry);
+  fs2.overtureJobs = list;
+  fs2.overture = list[0];
+  await prisma.researchRun.update({
+    where: { id: runId },
+    data: { criteria: asJson({ ...fc, smart: fs2 }) },
+  });
 }
 
 /**
@@ -554,6 +622,111 @@ export async function mergeOvertureIntoSmartRun(params: {
     sourceUrl: typeof item.url === "string" ? item.url : null,
   }));
   const today = new Date().toISOString().slice(0, 10);
+  // Website intelligence BEFORE final scoring: preliminary screening (hard
+  // filters only) -> bounded Lighthouse jobs for up to 5 eligible HTTPS
+  // candidates -> factual observations attached for human review (never into
+ // the scoring text) -> grounded enrichment ->
+  // final assembly at the approved threshold. The merge endpoint is called
+  // repeatedly by the UI poll; this stage returns "website_pending" while
+  // local jobs run (10-minute stage bound, then proceeds with what returned).
+  const preliminaryById = new Map<string, number>();
+  {
+    const preliminaries = records.map((record) => ({
+      record,
+      evaluation: evaluateEvidence(record.row, profile, search, today),
+    }));
+    for (const { record, evaluation } of preliminaries) {
+      preliminaryById.set(record.id, evaluation.score);
+    }
+    const stageEntry: any = alreadyEntry ?? {};
+    const pendingResult = (message: string): MergeOvertureResult => ({
+      ok: true,
+      alreadyMerged: false,
+      stage: "website_pending",
+      added: 0,
+      rejected: 0,
+      duplicates: 0,
+      records: rawRecords.length,
+      datasetRelease:
+        (typeof (overtureRun.criteria as any)?.meta?.release === "string"
+          ? (overtureRun.criteria as any).meta.release
+          : null) ?? records[0]?.draft?.sourceMeta?.datasetRelease ?? null,
+      attribution: records[0]?.draft?.sourceMeta?.attribution ?? "Overture Maps Foundation - Places",
+      warnings: [message],
+    });
+    if (!stageEntry.websiteStage) {
+      const eligible = preliminaries
+        .filter(({ record, evaluation }) =>
+          preliminaryEligibleForWebsite(evaluation, record.draft?.url)
+        )
+        .slice(0, 5);
+      const websiteJobs: Array<{ recordId: string; jobId: string; url: string }> = [];
+      for (const { record } of eligible) {
+        try {
+          const { job: wjob } = await enqueueWebsiteJob({
+            tenantId,
+            actorId: params.actorId,
+            url: record.draft!.url,
+            timeoutMs: 90000,
+          });
+          websiteJobs.push({ recordId: record.id, jobId: wjob.id, url: record.draft!.url });
+        } catch {
+          /* quota/config: record proceeds without website evidence */
+        }
+      }
+      await persistOvertureWebsiteStage(runId, overtureJobId, {
+        websiteStage: websiteJobs.length ? "pending" : "done",
+        websiteJobs,
+        websiteStartedAt: new Date().toISOString(),
+      });
+      if (websiteJobs.length) {
+        return pendingResult(
+          "Website analysis queued for eligible prospects; final scoring follows once local observations return."
+        );
+      }
+    } else if (stageEntry.websiteStage === "pending") {
+      const stagedJobs: Array<{ recordId: string; jobId: string; url: string }> =
+        Array.isArray(stageEntry.websiteJobs) ? stageEntry.websiteJobs : [];
+      const jobRows = stagedJobs.length
+        ? await prisma.automationJob.findMany({
+            where: { id: { in: stagedJobs.map((j) => j.jobId) }, tenantId },
+            select: { id: true, status: true },
+          })
+        : [];
+      const statusById = new Map(jobRows.map((j) => [j.id, j.status]));
+      const allTerminal = stagedJobs.every((j) =>
+        ["completed", "failed", "cancelled", "dead_letter"].includes(statusById.get(j.jobId) ?? "pending")
+      );
+      const startedAtMs = Date.parse(stageEntry.websiteStartedAt ?? "");
+      // 12-minute stage bound: up to 5 serial local Lighthouse jobs (≈2 min
+      // each) must fit; if a job stalls past the bound the merge proceeds
+      // with the observations that returned.
+      const stageExpired = Number.isFinite(startedAtMs) && Date.now() - startedAtMs > 12 * 60_000;
+      if (!allTerminal && !stageExpired) {
+        return pendingResult("Website analysis still running on the local worker.");
+      }
+      for (const staged of stagedJobs) {
+        if (statusById.get(staged.jobId) !== "completed") continue;
+        const wrun = await getWebsiteResearchRun(tenantId, staged.jobId);
+        const result = Array.isArray(wrun?.results) ? wrun.results[0] : null;
+        const summary = websiteObservationSummary(result);
+        if (!summary) continue;
+        const record = records.find((r) => r.id === staged.recordId);
+        if (!record?.draft) continue;
+        // Observation is attached for human review only: it never enters the
+        // evidence text, so an audit cannot manufacture relevance/product
+        // points (Task 3). The final score below is recomputed from the real
+        // evidence after grounded enrichment.
+        record.draft = applyWebsiteObservation(
+          record.draft,
+          summary,
+          preliminaryById.get(record.id) ?? record.draft.preliminaryScore
+        );
+        record.row = draftRow(record.draft);
+      }
+      await persistOvertureWebsiteStage(runId, overtureJobId, { websiteStage: "done" });
+    }
+  }
   // Bounded grounded enrichment (mirrors runSmartDiscovery stage 3): at most
   // one promising entry, 20s budget; deterministic facts always remain and
   // a worker failure never blocks the merge.

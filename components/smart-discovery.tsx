@@ -16,10 +16,16 @@ import { orchestrateSources } from "@/lib/ai/source-orchestration";
 import { countryCodeFromName, planOvertureJobs } from "@/lib/ai/overture-planning";
 import { BUSINESS_OPPORTUNITY_LABELS, opportunityMode } from "@/lib/ai/opportunity-mode";
 import type {
+  OpportunityType,
   SmartCandidate,
   SmartDraft,
   SmartRejected,
   SmartStats,
+} from "@/lib/ai/smart-discovery";
+import {
+  excludesGovernmentSources,
+  opportunitySources,
+  tenderFeedKind,
 } from "@/lib/ai/smart-discovery";
 
 const endpoint = "/api/v1/research/discovery";
@@ -535,6 +541,13 @@ export function SmartDiscovery() {
             setOvertureNotice(mergeJson?.error?.message || "Overture results could not be added to this run yet.");
             continue;
           }
+          if (mergeJson?.stage === "website_pending") {
+            mergeAttemptRef.current = mergeAttemptRef.current.replace(mergeKey, "");
+            setOvertureNotice(
+              mergeJson.warnings?.[0] ?? "Website analysis running on the local worker…"
+            );
+            continue;
+          }
           if (mergeJson.added > 0) {
             toast.success(`${mergeJson.added} potential business(es) from Overture added for human review`);
           } else {
@@ -662,13 +675,28 @@ export function SmartDiscovery() {
         overtureWarnings.push(planResult.message);
       }
       const chosenFeeds = feeds.filter((feed) => feedIds.includes(feed.id));
+      // Opportunity-type source filtering: government tender feeds are not
+      // even retrieved when the selected opportunity types exclude
+      // government sources (e.g. Direct customers + Website prospects).
+      // The server applies the same rule as defense in depth.
+      const permittedKinds = opportunitySources(opportunityTypes as OpportunityType[]);
+      const govExcluded = excludesGovernmentSources(permittedKinds);
+      const skippedFeeds = govExcluded
+        ? chosenFeeds.filter((feed) => !!tenderFeedKind(feed.url))
+        : [];
+      for (const feed of skippedFeeds) {
+        feedWarnings.push(
+          `Skipped ${feed.name}: government tender feed — not part of the selected opportunity types.`
+        );
+      }
+      const retrievedFeeds = chosenFeeds.filter((feed) => !skippedFeeds.includes(feed));
       const tedKeywords = Array.from(
         new Set(
           selectedIcps.flatMap((icp) => [...(icp.positiveKeywords ?? []), ...(icp.products ?? [])])
         )
       ).slice(0, 10);
       const requests = [
-        ...chosenFeeds.map((feed) => ({
+        ...retrievedFeeds.map((feed) => ({
           key: `feed:${feed.id}`,
           name: feed.name,
           run: async (signal: AbortSignal): Promise<FeedEntry[]> => {
@@ -686,7 +714,7 @@ export function SmartDiscovery() {
             }));
           },
         })),
-        ...(marketScope !== "domestic" && tedKeywords.length
+        ...(marketScope !== "domestic" && tedKeywords.length && !govExcluded
           ? [
               {
                 key: "ted",
@@ -705,7 +733,7 @@ export function SmartDiscovery() {
               },
             ]
           : []),
-        ...(marketScope !== "domestic" && tedKeywords.length
+        ...(marketScope !== "domestic" && tedKeywords.length && !govExcluded
           ? [
               {
                 key: "contracts-finder",
@@ -724,7 +752,7 @@ export function SmartDiscovery() {
               },
             ]
           : []),
-        ...(marketScope !== "domestic" && tedKeywords.length
+        ...(marketScope !== "domestic" && tedKeywords.length && !govExcluded
           ? [
               {
                 key: "find-tender",
@@ -743,7 +771,7 @@ export function SmartDiscovery() {
               },
             ]
           : []),
-        ...(marketScope !== "domestic" && tedKeywords.length
+        ...(marketScope !== "domestic" && tedKeywords.length && !govExcluded
           ? [
               {
                 key: "canadabuys",
@@ -2209,6 +2237,15 @@ function CandidateCard({
             Suggested next action: human review of this directory listing — verify the business and any
             need before outreach. No buying intent is implied.
           </p>
+          {typeof candidate.draft?.preliminaryScore === "number" && (
+            <p>
+              Preliminary score {candidate.draft.preliminaryScore}/100 → final score {candidate.score}/100
+              after evidence re-evaluation
+            </p>
+          )}
+          {!!candidate.draft?.websiteObservation && (
+            <p data-testid="candidate-website-observation">{candidate.draft.websiteObservation}</p>
+          )}
         </div>
       )}
       {!!candidate.missing?.length && (

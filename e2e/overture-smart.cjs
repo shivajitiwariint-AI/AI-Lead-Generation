@@ -293,7 +293,10 @@ async function prepareFixture() {
         { timeout: 300000 }
       );
       const candidates = page.locator('[data-source="overture_places"][data-smart-candidate]');
-      await candidates.first().waitFor({ timeout: 120000 });
+      // Website intelligence runs BEFORE final scoring: up to 4 local
+      // Lighthouse jobs execute serially on the worker (≈2 min each), then
+      // the merge finalizes with evidence. Bound: 12-minute stage + buffer.
+      await candidates.first().waitFor({ timeout: 660000 });
       const count = await candidates.count();
       assert.ok(count >= 1, `expected >=1 overture candidate, got ${count}`);
       const firstText = await candidates.first().innerText();
@@ -383,7 +386,9 @@ async function prepareFixture() {
         undefined,
         { timeout: 600000 }
       );
-      await page.locator('[data-source="overture_places"][data-smart-candidate]').first().waitFor({ timeout: 120000 });
+      // Website intelligence runs before final scoring: the merged candidates
+      // appear only after the local Lighthouse stage for this job finalizes.
+      await page.locator('[data-source="overture_places"][data-smart-candidate]').first().waitFor({ timeout: 660000 });
       await shot("07b-multi-location");
     });
 

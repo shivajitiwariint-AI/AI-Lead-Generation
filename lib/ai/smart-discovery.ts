@@ -1,6 +1,10 @@
 import { z } from "zod";
 import { extractEvidence, parseDate, type ExtractedEvidence } from "@/lib/ai/evidence-extract";
 import { applyIcpsToSearch, type IcpSearchMergeInput } from "@/lib/icp";
+import { TED_SEARCH_URL } from "@/lib/ted";
+import { CF_SEARCH_URL } from "@/lib/contracts-finder";
+import { FT_SEARCH_URL } from "@/lib/find-tender";
+import { CA_OPEN_TENDERS_URL } from "@/lib/canadabuys";
 import {
   canonicalUrl,
   companyKey,
@@ -81,6 +85,54 @@ export function opportunitySources(types: OpportunityType[] = []): SourceKind[] 
   return picked.size ? Array.from(picked) : undefined;
 }
 
+/** Evidence kinds that only government/contract style searches may consume. */
+export const GOVERNMENT_SOURCE_KINDS: readonly SourceKind[] = [
+  "tender",
+  "procurement",
+  "rfp",
+  "notice",
+];
+
+/** True when the permitted kinds contain no government/procurement source at all. */
+export function excludesGovernmentSources(permitted: SourceKind[] | undefined): boolean {
+  if (!permitted) return false;
+  return !GOVERNMENT_SOURCE_KINDS.some((kind) => permitted.includes(kind));
+}
+
+const TENDER_FEED_HOSTS: string[] = Array.from(
+  new Set(
+    [TED_SEARCH_URL, CF_SEARCH_URL, FT_SEARCH_URL, CA_OPEN_TENDERS_URL, "https://freetender.net/feed.xml"]
+      .map((url) => {
+        try {
+          return new URL(url).hostname.replace(/^www\./, "").toLowerCase();
+        } catch {
+          return "";
+        }
+      })
+      .filter(Boolean)
+  )
+);
+
+/**
+ * Government tender feeds are identified by origin, not title wording: a
+ * Direct/Website search must never evaluate tender notices (their titles
+ * often read like plain requests), while government and contract searches
+ * keep consuming them. Returns "tender" for known tender feed URLs.
+ */
+export function tenderFeedKind(feedUrl?: string | null): SourceKind | null {
+  if (!feedUrl) return null;
+  let host = "";
+  try {
+    host = new URL(feedUrl).hostname.replace(/^www\./, "").toLowerCase();
+  } catch {
+    return null;
+  }
+  for (const known of TENDER_FEED_HOSTS) {
+    if (host === known || host.endsWith(`.${known}`)) return "tender";
+  }
+  return null;
+}
+
 export type OvertureSourceMeta = {
   source: "overture_places";
   sourceRecordId: string;
@@ -119,6 +171,10 @@ export type SmartDraft = {
   warnings?: string[];
   /** Present only for Overture directory records (inferred prospects). */
   sourceMeta?: OvertureSourceMeta;
+  /** Score before evidence re-evaluation (merge pipeline only). */
+  preliminaryScore?: number;
+  /** Factual local-Lighthouse observation for human review; never scoring text. */
+  websiteObservation?: string;
 };
 
 export type SmartCandidate = {
@@ -203,7 +259,7 @@ function cap(value: string | null, max: number): string | null {
 function kindOf(text: string): SourceKind {
   if (/\btender\b/i.test(text)) return "tender";
   if (/\brequest for proposal|\brfp\b|\bproposal\b/i.test(text)) return "rfp";
-  if (/\bprocurement\b|\bpurchase order\b/i.test(text)) return "procurement";
+  if (/\bprocurement\b|\bpurchase order\b|\bsupply of\b|\bpurchase of\b/i.test(text)) return "procurement";
   if (/\bnotice\b|\bexpression of interest\b|\bcorrigendum\b/i.test(text)) return "notice";
   if (/\bsupplier\b|\bvendor\b/i.test(text)) return "supplier";
   return "request";
@@ -213,6 +269,61 @@ function excerptMap(evidence: ExtractedEvidence): Record<string, string | null> 
   return Object.fromEntries(
     Object.entries(evidence).map(([key, field]) => [key, field.excerpt ?? null])
   );
+}
+
+/**
+ * Preliminary screen for website intelligence: the record passed every hard
+ * eligibility filter (source/location/buyer/keyword/product) - i.e. it is
+ * either already passing or rejected only by the minimum-score gate - and
+ * has a public HTTPS website to analyze. Records failing hard filters never
+ * reach Lighthouse.
+ */
+export function preliminaryEligibleForWebsite(
+  evaluation: { reject: string | null },
+  url: string | undefined | null
+): boolean {
+  if (!url || !url.startsWith("https://")) return false;
+  return evaluation.reject === null || evaluation.reject === "minimum score";
+}
+
+/**
+ * One-line factual summary of a local Lighthouse observation for evidence
+ * text. Returns null when nothing usable was observed. Scores are reported
+ * as measured; no points are implied by the summary itself.
+ */
+export function websiteObservationSummary(result: unknown): string | null {
+  if (!result || typeof result !== "object") return null;
+  const r = result as Record<string, any>;
+  const when = typeof r.fetchedAt === "string" ? r.fetchedAt.slice(0, 10) : "unknown date";
+  if (r.available !== true) {
+    return `Website check ${when}: site could not be loaded${r.error ? ` (${String(r.error).slice(0, 160)})` : ""}.`;
+  }
+  const scores = r.scores ?? {};
+  const fmt = (v: unknown) => (typeof v === "number" ? String(v) : "n/a");
+  const metrics = r.metrics ?? {};
+  const issues = (Array.isArray(r.audits) ? r.audits : [])
+    .filter((a: any) => typeof a?.score === "number" && a.score < 100)
+    .slice(0, 3)
+    .map((a: any) => String(a.title ?? a.id ?? "").slice(0, 80))
+    .filter(Boolean);
+  return [
+    `Website check ${when}: Performance ${fmt(scores.performance)}, Accessibility ${fmt(scores.accessibility)}, Best practices ${fmt(scores.bestPractices)}, SEO ${fmt(scores.seo)}; LCP ${fmt(metrics.lcpMs)}ms, TBT ${fmt(metrics.tbtMs)}ms.`,
+    issues.length ? `Observed issues: ${issues.join("; ")}.` : "No failed audits among those checked.",
+  ].join(" ");
+}
+
+/**
+ * Attach a factual website observation to a draft for human review WITHOUT
+ * touching the extracted evidence. Observations never enter keyword/product
+ * matching, so completing an audit can never manufacture relevance or product
+ * points (Task 3); the final score is recomputed from real evidence only.
+ */
+export function applyWebsiteObservation(
+  draft: SmartDraft,
+  observation: string,
+  preliminaryScore: number | undefined
+): SmartDraft {
+  return { ...draft, preliminaryScore, websiteObservation: observation };
 }
 
 /** Only non-conflicting values may enter a draft; conflicts stay manual. */

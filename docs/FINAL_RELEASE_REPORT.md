@@ -74,3 +74,18 @@ status, evidence and next task. Summary:
 3. External dependencies per `docs/OWNER_EXTERNAL_DEPENDENCIES.md`
    (SAM.gov key, marketplace apps, Indian portal permissions, test mailbox,
    ICP/catalogue approvals for production tenants).
+
+## 6. Post-release fix round (2026-12-16, NOT deployed)
+
+After `f03397c` went live, the owner directed a pipeline fix round on the
+actual production qualification failures (0 qualified of 30 scanned). Both
+confirmed defects are fixed and verified locally: tender-feed entries no
+longer enter Direct/Website-only searches (accurate `source disabled`
+reason; government/contract searches preserved), and bounded local Lighthouse
+website analysis now runs BEFORE final qualification (<=5 candidates, 12-min
+stage) with observations shown for human review but never able to
+manufacture points. Evidence: `docs/WEBSITE_INTELLIGENCE_ACCEPTANCE_REPORT.md`
+(unit 498, browser 13/13 + 11/11 + 2/2, real Lighthouse in-merge, INR 0).
+Committed and pushed; deployment of this round requires owner approval, and
+the production worker (last heartbeat 06:01:24Z) must be restarted after
+deploy before the bounded production re-acceptance against run `1ecca128`.
