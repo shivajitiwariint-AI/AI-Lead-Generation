@@ -219,3 +219,18 @@ at the highest status its acceptance evidence actually supports.
   observed-problem candidates prelim 35 -> final 38 (3 explained points),
   none promoted past the threshold, AI calls 0, INR 0. The scoring change is
   NOT deployed - it needs separate release approval.
+
+- 2026-12-16 (Final scoring release approved and verified live):
+  `4860241` (evidence-based website qualification, +9 unit tests) is
+  included in production `1589cf3`, served by
+  `dpl_FfjDrGp77NCbKoB1TXi6S5N5vnzL` via the Git integration (health 200,
+  ready database ok, protected APIs 401). Rollback target:
+  `dpl_Bku79XbQg892eBiTdNwVKG3Dwbs1` (`85779a7`) - deployed after the
+  credential rotation, so rollback uses the new least-privilege credentials
+  and never the exposed one. The local worker heartbeats on the dev
+  least-privilege user (age 3 s); no automated consumer uses the old admin
+  credential. Owner action: revoke the exposed admin credential in the
+  TiDB console after creating and securely storing a replacement admin
+  credential. Remaining external dependencies are unchanged (authenticated
+  owner acceptance, SAM.gov key, marketplace apps, Indian portal
+  permissions, SMTP test mailbox).

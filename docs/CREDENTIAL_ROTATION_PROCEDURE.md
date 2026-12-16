@@ -143,3 +143,22 @@ Remaining owner steps:
 3. If the old credential is ever needed for a rollback of a pre-rotation
    deployment, it still works until step 1 is done - plan the revocation
    once `85779a7` is accepted.
+
+### Owner guide: revoking the exposed credential safely
+
+Do this only after you accept the current release (`1589cf3`). Keep the
+existing admin capability by creating the replacement FIRST:
+
+1. Sign in to the TiDB Cloud console -> cluster -> SQL users.
+2. Create a **new admin user** (strong generated password, minimum scope you
+   need for migrations). Store it in your password manager - never in chat,
+   Git, reports or shell history.
+3. Point local admin tooling at it through an untracked environment variable
+   (e.g. `DATABASE_ADMIN_URL` in `.env`, only when a migration is needed).
+4. Delete (or reset the password of) the exposed admin user.
+5. Verify after revocation: production `/api/ready` stays ok (it uses the
+   runtime least-privilege user), and the local worker keeps heartbeating
+   (dev user). Neither depends on the revoked admin credential.
+6. No automated rollback to pre-rotation deployments remains after this
+   step; code rollback should redeploy from source with the current env
+   (or promote a post-rotation deployment such as `dpl_Bku79XbQg892eBiTdNwVKG3Dwbs1`).

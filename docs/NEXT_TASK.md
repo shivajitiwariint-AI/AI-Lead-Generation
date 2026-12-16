@@ -506,3 +506,15 @@ guaranteeing leads.
   approval required (`docs/EVIDENCE_BASED_WEBSITE_SCORING.md`).
 - Regression this round: unit 507, browser 13/13 + 11/11 + 2/2, type-check
   and production build clean, INR 0.
+
+## Scoring release live (2026-12-16)
+
+- Production `1589cf3` = `dpl_FfjDrGp77NCbKoB1TXi6S5N5vnzL` (contains the
+  approved scoring release `4860241`). Rollback:
+  `dpl_Bku79XbQg892eBiTdNwVKG3Dwbs1` (`85779a7`, post-rotation credentials).
+- Verification: type-check, 507 unit tests, production build, browser
+  13/13 + 11/11 + 2/2, health/ready/401, worker heartbeat fresh, INR 0.
+- Extended acceptance (same owner run, after Smart results): approve one
+  candidate -> CRM import -> prepare proposal draft -> prepare email draft
+  (never send). Record each step id and outcome; report exact rejection
+  reasons when the run yields no reviewable prospect.
