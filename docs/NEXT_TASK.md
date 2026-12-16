@@ -364,6 +364,12 @@ RELEASED 2026-12-15 as `dpl_QmyP9zLU2GgmPoqQ6aphpxc5sjrT` (commit `d348d37`), al
 - Owner guides: `docs/OWNER_EXTERNAL_DEPENDENCIES.md` (step-by-step configuration incl. SAM.gov/Upwork/Freelancer/GeM/CPPP) and `docs/OWNER_TESTING_GUIDE.md` (production walkthrough with exact URLs/settings).
 - NEXT TASK: owner authenticated production walkthrough; externally blocked milestones tracked in MASTER_COMPLETION_TRACKER.
 
+## Production Overture visibility investigation (2026-12-16)
+
+- Read-only prod audit: tenant `https-medhavya-com` ACTIVE Enterprise, worker `ShivajiTiwari-26848` online with fresh heartbeat (correct tenant mapping), Business Website Development ICP approved v2, subscription ACTIVE - but **zero** overture jobs/runs after deployment (last Smart run 2026-12-15, pre-deploy; ICP approved 02:46Z and screenshot taken before any post-deploy Find click).
+- Confirmed config blockers for merge once clicked: approved profile products = [Custom CRM and ERP] (no overlap with the v2 ICP products) and profile sources exclude `business` - every directory record would be rejected (no product match / source disabled). Owner fix: Advanced settings → Profile → include the ICP products + Direct business source → re-approve profile.
+- UI fix committed, NOT deployed: persistent Overture/worker status line on Smart Discovery (from runtime registry, refreshed 30s) + explicit configuration warning naming the exact profile fixes. Browser suite 11/11 on scratch. Deploy requires owner approval.
+
 ## Local Lighthouse website intelligence (M03, 2026-12-15)
 
 - DONE: `website.lighthouse` job on the existing local worker (`scripts/lighthouse_probe.mjs`, lighthouse 13.8, Playwright Chromium discovery, mobile form factor). Strict guards: HTTPS public URLs only, no embedded credentials or non-standard ports, DNS must resolve only to public addresses, private/reserved ranges blocked (unit-tested), bounded timeouts, Chrome always killed, DB cancellation polling with heartbeat renewal.

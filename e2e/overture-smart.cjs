@@ -194,6 +194,9 @@ async function prepareFixture() {
         { timeout: 10000 }
       );
       assert.equal(await page.locator("#smart-market").inputValue(), "domestic");
+      await page.locator("[data-testid=overture-source-status]").waitFor({ timeout: 30000 });
+      assert.match(await page.locator("[data-testid=overture-source-status]").innerText(), /Overture Places: ready/);
+      assert.equal(await page.locator("[data-testid=overture-config-warning]").count(), 0);
       await shot("01-icp-selected");
     });
 

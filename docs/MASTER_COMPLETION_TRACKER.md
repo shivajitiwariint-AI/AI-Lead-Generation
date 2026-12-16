@@ -102,3 +102,14 @@ at the highest status its acceptance evidence actually supports.
 - Next executable task: owner authenticated production walkthrough
   (`docs/OWNER_TESTING_GUIDE.md`); externally blocked milestones per
   `docs/OWNER_EXTERNAL_DEPENDENCIES.md`.
+- 2026-12-16 (Prod visibility investigation): read-only prod audit found NO
+  overture job/run after deployment (last Smart run 2026-12-15 pre-deploy;
+  ICP approved 02:46Z, screenshot before any post-deploy Find click) - no
+  enqueue defect exercised yet. Worker mapping correct (slug
+  `https-medhavya-com`, heartbeat fresh/online), Enterprise ACTIVE, registry
+  verified in deployed code. Confirmed config blockers for merge: approved
+  profile products = [Custom CRM and ERP] only (no overlap with v2 ICP
+  products) and profile sources exclude `business` - owner must re-approve
+  profile with ICP products + Direct business source. UI fix committed
+  (always-visible Overture/worker status line + config warning, browser
+  suite 11/11) - NOT deployed, awaiting approval.

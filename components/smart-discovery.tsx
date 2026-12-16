@@ -122,7 +122,8 @@ type DiscoveryData = {
     version: string;
     products: string[];
     minimum?: number;
-    template?: { name?: string };
+    sources?: string[];
+    template?: { name?: string; sources?: string[] };
     locations?: string[];
   };
   feeds: FeedRow[];
@@ -269,6 +270,10 @@ export function SmartDiscovery() {
   } | null>(null);
   const [overtureIds, setOvertureIds] = useState<string[]>([]);
   const [overtureById, setOvertureById] = useState<Record<string, OvertureJobState>>({});
+  const [sourceStatus, setSourceStatus] = useState<{
+    overtureStatus: string | null;
+    workerOnline: boolean | null;
+  } | null>(null);
   const [overtureNotice, setOvertureNotice] = useState<string | null>(null);
   const [nowTick, setNowTick] = useState(() => Date.now());
   const mergeAttemptRef = useRef("");
@@ -289,10 +294,23 @@ export function SmartDiscovery() {
   const abortRef = useRef<AbortController | null>(null);
 
   const load = useCallback(async () => {
-    const [discovery, profiles] = await Promise.all([
+    const [discovery, profiles, registry] = await Promise.all([
       fetch(endpoint, { cache: "no-store" }).then((res) => (res.ok ? res.json() : null)),
       fetch("/api/v1/icps", { cache: "no-store" }).then((res) => (res.ok ? res.json() : null)),
+      fetch("/api/v1/research/source-registry", { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : null))
+        .catch(() => null),
     ]);
+    if (registry) {
+      const overtureSource = (registry.sources ?? []).find((s: any) => s.id === "overture_places");
+      setSourceStatus({
+        overtureStatus: overtureSource?.status ?? null,
+        workerOnline:
+          typeof registry.runtime?.overture_places?.workerOnline === "boolean"
+            ? registry.runtime.overture_places.workerOnline
+            : null,
+      });
+    }
     if (discovery) setData(discovery);
     const rows: IcpRow[] = Array.isArray(profiles?.data) ? profiles.data : [];
     setIcps(rows);
@@ -317,6 +335,28 @@ export function SmartDiscovery() {
     window.addEventListener("discovery-profile-updated", refresh);
     return () => window.removeEventListener("discovery-profile-updated", refresh);
   }, [load]);
+
+  // Keep Overture/worker availability visible before any search is run.
+  useEffect(() => {
+    const timer = setInterval(async () => {
+      try {
+        const res = await fetch("/api/v1/research/source-registry", { cache: "no-store" });
+        if (!res.ok) return;
+        const registry = await res.json();
+        const overtureSource = (registry.sources ?? []).find((s: any) => s.id === "overture_places");
+        setSourceStatus({
+          overtureStatus: overtureSource?.status ?? null,
+          workerOnline:
+            typeof registry.runtime?.overture_places?.workerOnline === "boolean"
+              ? registry.runtime.overture_places.workerOnline
+              : null,
+        });
+      } catch {
+        /* transient: next refresh retries */
+      }
+    }, 30000);
+    return () => clearInterval(timer);
+  }, []);
 
   const approvedIcps = useMemo(() => icps.filter((icp) => icp.status === "approved"), [icps]);
   const drafts = useMemo(() => icps.filter((icp) => icp.status !== "approved"), [icps]);
@@ -1063,6 +1103,27 @@ export function SmartDiscovery() {
   };
 
   const usage = activeRun?.criteria.smart?.usage;
+  // Overture readiness guidance (confirmed prod defect 2026-12-16): directory
+  // records merge only when the approved discovery profile includes the
+  // "business" source kind and at least one product linked to a selected ICP.
+  // Surface the exact remediation instead of silently rejecting every record.
+  const profileProductOverlap = selectedIcps
+    .flatMap((icp) => icp.products ?? [])
+    .some((product) => (data?.profile?.products ?? []).includes(product));
+  const profileSources = data?.profile?.sources ?? data?.profile?.template?.sources;
+  const missingBusinessSource = Array.isArray(profileSources) && !profileSources.includes("business");
+  const overtureConfigIssues: string[] = [
+    ...(data?.profile && selectedIcps.length && !profileProductOverlap
+      ? [
+          "No product linked to the selected ICP is in your approved discovery profile. Add the ICP products in Advanced settings → Profile and re-approve the profile.",
+        ]
+      : []),
+    ...(data?.profile && missingBusinessSource
+      ? [
+          "Your approved discovery profile does not include the Direct business source, so Overture directory records would be rejected during qualification. Enable it in Advanced settings → Profile and re-approve.",
+        ]
+      : []),
+  ];
   const nextPending = candidates.find(
     (candidate) => candidate.reviewStatus === "pending" && candidate.id !== review?.id
   );
@@ -1080,6 +1141,33 @@ export function SmartDiscovery() {
             {formatIndustry(data.industry)} · approved products: {data.profile.products.join(", ") || "none"} ·
             approved ICPs: {approvedIcps.length} · qualification threshold {data.profile.minimum ?? 0}/100
           </p>
+        )}
+        <p className="text-xs text-muted-foreground" data-testid="overture-source-status" role="status">
+          {sourceStatus === null
+            ? "Checking Overture and local worker status…"
+            : sourceStatus.overtureStatus === "verified"
+              ? `Overture Places: ready (free, local worker) · Local worker: ${
+                  sourceStatus.workerOnline === true
+                    ? "online"
+                    : sourceStatus.workerOnline === false
+                      ? "offline — start `node scripts/worker-local.js` on your machine; queued jobs run automatically when it connects"
+                      : "status unknown"
+                }`
+              : "Overture Places: not available for this workspace"}
+        </p>
+        {!!overtureConfigIssues.length && (
+          <div
+            className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900/40 dark:bg-amber-900/10 dark:text-amber-200"
+            data-testid="overture-config-warning"
+            role="alert"
+          >
+            <p className="font-medium">Overture directory records need one profile fix:</p>
+            <ul className="list-disc pl-5">
+              {overtureConfigIssues.map((issue) => (
+                <li key={issue}>{issue}</li>
+              ))}
+            </ul>
+          </div>
         )}
       </CardHeader>
       <CardContent className="space-y-4 text-sm">
