@@ -317,3 +317,20 @@ at the highest status its acceptance evidence actually supports.
   Stage display verified by the processing-UI suite (5/5): skipped stages
   (government-only search), active stages during processing, terminal
   done/failed states, no active stage after completion.
+
+- 2026-12-16 (Localhost testing + Groq/Ollama comparison): localhost
+  http://127.0.0.1:3004 and the scratch worker (ui-test-worker) left running
+  for owner inspection; the production worker was preserved and stays
+  online. Provider benchmark with synthetic data: Groq
+  `openai/gpt-oss-20b` 1,4-2,3 s per response (valid JSON with a sufficient
+  token budget; free-tier quota 96/100 requests remaining, INR 0) vs Ollama
+  `qwen2.5:3b` 10,9-12,9 s (valid JSON, 62 output tokens; load ~0 ms, prompt
+  eval 0,2-1,3 s, eval ~11 s). Through the existing AI Gateway, Groq is
+  configured (provider/model/module assignments in the isolated scratch DB)
+  but correctly BLOCKED by the free-only policy ("Free only policy blocks
+  unverified external costs") - no bypass was applied; enabling external AI
+  needs the owner's authorization decision. Root cause of missed AI
+  consumption is not the model: the serial worker queues inference behind
+  Overture/Lighthouse work and the bounded gateway wait expires first.
+  Browser UI acceptance 5/5 (processing panel, live stages, themes, mobile,
+  refresh recovery); 507 unit tests; no deploy; threshold 60 unchanged.
