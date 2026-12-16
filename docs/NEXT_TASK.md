@@ -409,3 +409,42 @@ RELEASED 2026-12-15 as `dpl_QmyP9zLU2GgmPoqQ6aphpxc5sjrT` (commit `d348d37`), al
 - NEXT TASK: owner-approved deploy of this commit, worker restart, then the
   bounded production acceptance (Direct+Website, Domestic, Noida, limit 5,
   threshold 60) compared against run `1ecca128`.
+
+## Deployment + bounded production acceptance (2026-12-16, owner-approved)
+
+- Commit `b99ec87` DEPLOYED to Vercel as `dpl_BrkyXsgmjFqWgycjQYLA7gQQCKX7`
+  (https://ai-lead-generation-lac.vercel.app): health 200 `version: b99ec87`,
+  environment production, ready db ok, all protected APIs 401 unauthenticated.
+  Rollback target: previous healthy production `f03397c` =
+  `dpl_DnYWqYttvSuxhyUr6uKedZK7djgo` (no migration/env changes).
+- Production worker restarted as `ShivajiTiwari-prod-restart` for tenant
+  `https-medhavya-com`: continuous heartbeat renewed (~every 46s), ageSec
+  single digits, ollamaReachable true. Legacy worker rows are stale.
+
+## Owner action: bounded production acceptance (authenticated session required)
+
+Run against production — ICP Business Website Development v2, Domestic,
+location Noida, opportunity types Direct customers + Website prospects,
+max results 5, effective threshold 60 — and compare to baseline run
+`1ecca128` (30 scanned: 20 tender `location`, 8 `minimum score`, 2
+`no product match`, 0 qualified, 1 AI call, INR 0):
+
+1. Sign in as the Medhavya owner on https://ai-lead-generation-lac.vercel.app.
+2. /research ? Business Website Development v2 ? Domestic ? Direct +
+   Website prospects ? location Noida ? limit 5 ? Find Customers.
+3. Verify: only Noida jobs enqueued (no freetender.net/government tenders);
+   panel Queued?Running?Completed; local `website.lighthouse` jobs execute;
+   candidates carry real website observations before final scoring;
+   preliminary ? final score line; exact rejection reasons; effective
+   threshold 60 in header; threshold NOT lowered; no fabricated leads;
+   human approval before any CRM import.
+4. Confirm worker heartbeat stays fresh during processing and spend stays INR 0.
+
+## Limitation (by design, not incomplete)
+
+Website observations are display-only for human review and never enter the
+scoring/evidence text, so completing an audit does not increase the score
+and businesses without relevant problems are not promoted — the intended
+Task 3 behavior. What remains is the owner's authenticated production
+demonstration above (I cannot run it: owner credentials are rotated and no
+production records may be created or real sends made without approval).
