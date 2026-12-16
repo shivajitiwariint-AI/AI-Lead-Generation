@@ -357,6 +357,13 @@ RELEASED 2026-12-15 as `dpl_QmyP9zLU2GgmPoqQ6aphpxc5sjrT` (commit `d348d37`), al
 - Post-deploy audit commit (NOT deployed, needs new approval): agents consume the business-context resolver (qualification/research/email/orchestrator prompt lines + normalized objectives, string-form objectives supported); browser suite now proves approve→proposal→CRM (11/11); email draft generated live via Ollama worker (nothing sent); ICP plan-difference unit test.
 - NEXT TASK: owner authenticated production acceptance, then approval to deploy the audit commit.
 
+## Final release deployed (2026-12-16)
+
+- COMMIT `8d5499a` DEPLOYED (`dpl_gdLF2gmb3sjBQDGbRW4cCYCSxG2e`, Ready): health version `8d5499a`, ready db ok, all protected APIs 401 unauthenticated. Rollback: `dpl_evtgSgEtGvEbWmKqbPxeFeDgpdGT`.
+- Discovered-business Lighthouse verified (HetvikSoftSolutions: Performance 64, Accessibility 73, SEO 92 via API+worker).
+- Owner guides: `docs/OWNER_EXTERNAL_DEPENDENCIES.md` (step-by-step configuration incl. SAM.gov/Upwork/Freelancer/GeM/CPPP) and `docs/OWNER_TESTING_GUIDE.md` (production walkthrough with exact URLs/settings).
+- NEXT TASK: owner authenticated production walkthrough; externally blocked milestones tracked in MASTER_COMPLETION_TRACKER.
+
 ## Local Lighthouse website intelligence (M03, 2026-12-15)
 
 - DONE: `website.lighthouse` job on the existing local worker (`scripts/lighthouse_probe.mjs`, lighthouse 13.8, Playwright Chromium discovery, mobile form factor). Strict guards: HTTPS public URLs only, no embedded credentials or non-standard ports, DNS must resolve only to public addresses, private/reserved ranges blocked (unit-tested), bounded timeouts, Chrome always killed, DB cancellation polling with heartbeat renewal.
