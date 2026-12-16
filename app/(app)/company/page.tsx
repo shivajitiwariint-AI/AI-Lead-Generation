@@ -262,33 +262,38 @@ export default function CompanyPage() {
                 onChange={(e: any) => setField(i, { name: e.target.value })}
               />
               <Input
+                aria-label="Description"
                 placeholder="Description"
                 value={item.description ?? ""}
                 onChange={(e: any) => setField(i, { description: e.target.value })}
               />
               <div className="flex gap-2">
                 <Input
+                  aria-label="Keywords (comma)"
                   placeholder="Keywords (comma)"
                   value={(item.keywords ?? []).join(", ")}
                   onChange={(e: any) => setField(i, { keywords: splitCsv(e.target.value) })}
                 />
-                <Button size="icon" variant="ghost" onClick={() => removeItem(key, i)}>
+                <Button size="icon" variant="ghost" aria-label="Remove item" onClick={() => removeItem(key, i)}>
                   <Trash2 className="h-4 w-4" />
                 </Button>
               </div>
             </div>
             <div className="grid gap-2 sm:grid-cols-3">
               <Input
+                aria-label="Industry (optional)"
                 placeholder="Industry (optional)"
                 value={item.industry ?? ""}
                 onChange={(e: any) => setField(i, { industry: e.target.value })}
               />
               <Input
+                aria-label="Target customer"
                 placeholder="Target customer"
                 value={item.targetCustomer ?? ""}
                 onChange={(e: any) => setField(i, { targetCustomer: e.target.value })}
               />
               <Input
+                aria-label="Problem solved"
                 placeholder="Problem solved"
                 value={item.problemSolved ?? ""}
                 onChange={(e: any) => setField(i, { problemSolved: e.target.value })}
@@ -296,16 +301,19 @@ export default function CompanyPage() {
             </div>
             <div className="grid gap-2 sm:grid-cols-3">
               <Input
+                aria-label="Features (comma separated)"
                 placeholder="Features (comma separated)"
                 value={(item.features ?? []).join(", ")}
                 onChange={(e: any) => setField(i, { features: splitCsv(e.target.value) })}
               />
               <Input
+                aria-label="Demo URL (optional)"
                 placeholder="Demo URL (optional)"
                 value={item.demoUrl ?? ""}
                 onChange={(e: any) => setField(i, { demoUrl: e.target.value })}
               />
               <Input
+                aria-label="Video demo URL (optional)"
                 placeholder="Video demo URL (optional)"
                 value={item.videoDemoUrl ?? ""}
                 onChange={(e: any) => setField(i, { videoDemoUrl: e.target.value })}
@@ -313,6 +321,7 @@ export default function CompanyPage() {
             </div>
             <div className="grid gap-2 sm:grid-cols-4">
               <Input
+                aria-label="Starting price (optional)"
                 placeholder="Starting price (optional)"
                 type="number"
                 min="0"
@@ -324,16 +333,19 @@ export default function CompanyPage() {
                 }
               />
               <Input
+                aria-label="Currency (e.g. INR)"
                 placeholder="Currency (e.g. INR)"
                 value={item.currency ?? ""}
                 onChange={(e: any) => setField(i, { currency: e.target.value })}
               />
               <Input
+                aria-label="Billing model (e.g. subscription)"
                 placeholder="Billing model (e.g. subscription)"
                 value={item.billingModel ?? ""}
                 onChange={(e: any) => setField(i, { billingModel: e.target.value })}
               />
               <Input
+                aria-label="Screenshots (comma-separated URLs)"
                 placeholder="Screenshots (comma-separated URLs)"
                 value={(item.screenshots ?? []).join(", ")}
                 onChange={(e: any) => setField(i, { screenshots: splitCsv(e.target.value) })}
@@ -341,11 +353,13 @@ export default function CompanyPage() {
             </div>
             <div className="grid gap-2 sm:grid-cols-2">
               <Input
+                aria-label="Service scope"
                 placeholder="Service scope"
                 value={item.serviceScope ?? ""}
                 onChange={(e: any) => setField(i, { serviceScope: e.target.value })}
               />
               <Input
+                aria-label="Proposal template notes (optional)"
                 placeholder="Proposal template notes (optional)"
                 value={item.proposalTemplate ?? ""}
                 onChange={(e: any) => setField(i, { proposalTemplate: e.target.value })}
@@ -655,6 +669,7 @@ export default function CompanyPage() {
           {(profile.properties ?? []).map((p, i) => (
             <div key={i} className="flex gap-2">
               <Input
+                aria-label="Key (e.g. Headquarters)"
                 placeholder="Key (e.g. Headquarters)"
                 value={p.key}
                 onChange={(e: any) => {
@@ -664,6 +679,7 @@ export default function CompanyPage() {
                 }}
               />
               <Input
+                aria-label="Value"
                 placeholder="Value"
                 value={p.value}
                 onChange={(e: any) => {
@@ -707,6 +723,7 @@ export default function CompanyPage() {
           {(profile.salesObjectives ?? []).map((o, i) => (
             <div key={i} className="grid gap-2 rounded-lg border border-border p-3 sm:grid-cols-3">
               <Input
+                aria-label="Objective (e.g. Close 20 deals)"
                 placeholder="Objective (e.g. Close 20 deals)"
                 value={o.objective}
                 onChange={(e: any) => {
@@ -716,6 +733,7 @@ export default function CompanyPage() {
                 }}
               />
               <Input
+                aria-label="Target metric"
                 placeholder="Target metric"
                 value={o.targetMetric ?? ""}
                 onChange={(e: any) => {
@@ -726,6 +744,7 @@ export default function CompanyPage() {
               />
               <div className="flex gap-2">
                 <Input
+                  aria-label="Horizon (e.g. Q1)"
                   placeholder="Horizon (e.g. Q1)"
                   value={o.horizon ?? ""}
                   onChange={(e: any) => {
