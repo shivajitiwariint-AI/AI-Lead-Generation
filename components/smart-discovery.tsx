@@ -1662,6 +1662,10 @@ export function SmartDiscovery() {
               <summary className="cursor-pointer text-xs font-medium">
                 Filtered out automatically ({rejected.length}) - expand to see why
               </summary>
+              <p className="mt-1 text-[11px] text-muted-foreground">
+                These entries did not pass qualification for the selected ICP. Nothing below was imported
+                into your CRM.
+              </p>
               {!!Object.keys(activeRun.criteria.diagnostics?.rejected ?? {}).length && (
                 <p className="mt-2 flex flex-wrap gap-1 text-[11px] text-muted-foreground">
                   {Object.entries(activeRun.criteria.diagnostics?.rejected ?? {}).map(([reason, count]) => (
@@ -1671,22 +1675,41 @@ export function SmartDiscovery() {
                   ))}
                 </p>
               )}
-              <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
+              <ul className="mt-3 space-y-2">
                 {rejected.slice(0, 100).map((item, index) => (
-                  <li key={`${item.title}-${index}`}>
-                    <span className="font-medium">{item.company || "Unknown company"}</span> ·{" "}
-                    {item.title} · score {item.score ?? "-"} · product {item.product ?? "none"} ·
-                    extraction {item.extraction ?? "deterministic"} ·{" "}
-                    <span className="text-amber-700">{item.reject ?? "rejected"}</span>
-                    {item.reasons?.length ? ` · ${item.reasons.slice(0, 3).join("; ")}` : ""}
+                  <li
+                    key={`${item.title}-${index}`}
+                    className="space-y-1 rounded-md border border-border/70 bg-background/40 p-2.5"
+                    data-rejected-item
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="min-w-0 truncate text-xs font-medium text-foreground">
+                        {item.company || "Unknown company"}
+                      </p>
+                      <span className="shrink-0 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-800 dark:border-amber-900/50 dark:bg-amber-900/20 dark:text-amber-200">
+                        {item.reject ?? "rejected"}
+                      </span>
+                    </div>
+                    <p className="line-clamp-2 text-xs text-foreground/90">{item.title}</p>
+                    <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground">
+                      <span>Score {item.score ?? "-"}</span>
+                      <span>Product: {item.product ?? "none"}</span>
+                      <span>{item.extraction === "local_ai" ? "Local AI + deterministic" : "Deterministic extraction"}</span>
+                    </p>
+                    {!!item.reasons?.length && (
+                      <p className="line-clamp-3 text-[11px] leading-relaxed text-muted-foreground">
+                        {item.reasons.slice(0, 3).join(" · ")}
+                      </p>
+                    )}
                     {item.url?.startsWith("https://") && (
-                      <>
-                        {" "}
-                        ·{" "}
-                        <a href={item.url} target="_blank" rel="noopener noreferrer" className="underline">
-                          source
-                        </a>
-                      </>
+                      <a
+                        href={item.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-block text-[11px] underline"
+                      >
+                        Open source ↗
+                      </a>
                     )}
                   </li>
                 ))}
@@ -1696,10 +1719,14 @@ export function SmartDiscovery() {
             {duplicates.length > 0 && (
               <details className="rounded-md border border-border p-3" data-testid="smart-duplicates">
                 <summary className="cursor-pointer text-xs font-medium">Duplicates skipped ({duplicates.length})</summary>
-                <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
+                <ul className="mt-3 space-y-2">
                   {duplicates.map((item, index) => (
-                    <li key={index}>
-                      {item.company} · {item.reason}
+                    <li
+                      key={index}
+                      className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 rounded-md border border-border/70 bg-background/40 px-2.5 py-2"
+                    >
+                      <span className="text-xs font-medium">{item.company}</span>
+                      <span className="text-[11px] text-muted-foreground">{item.reason}</span>
                     </li>
                   ))}
                 </ul>

@@ -39,6 +39,9 @@ import {
 import { validateHttpsUrl } from "@/lib/ai/safe-url";
 import { resolveBusinessContext } from "@/lib/business-context";
 import { TED_SEARCH_URL } from "@/lib/ted";
+import { CF_SEARCH_URL } from "@/lib/contracts-finder";
+import { FT_SEARCH_URL } from "@/lib/find-tender";
+import { CA_OPEN_TENDERS_URL } from "@/lib/canadabuys";
 
 export const dynamic = "force-dynamic";
 const id = z.string().min(1).max(36);
@@ -606,13 +609,28 @@ export async function POST(req: Request) {
         select: { id: true, name: true, url: true },
       });
       const tedRequested = body.entries.some((entry) => entry.feedUrl === TED_SEARCH_URL);
+      // Official procurement connectors are authorized open-data sources
+      // (like TED): register them for this run when their entries are used,
+      // otherwise runSmartDiscovery rightly rejects unauthenticated feeds.
+      const officialFeeds = [
+        ...(tedRequested
+          ? [{ id: "official-ted", name: "TED (EU)", url: TED_SEARCH_URL }]
+          : []),
+        ...(body.entries.some((entry) => entry.feedUrl === CF_SEARCH_URL)
+          ? [{ id: "official-contracts-finder", name: "Contracts Finder (UK)", url: CF_SEARCH_URL }]
+          : []),
+        ...(body.entries.some((entry) => entry.feedUrl === FT_SEARCH_URL)
+          ? [{ id: "official-find-tender", name: "Find a Tender (UK)", url: FT_SEARCH_URL }]
+          : []),
+        ...(body.entries.some((entry) => entry.feedUrl === CA_OPEN_TENDERS_URL)
+          ? [{ id: "official-canadabuys", name: "CanadaBuys (CA)", url: CA_OPEN_TENDERS_URL }]
+          : []),
+      ];
       const feeds = [
         ...feedRows.flatMap((feed) =>
           feed.url ? [{ id: feed.id, name: feed.name, url: feed.url }] : []
         ),
-        ...(tedRequested
-          ? [{ id: "official-ted", name: "TED (EU)", url: TED_SEARCH_URL }]
-          : []),
+        ...officialFeeds,
       ];
       const businessContext = resolveBusinessContext({
         company,
