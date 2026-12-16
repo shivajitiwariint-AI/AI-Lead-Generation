@@ -234,3 +234,24 @@ at the highest status its acceptance evidence actually supports.
   credential. Remaining external dependencies are unchanged (authenticated
   owner acceptance, SAM.gov key, marketplace apps, Indian portal
   permissions, SMTP test mailbox).
+
+- 2026-12-16 (Live AI processing experience for Smart Discovery): the
+  search button now shows an animated AI state ("AI is discovering
+  customers...") and duplicate submissions are guarded. A presentational
+  panel below the controls (`components/smart-processing-panel.tsx`)
+  derives the ten stages from actual execution state - stages that do not
+  apply are marked not applicable (e.g. Overture/Lighthouse for a
+  government-only search) - and shows the current stage, local-worker
+  status, elapsed time, real counters (records retrieved/processed,
+  websites queued/analyzed, AI calls, rejected, qualified prospects, INR
+  spend), per-website Lighthouse cards with actual job status and scores
+  from the existing job API, skeleton cards and a progress bar computed
+  only from completed applicable stages. Intermediate presentation fixed:
+  while processing, the dashboard says "Analysis in progress" with
+  provisional counters instead of a final "no matches" conclusion, notes
+  when reused records are being reprocessed, and preserves already
+  retrieved records. CSS-only animations respect prefers-reduced-motion;
+  status changes are announced via aria-live. No business logic,
+  qualification rule or threshold changed. Verified: type-check, 507 unit
+  tests, production build, browser 13/13 + 11/11 + 2/2 on a fresh scratch
+  DB. NOT deployed (owner approval required).

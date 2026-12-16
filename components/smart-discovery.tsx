@@ -2,10 +2,19 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { BrainCircuit } from "lucide-react";
 import { appConfirm } from "@/components/app-dialogs";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import {
+  SmartProcessingPanel,
+  type ProcessingCounters,
+  type ProcessingStage,
+  type ProcessingStageStatus,
+  type ProcessingState,
+  type WebsiteJobView,
+} from "@/components/smart-processing-panel";
 import { formatIndustry } from "@/lib/industry";
 import { evidenceKinds } from "@/lib/ai/discovery-strategy";
 import { tedNoticesToEntries } from "@/lib/ted";
@@ -103,6 +112,9 @@ type SmartRunRow = {
         duplicates?: number;
         datasetRelease?: string | null;
         attribution?: string | null;
+        websiteStage?: "pending" | "done";
+        websiteStartedAt?: string;
+        websiteJobs?: Array<{ recordId?: string; jobId?: string; url?: string }>;
       };
       overtureJobs?: Array<{
         jobId?: string;
@@ -114,6 +126,9 @@ type SmartRunRow = {
         duplicates?: number;
         datasetRelease?: string | null;
         attribution?: string | null;
+        websiteStage?: "pending" | "done";
+        websiteStartedAt?: string;
+        websiteJobs?: Array<{ recordId?: string; jobId?: string; url?: string }>;
       }>;
     };
   };
@@ -284,6 +299,12 @@ export function SmartDiscovery() {
   const [nowTick, setNowTick] = useState(() => Date.now());
   const mergeAttemptRef = useRef("");
   const retryRef = useRef(false);
+  // Live processing tracker (UI only - never affects qualification).
+  const [searchStartedAt, setSearchStartedAt] = useState<number | null>(null);
+  const [liveEntries, setLiveEntries] = useState(0);
+  const [websiteJobsById, setWebsiteJobsById] = useState<
+    Record<string, { status: string; error: string | null; scores: WebsiteJobView["scores"] }>
+  >({});
   const [tedError, setTedError] = useState<string | null>(null);
   const [ted, setTed] = useState<{
     total: number;
@@ -484,12 +505,16 @@ export function SmartDiscovery() {
   const overtureAnyActive = Object.values(overtureById).some(
     (state) => state.status === "pending" || state.status === "running"
   );
+  // Website intelligence stage (Lighthouse before final qualification): while
+  // any Overture entry is still "pending", the merge is not final yet.
+  const websiteAnyPending = smartOvertureList.some((entry) => entry.websiteStage === "pending");
+  const processingActive = running || overtureAnyActive || websiteAnyPending;
 
   useEffect(() => {
-    if (!overtureAnyActive) return;
+    if (!processingActive) return;
     const timer = setInterval(() => setNowTick(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [overtureAnyActive]);
+  }, [processingActive]);
 
   useEffect(() => {
     if (!effectiveOvertureIds.length) return;
@@ -570,6 +595,68 @@ export function SmartDiscovery() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [effectiveOvertureIds.join(","), activeRun?.id, overtureMergedSignature, data?.scope, data?.profile?.version]);
 
+  // Website analysis jobs for this run. The job ids are persisted on the
+  // Overture entries, so a page refresh resumes tracking. Status comes from
+  // the existing generic job API and scores from its linked ResearchRun -
+  // nothing is inferred.
+  const websiteJobList = useMemo(() => {
+    const seen = new Set<string>();
+    const list: Array<{ jobId: string; url: string }> = [];
+    for (const entry of smartOvertureList) {
+      for (const job of entry.websiteJobs ?? []) {
+        if (!job?.jobId || seen.has(job.jobId)) continue;
+        seen.add(job.jobId);
+        list.push({ jobId: String(job.jobId), url: String(job.url ?? "") });
+      }
+    }
+    return list;
+  }, [smartOvertureList]);
+  const websiteJobSignature = websiteJobList.map((job) => job.jobId).join(",");
+
+  useEffect(() => {
+    if (!websiteJobSignature) return;
+    let stopped = false;
+    const poll = async () => {
+      for (const jobId of websiteJobSignature.split(",")) {
+        if (stopped) return;
+        try {
+          const res = await fetch(`/api/v1/jobs/${jobId}`, { cache: "no-store" });
+          if (!res.ok) continue;
+          const json = await res.json();
+          if (stopped) return;
+          const status = String(json?.job?.status ?? "unknown");
+          const observation = Array.isArray(json?.researchRun?.results)
+            ? json.researchRun.results[0]
+            : null;
+          const rawScores = observation?.scores ?? null;
+          setWebsiteJobsById((prev) => ({
+            ...prev,
+            [jobId]: {
+              status,
+              error: json?.job?.error ?? null,
+              scores: rawScores
+                ? {
+                    performance: typeof rawScores.performance === "number" ? rawScores.performance : null,
+                    accessibility: typeof rawScores.accessibility === "number" ? rawScores.accessibility : null,
+                    seo: typeof rawScores.seo === "number" ? rawScores.seo : null,
+                  }
+                : null,
+            },
+          }));
+        } catch {
+          /* transient network failure: the next poll retries */
+        }
+      }
+    };
+    void poll();
+    if (!websiteAnyPending) return () => { stopped = true; };
+    const timer = setInterval(() => void poll(), 5000);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, [websiteJobSignature, websiteAnyPending]);
+
   const cancelOverture = async (jobId: string) => {
     try {
       const res = await fetch(`/api/v1/research/overture-jobs/${jobId}`, {
@@ -589,6 +676,9 @@ export function SmartDiscovery() {
   };
 
   const findCustomers = async () => {
+    // Prevent accidental duplicate submissions (the button is disabled while
+    // running, this guards programmatic re-entry too).
+    if (running) return;
     // Consume the Retry intent exactly once: an early return must not leak it
     // into the next ordinary search (which would needlessly skip dedup).
     const shouldRetry = retryRef.current;
@@ -598,6 +688,8 @@ export function SmartDiscovery() {
     const controller = new AbortController();
     abortRef.current = controller;
     setRunning(true);
+    setSearchStartedAt(Date.now());
+    setLiveEntries(0);
     setAttempted(true);
     setRunId(null);
     setError(null);
@@ -814,6 +906,7 @@ export function SmartDiscovery() {
         return true;
       });
       setStage("Filtering, extracting and ranking against your approved ICP…");
+      setLiveEntries(entries.length);
       const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1220,6 +1313,162 @@ export function SmartDiscovery() {
     (candidate) => candidate.reviewStatus === "pending" && candidate.id !== review?.id
   );
 
+  // ---- Live processing tracker (presentation only) ----
+  // Derived strictly from real state: nothing here changes the search or its
+  // qualification outcome.
+  const governmentOnly =
+    opportunityTypes.length > 0 && opportunityTypes.every((type) => type === "government");
+  const overtureApplicable = effectiveOvertureIds.length > 0 || (running && !governmentOnly);
+  const mergeEntryComplete = (id: string) => {
+    const entry = storedEntryFor(id);
+    return !!entry?.mergedAt && entry?.websiteStage === "done";
+  };
+  const allMerged = effectiveOvertureIds.length > 0 && effectiveOvertureIds.every(mergeEntryComplete);
+  const websiteEntriesDone =
+    effectiveOvertureIds.length > 0 &&
+    effectiveOvertureIds.every((id) => storedEntryFor(id)?.websiteStage === "done");
+  const overtureCompleted =
+    Object.values(overtureById).some((state) => state.status === "completed") ||
+    smartOvertureList.some((entry) => !!entry.mergedAt);
+  const processingState: ProcessingState = running
+    ? "running"
+    : websiteAnyPending || overtureAnyActive
+      ? "running"
+      : error
+        ? error.startsWith("Search cancelled")
+          ? "cancelled"
+          : "failed"
+        : attempted || activeRun
+          ? "completed"
+          : "idle";
+  const processingStages: ProcessingStage[] = (() => {
+    const finished = processingState === "completed";
+    const stopped = processingState === "failed" || processingState === "cancelled";
+    const retrieving = running && stage.startsWith("Retrieving");
+    const evaluating = running && stage.startsWith("Filtering");
+    const started = running || attempted || !!activeRun;
+    const stages: ProcessingStage[] = [
+      { id: "profile", label: "Understanding Company Profile", status: data?.profile ? "done" : "active" },
+      { id: "strategy", label: "Preparing ICP Search Strategy", status: selected.length ? "done" : "active" },
+      { id: "sources", label: "Selecting Authorized Sources", status: started ? "done" : "pending" },
+      {
+        id: "discovery",
+        label: "Discovering Businesses and Opportunities",
+        status: !overtureApplicable
+          ? "skipped"
+          : allMerged
+            ? "done"
+            : overtureAnyActive
+              ? "active"
+              : overtureCompleted
+                ? "done"
+                : started
+                  ? "active"
+                  : "pending",
+      },
+      {
+        id: "retrieve",
+        label: "Retrieving Source Records",
+        status: retrieving ? "active" : evaluating || (!running && started) ? "done" : "pending",
+      },
+      {
+        id: "lighthouse",
+        label: "Analyzing Websites with Lighthouse",
+        status: !overtureApplicable
+          ? "skipped"
+          : websiteEntriesDone
+            ? "done"
+            : websiteAnyPending || (overtureCompleted && !allMerged)
+              ? "active"
+              : "pending",
+      },
+      {
+        id: "ai-relevance",
+        label: "Analyzing Business Relevance with AI",
+        status: !overtureApplicable
+          ? finished
+            ? "done"
+            : evaluating
+              ? "active"
+              : "pending"
+          : websiteEntriesDone
+            ? allMerged
+              ? "done"
+              : "active"
+            : "pending",
+      },
+      {
+        id: "qualification",
+        label: "Applying Qualification Rules",
+        status: finished || allMerged ? "done" : evaluating || (websiteEntriesDone && !allMerged) ? "active" : "pending",
+      },
+      {
+        id: "ranking",
+        label: "Ranking and Deduplicating Results",
+        status: finished ? "done" : evaluating || (allMerged && !finished) ? "active" : "pending",
+      },
+      {
+        id: "review",
+        label: "Preparing Results for Human Review",
+        status: finished ? "done" : "pending",
+      },
+    ];
+    return stopped
+      ? stages.map((item) => (item.status === "active" ? { ...item, status: "pending" as const } : item))
+      : stages;
+  })();
+
+  const progressRun = runId ? activeRun : null;
+  const progressStats = progressRun?.criteria.smart?.stats;
+  const progressUsage = progressRun?.criteria.smart?.usage;
+  const progressResults = progressRun?.results ?? [];
+  const liveCounters: ProcessingCounters = {
+    recordsRetrieved:
+      liveEntries +
+      (Object.values(overtureById).length
+        ? Object.values(overtureById).reduce((total, state) => total + (state.resultCount || 0), 0)
+        : smartOvertureList.reduce((total, entry) => total + Number(entry.records ?? 0), 0)),
+    recordsProcessed: progressStats?.scanned ?? 0,
+    websitesQueued: websiteJobList.length,
+    websitesAnalyzed: websiteJobList.filter(
+      (job) => websiteJobsById[job.jobId]?.status === "completed"
+    ).length,
+    aiCalls: progressUsage?.aiCalls ?? 0,
+    rejected: progressStats?.rejected ?? 0,
+    qualified: progressResults.filter((item) => item.reviewStatus !== "rejected").length,
+    costINR: progressUsage?.costINR ?? 0,
+  };
+  const websiteJobViews: WebsiteJobView[] = websiteJobList.map((job) => {
+    const live = websiteJobsById[job.jobId];
+    const candidate = (activeRun?.results ?? []).find(
+      (item) => item.url && job.url && item.url.replace(/\/$/, "").startsWith(job.url.replace(/\/$/, ""))
+    );
+    const rawStatus = live?.status ?? (websiteAnyPending ? "pending" : "unknown");
+    const status =
+      !job.url
+        ? "skipped"
+        : rawStatus === "failed" && live?.error && /timeout|timed out/i.test(live.error)
+          ? "timed_out"
+          : rawStatus;
+    return {
+      jobId: job.jobId,
+      url: job.url,
+      status,
+      scores: live?.scores ?? null,
+      preliminaryScore:
+        typeof candidate?.draft?.preliminaryScore === "number" ? candidate.draft.preliminaryScore : null,
+      finalScore: typeof candidate?.score === "number" ? candidate.score : null,
+      error: live?.error ?? null,
+    };
+  });
+  const processingStartedAtMs = searchStartedAt ?? (activeRun ? Date.parse(activeRun.createdAt) : null);
+  const processingElapsedMs =
+    processingActive && processingStartedAtMs ? Math.max(0, nowTick - processingStartedAtMs) : 0;
+  const panelWorkerOnline =
+    sourceStatus?.workerOnline ??
+    (Object.values(overtureById).find((state) => typeof state.workerOnline === "boolean")?.workerOnline ??
+      null);
+
   return (
     <Card id="smart-discovery" className="border-primary/40">
       <CardHeader className="space-y-2">
@@ -1375,8 +1624,15 @@ export function SmartDiscovery() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button id="smart-find" type="button" onClick={findCustomers} disabled={running || !selected.length}>
-            {running ? "Finding customers…" : "Find Customers with AI"}
+          <Button id="smart-find" type="button" onClick={findCustomers} disabled={running || !selected.length} aria-busy={running}>
+            {running ? (
+              <>
+                <BrainCircuit className="animate-pulse motion-reduce:animate-none" aria-hidden />
+                AI is discovering customers...
+              </>
+            ) : (
+              "Find Customers with AI"
+            )}
           </Button>
           {running && (
             <>
@@ -1408,6 +1664,19 @@ export function SmartDiscovery() {
               <li key={notice}>{notice}</li>
             ))}
           </ul>
+        )}
+
+        {(running || attempted || activeRun) && (
+          <SmartProcessingPanel
+            state={processingState}
+            stages={processingStages}
+            counters={liveCounters}
+            websiteJobs={websiteJobViews}
+            workerOnline={panelWorkerOnline}
+            elapsedMs={processingElapsedMs}
+            marketScope={marketScope}
+            cancel={running ? () => abortRef.current?.abort() : undefined}
+          />
         )}
 
         {effectiveOvertureIds.map((jobId) => {
@@ -1653,14 +1922,29 @@ export function SmartDiscovery() {
         </details>
 
         {activeRun && stats && (
-          <div className="space-y-3" data-testid="smart-dashboard">
-            {attempted && !runId && (
+          <div className="space-y-3" data-testid="smart-dashboard" data-processing-active={processingActive}>
+            {attempted && !runId && !processingActive && (
               <p
                 role="status"
                 className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900/40 dark:bg-amber-900/10 dark:text-amber-200"
               >
                 Your latest search did not complete, so no new run was saved. The results below are from
                 the previous run on {new Date(activeRun.createdAt).toLocaleString()}.
+              </p>
+            )}
+            {processingActive && (
+              <p
+                role="status"
+                className="rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-xs"
+                data-testid="smart-provisional"
+              >
+                Analysis in progress - the counters below are provisional and may still change. Records
+                already retrieved are preserved.
+                {[...notices, ...(activeRun.criteria.smart?.warnings ?? [])].some((notice) =>
+                  /reused/i.test(notice)
+                )
+                  ? " Reused records are being reprocessed through the current qualification pipeline."
+                  : ""}
               </p>
             )}
             <div className="grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-6">
@@ -1672,7 +1956,8 @@ export function SmartDiscovery() {
               <Stat label="Approved qualified" value={stats.approvedQualified} />
             </div>
             <p className="text-xs text-muted-foreground">
-              Run {activeRun.status.replace(/_/g, " ")} · {new Date(activeRun.createdAt).toLocaleString()} ·
+              {processingActive ? "Analysis in progress" : `Run ${activeRun.status.replace(/_/g, " ")}`} ·{" "}
+              {new Date(activeRun.createdAt).toLocaleString()} ·{" "}
               {usage
                 ? ` ${usage.feedRequests ?? 0} feed request(s), ${usage.aiCalls ?? 0} AI call(s), INR ${usage.costINR ?? 0} cost`
                 : " no external cost"}{" "}

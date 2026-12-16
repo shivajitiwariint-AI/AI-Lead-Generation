@@ -518,3 +518,12 @@ guaranteeing leads.
   candidate -> CRM import -> prepare proposal draft -> prepare email draft
   (never send). Record each step id and outcome; report exact rejection
   reasons when the run yields no reviewable prospect.
+
+## Live AI processing experience (2026-12-16)
+
+- DONE (NOT deployed): animated search button + duplicate guard, live
+  10-stage processing panel with real counters and per-website Lighthouse
+  cards, provisional intermediate presentation, cancel/Retry preserved,
+  reduced-motion and aria-live support. Verified by type-check, 507 unit
+  tests, production build and browser 13/13 + 11/11 + 2/2. Deployment needs
+  owner approval.
