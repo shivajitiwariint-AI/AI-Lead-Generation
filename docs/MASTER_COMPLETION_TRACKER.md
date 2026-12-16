@@ -255,3 +255,20 @@ at the highest status its acceptance evidence actually supports.
   qualification rule or threshold changed. Verified: type-check, 507 unit
   tests, production build, browser 13/13 + 11/11 + 2/2 on a fresh scratch
   DB. NOT deployed (owner approval required).
+
+- 2026-12-16 (Live AI processing UI deployed): `5930871` is live on
+  production as `dpl_EcHn2JSdjRiBxgUJDyhgMA8Sx18m` (health 200 `version:
+  5930871`, ready database ok, protected APIs 401, worker heartbeat 2 s,
+  INR 0). Rollback target: `dpl_w2Gq5Fr391Lzanuss7BfeBYvZg3i` (`1bb266e`,
+  deployed after the credential rotation - it uses the new least-privilege
+  credentials, never the exposed one). UI acceptance on the scratch DB
+  (`e2e/processing-ui.cjs`, 5/5): panel restored from persisted run data
+  after load, live search with the animated AI button and active stages,
+  terminal state with final results and genuine rejection reasons,
+  light + dark themes, mobile viewport without horizontal overflow. The
+  full browser regression (26 steps) and 507 unit tests were re-verified on
+  this commit. Automatic production deployments for `main` are now
+  disabled via `vercel.json` (`git.deploymentEnabled`), verified by the
+  absence of a deployment after the config push - releases are explicit
+  (`vercel deploy --prod`). Threshold, company settings and qualification
+  rules unchanged.

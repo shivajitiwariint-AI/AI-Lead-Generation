@@ -1,0 +1,26 @@
+{
+  "steps": [
+    {
+      "name": "Processing panel renders from persisted run data (refresh recovery)",
+      "status": "passed"
+    },
+    {
+      "name": "Live search: button animates, stages run, provisional counters, terminal state",
+      "status": "passed"
+    },
+    {
+      "name": "Final results show genuine rejection reasons (no fabricated prospects)",
+      "status": "passed"
+    },
+    {
+      "name": "Light and dark themes render the panel",
+      "status": "passed"
+    },
+    {
+      "name": "Mobile viewport: panel usable with no horizontal overflow",
+      "status": "passed"
+    }
+  ],
+  "passed": 5,
+  "total": 5
+}

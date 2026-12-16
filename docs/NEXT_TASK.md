@@ -527,3 +527,14 @@ guaranteeing leads.
   reduced-motion and aria-live support. Verified by type-check, 507 unit
   tests, production build and browser 13/13 + 11/11 + 2/2. Deployment needs
   owner approval.
+
+## Live AI processing UI deployed (2026-12-16)
+
+- Production `dpl_EcHn2JSdjRiBxgUJDyhgMA8Sx18m` (`5930871`). Rollback:
+  `dpl_w2Gq5Fr391Lzanuss7BfeBYvZg3i` (`1bb266e`, post-rotation credentials).
+- Automatic main-branch deployments are disabled (`vercel.json`); releases
+  are explicit (`vercel deploy --prod`).
+- UI acceptance `e2e/processing-ui.cjs` 5/5 (themes, mobile, refresh
+  recovery); browser regression 13/13 + 11/11 + 2/2; unit 507.
+- OWNER: authenticated production walkthrough still pending; revoke the old
+  TiDB admin credential once satisfied.
