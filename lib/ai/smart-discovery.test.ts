@@ -12,6 +12,7 @@ import {
   assembleSmartResults,
   buildSmartSearch,
   draftFromFeedEntry,
+  draftFromOvertureRecord,
   draftRow,
   icpLocationLabel,
   needsGroundedExtraction,
@@ -587,5 +588,94 @@ describe("market scope and opportunity types", () => {
     );
     expect(opportunitySources(["website"])).toEqual(expect.arrayContaining(["website", "business"]));
     expect(opportunitySources(["international"])).toBeUndefined();
+  });
+});
+
+describe("directory prospect qualification (production regression 2026-12-16)", () => {
+  const webProfile = () =>
+    strategy({
+      products: ["Business Website Development"],
+      buyers: ["Retail & Wholesale", "Real Estate", "Education"],
+      keywords: ["website"],
+    });
+  const webIcp = {
+    id: "icp-web",
+    name: "Website Development Prospects",
+    version: 2,
+    targetIndustries: ["retailwholesale", "realestate", "education"],
+    locations: [{ city: "Noida" }],
+    positiveKeywords: ["website development"],
+    negativeKeywords: [],
+    products: ["Business Website Development"],
+    scoreThreshold: 0,
+  };
+  const overtureRecord = (over: Record<string, unknown>) => {
+    const normalized = draftFromOvertureRecord(
+      {
+        sourceRecordId: "rec-1",
+        name: "FreshMart Grocery Store",
+        category: "grocery_store",
+        website: "https://freshmart.example.com",
+        country: "IN",
+        locality: "Noida",
+        region: "Uttar Pradesh",
+        confidence: 0.8,
+        provenance: { dataset: "meta", provider: "meta", license: "CDLA-Permissive-2.0" },
+        datasetRelease: "2026-11-18.0",
+        attribution: "Overture Maps Foundation - Places",
+        ...over,
+      },
+      { overtureJobId: "job-1", overtureRunId: "run-1" }
+    );
+    expect(normalized).not.toBeNull();
+    return { id: "cand-1", draft: normalized!.draft, row: draftRow(normalized!.draft) } as SmartRecord;
+  };
+
+  it("does not reject grocery/retail directory records for buyer or keyword reasons", () => {
+    const profile = webProfile();
+    const search = buildSmartSearch(
+      profile,
+      [webIcp],
+      { icpIds: ["icp-web"], location: "Noida", limit: 5 },
+      { sources: ["business"] }
+    );
+    // Grocery has no website-product tokens, so it may still fail on product
+    // relevance - but never on buyer industry or the keyword hard filter.
+    const assembled = assembleSmartResults({
+      records: [overtureRecord({})],
+      profile,
+      search,
+      leads: [],
+      today: TODAY,
+    });
+    const rejectReasons = assembled.rejected.map((r) => r.reject);
+    expect(rejectReasons).not.toContain("buyer");
+    expect(rejectReasons).not.toContain("keyword");
+  });
+
+  it("qualifies a matching software directory prospect as inferred (never explicit)", () => {
+    const profile = webProfile();
+    const search = buildSmartSearch(
+      profile,
+      [webIcp],
+      { icpIds: ["icp-web"], location: "Noida", limit: 5 },
+      { sources: ["business"] }
+    );
+    const assembled = assembleSmartResults({
+      records: [
+        overtureRecord({
+          name: "Acme Business Web Development",
+          category: "shopping",
+          sourceRecordId: "rec-2",
+        }),
+      ],
+      profile,
+      search,
+      leads: [],
+      today: TODAY,
+    });
+    expect(assembled.candidates).toHaveLength(1);
+    expect(assembled.candidates[0].classification).toBe("inferred");
+    expect(assembled.candidates[0].explicit).toBe(false);
   });
 });

@@ -259,6 +259,7 @@ export interface IcpSearchMergeInput {
 export interface MergeableSearch {
   products: string[];
   buyer: string;
+  buyerIndustries?: string[];
   location: string;
   keywords: string[];
   exclude: string[];
@@ -289,11 +290,18 @@ export function applyIcpsToSearch<T extends MergeableSearch>(
   const icpBuyer = active[0]?.targetIndustries?.[0]
     ? formatIndustry(active[0].targetIndustries[0])
     : "";
+  // ALL approved ICP target industries (not just the first) drive buyer
+  // qualification via canonical industry matching.
+  const icpBuyerIndustries = unique(
+    active.flatMap((icp) => (icp.targetIndustries ?? []).map((industry) => formatIndustry(industry))),
+    20
+  );
 
   const mergedProducts = unique([...search.products, ...icpProducts], 20);
   const merged: MergeableSearch = {
     products: mergedProducts,
     buyer: search.buyer || icpBuyer,
+    buyerIndustries: search.buyerIndustries?.length ? search.buyerIndustries : icpBuyerIndustries,
     location: search.location || icpLocations[0] || "",
     keywords: unique([...search.keywords, ...icpKeywords], 40),
     exclude: unique([...search.exclude, ...icpExclude], 40),

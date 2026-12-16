@@ -198,6 +198,20 @@ describe("overture planning gates", () => {
     }
   });
 
+  it("explicit user location overrides ICP locations (no silent broadening)", () => {
+    const result = planOvertureJobs({
+      locationText: "Noida",
+      icpLocations: [{ city: "Greater Noida" }, { city: "Delhi" }, { city: "Gurugram" }],
+      icpIds: ["i1"],
+      products: ["Website Development"],
+      marketScope: "domestic",
+      opportunityTypes: ["direct"],
+      limit: 10,
+    });
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.plans.map((p) => p.matchedLocation)).toEqual(["Noida"]);
+  });
+
   it("filters domestic multi-location plans to the home country", () => {
     const result = planOvertureJobs({
       locationText: "Noida, London",
@@ -235,7 +249,7 @@ describe("overture record drafts", () => {
     expect(out!.draft.company).toBe("Acme Web Studio");
     expect(out!.draft.url).toBe("https://acme.example.com/");
     expect(out!.draft.evidence).toMatch(/inferred prospect, not a buyer requirement/);
-    expect(out!.draft.evidence).toMatch(/Website: https:\/\/acme\.example\.com/);
+    expect(out!.draft.evidence).toMatch(/URL: https:\/\/acme\.example\.com/);
     expect(out!.draft.sourceMeta).toMatchObject({
       source: "overture_places",
       sourceRecordId: "abc123",

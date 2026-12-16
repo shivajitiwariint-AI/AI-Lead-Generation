@@ -554,6 +554,48 @@ export async function mergeOvertureIntoSmartRun(params: {
     sourceUrl: typeof item.url === "string" ? item.url : null,
   }));
   const today = new Date().toISOString().slice(0, 10);
+  // Bounded grounded enrichment (mirrors runSmartDiscovery stage 3): at most
+  // one promising entry, 20s budget; deterministic facts always remain and
+  // a worker failure never blocks the merge.
+  let enrichmentAiCalls = 0;
+  const enrichmentWarnings: string[] = [];
+  const enrichStarted = Date.now();
+  const enrichPool = records
+    .filter((record) => record.draft)
+    .map((record) => ({
+      record,
+      evaluation: evaluateEvidence(record.row, profile, search, today),
+    }))
+    .filter(({ record, evaluation }) => needsGroundedExtraction(record.draft!, evaluation))
+    .sort(
+      (a, b) =>
+        (b.evaluation.rankings[0]?.points ?? 0) - (a.evaluation.rankings[0]?.points ?? 0)
+    )
+    .slice(0, 1);
+  for (const item of enrichPool) {
+    if (Date.now() - enrichStarted > 20_000) break;
+    if (!item.record.draft) continue;
+    const extraction = await runEvidenceExtraction({
+      tenantId,
+      text: [item.record.draft.title, item.record.draft.evidence].join("\n\n"),
+      sourceUrl: item.record.draft.url || undefined,
+      useLocalAi: true,
+    });
+    if (extraction.engine === "local_ai") enrichmentAiCalls++;
+    const applied = applyExtractedFacts(item.record.draft, extraction.data);
+    const enrichedDraft: SmartDraft = {
+      ...applied.draft,
+      extraction: extraction.engine,
+      warnings: [
+        ...(applied.draft.warnings ?? []),
+        ...extraction.warnings,
+        ...(extraction.aiNotice ? [extraction.aiNotice] : []),
+      ],
+    };
+    item.record.draft = enrichedDraft;
+    item.record.row = draftRow(enrichedDraft);
+    enrichmentWarnings.push(...extraction.warnings);
+  }
   const assembled = assembleSmartResults({
     records,
     profile,
@@ -569,6 +611,7 @@ export async function mergeOvertureIntoSmartRun(params: {
   const attribution = records[0]?.draft?.sourceMeta?.attribution ?? "Overture Maps Foundation - Places";
   const warnings: string[] = [];
   if (preRejected.length) warnings.push(`${preRejected.length} Overture record(s) were skipped (no business name).`);
+  warnings.push(...enrichmentWarnings);
   const now = new Date();
 
   const outcome = await prisma.$transaction(async (tx) => {
@@ -642,6 +685,8 @@ export async function mergeOvertureIntoSmartRun(params: {
           ...(freshSmart.usage ?? {}),
           overtureRecords: rawRecords.length,
           overtureCandidates: newCandidates.length,
+          aiCalls: Number((freshSmart.usage as any)?.aiCalls ?? 0) + enrichmentAiCalls,
+          enrichmentAttempts: enrichPool.length,
         },
         overture: overtureJobsList[0] ?? mergedEntry,
         overtureJobs: overtureJobsList,

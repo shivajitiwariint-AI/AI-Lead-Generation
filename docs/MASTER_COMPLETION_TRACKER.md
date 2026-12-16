@@ -102,6 +102,20 @@ at the highest status its acceptance evidence actually supports.
 - Next executable task: owner authenticated production walkthrough
   (`docs/OWNER_TESTING_GUIDE.md`); externally blocked milestones per
   `docs/OWNER_EXTERNAL_DEPENDENCIES.md`.
+- 2026-12-16 (Qualification fixes): canonical buyer-industry mapping for all
+  ten industries (grocery/clothing/shopping→Retail, school/college→Education,
+  real-estate variants→Real Estate); ICP buyerIndustries carries ALL target
+  industries into qualification; explicit user location overrides ICP
+  locations in the planner (no silent broadening/reuse); inferred
+  business/website kinds exempt from the explicit-phrase keyword hard filter
+  (product-token relevance still required, and the synthetic "Website:" label
+  no longer manufactures it); merge now runs bounded (1 entry/20s) grounded
+  Ollama enrichment; Smart header shows effective threshold (max of profile
+  and ICP thresholds). Prod run `ce72f29a` analysis: location 30 / buyer 13 /
+  keyword 7 rejections explained by the three defects above. Unit 487,
+  Smart regression 13/13. Committed, NOT deployed.
+- Next executable task: owner approval to deploy, then re-run the Medhavya
+  production search (Noida only) and report before/after counts.
 - 2026-12-16 (Worker/profile investigation): prod DB audit shows worker
   `ShivajiTiwari-33968` online for `https-medhavya-com` with fresh heartbeats
   (age 2-98s observed; screenshot fell in a no-worker gap 02:58-03:20Z).

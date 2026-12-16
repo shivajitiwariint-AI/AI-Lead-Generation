@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { INDUSTRY_OPTIONS, canonicalIndustry, formatIndustry } from "@/lib/industry";
+import {
+  INDUSTRY_OPTIONS,
+  buyerIndustryMatches,
+  canonicalBuyerIndustryKey,
+  canonicalIndustry,
+  formatIndustry,
+} from "@/lib/industry";
 
 describe("industry identifier normalization", () => {
   it("keeps all ten registered types canonical", () => {
@@ -38,5 +44,30 @@ describe("industry identifier normalization", () => {
     expect(formatIndustry("realestate")).toBe("Real Estate");
     expect(formatIndustry("Space Mining")).toBe("Space Mining");
     expect(formatIndustry(null)).toBe("—");
+  });
+
+  it("maps directory category wording to canonical buyer industries", () => {
+    expect(canonicalBuyerIndustryKey("grocery store")).toBe("retailwholesale");
+    expect(canonicalBuyerIndustryKey("clothing store")).toBe("retailwholesale");
+    expect(canonicalBuyerIndustryKey("shopping")).toBe("retailwholesale");
+    expect(canonicalBuyerIndustryKey("school")).toBe("education");
+    expect(canonicalBuyerIndustryKey("college university")).toBe("education");
+    expect(canonicalBuyerIndustryKey("education")).toBe("education");
+    expect(canonicalBuyerIndustryKey("real estate agent")).toBe("realestate");
+    expect(canonicalBuyerIndustryKey("real estate service")).toBe("realestate");
+    expect(canonicalBuyerIndustryKey("hospital")).toBe("healthcare");
+    expect(canonicalBuyerIndustryKey("hotel")).toBe("travelhospitality");
+    expect(canonicalBuyerIndustryKey("bank")).toBe("financeinsurance");
+    expect(canonicalBuyerIndustryKey("manufacturer")).toBe("manufacturingb2b");
+    expect(canonicalBuyerIndustryKey("totally unknown trade")).toBeNull();
+  });
+
+  it("matches buyer industries canonically as well as literally", () => {
+    expect(buyerIndustryMatches("grocery store", ["Retail & Wholesale"])).toBe(true);
+    expect(buyerIndustryMatches("school", ["Education"])).toBe(true);
+    expect(buyerIndustryMatches("real estate agent", ["Real Estate"])).toBe(true);
+    expect(buyerIndustryMatches("hospital", ["Healthcare"])).toBe(true);
+    expect(buyerIndustryMatches("grocery store", ["Education"])).toBe(false);
+    expect(buyerIndustryMatches("Manufacturing & B2B", ["manufacturingb2b"])).toBe(true);
   });
 });

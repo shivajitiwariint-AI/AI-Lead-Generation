@@ -1155,6 +1155,12 @@ export function SmartDiscovery() {
   };
 
   const usage = activeRun?.criteria.smart?.usage;
+  // Effective qualification threshold = strictest of profile minimum and the
+  // selected approved ICPs' thresholds (the profile field alone understates it).
+  const effectiveMinimum = Math.max(
+    data?.profile?.minimum ?? 0,
+    ...selectedIcps.map((icp) => icp.scoreThreshold ?? 0)
+  );
   // Overture readiness guidance (confirmed prod defect 2026-12-16): directory
   // records merge only when the approved discovery profile includes the
   // "business" source kind and at least one product linked to a selected ICP.
@@ -1191,7 +1197,7 @@ export function SmartDiscovery() {
         {data?.profile && (
           <p className="text-xs text-muted-foreground" data-testid="smart-context">
             {formatIndustry(data.industry)} · approved products: {data.profile.products.join(", ") || "none"} ·
-            approved ICPs: {approvedIcps.length} · qualification threshold {data.profile.minimum ?? 0}/100
+            approved ICPs: {approvedIcps.length} · effective qualification threshold {effectiveMinimum}/100
           </p>
         )}
         <p className="text-xs text-muted-foreground" data-testid="overture-source-status" role="status">

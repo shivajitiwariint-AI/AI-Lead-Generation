@@ -249,7 +249,11 @@ export function planOvertureJobs(input: OverturePlanInput): OverturePlansResult 
       [loc.locality, loc.city, loc.state, loc.country].filter(Boolean).join(", ")
     ),
   ].filter((text) => text.trim());
-  const resolved = resolveKnownLocations(locationTexts, 3);
+  // An explicit user location overrides ICP locations entirely: retrieval
+  // must not silently broaden beyond what the user selected (the Smart
+  // run's qualification location is the same user text).
+  const userResolved = resolveKnownLocations([input.locationText ?? ""], 3);
+  const resolved = userResolved.length ? userResolved : resolveKnownLocations(locationTexts, 3);
   if (!resolved.length) {
     const supported = KNOWN_LOCATIONS.map((entry) => entry.label).join(", ");
     return {

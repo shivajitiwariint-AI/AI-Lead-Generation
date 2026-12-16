@@ -518,7 +518,9 @@ export function draftFromOvertureRecord(
     `Overture Maps Places directory listing for ${name} (inferred prospect, not a buyer requirement).`,
     categoryLabel ? `Category: ${categoryLabel}.` : null,
     locationText ? `Location: ${locationText}.` : null,
-    website ? `Website: ${website}.` : "No website listed in the directory record.",
+    // "URL:" not "Website:" - the label word itself must not manufacture
+    // product-token relevance for website products.
+    website ? `URL: ${website}.` : "No website listed in the directory record.",
     `Dataset release ${datasetRelease ?? "unknown"}; source ${provider ?? "unknown"}/${dataset ?? "unknown"}` +
       `${license ? ` (${license})` : ""}; confidence ${confidence ?? "unknown"}.`,
   ]

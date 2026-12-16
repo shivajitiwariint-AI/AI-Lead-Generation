@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { canonicalIndustry, INDUSTRY_OPTIONS } from "@/lib/industry";
+import { buyerIndustryMatches, canonicalIndustry, INDUSTRY_OPTIONS } from "@/lib/industry";
 import type { OfferDefinition } from "@/lib/ai/matching";
 
 const defaults: Record<string, [string, string, string]> = {
@@ -151,6 +151,9 @@ export const searchInput = z.object({
   mode: z.enum(modes),
   products: terms,
   buyer: z.string().trim().max(100),
+  // All approved buyer industries from merged ICPs (canonical matching in
+  // qualification); `buyer` alone historically carried only the first one.
+  buyerIndustries: terms.optional(),
   location: z.string().trim().max(120),
   keywords: terms,
   // Extra signals used to shape source-specific queries. They never relax the
@@ -253,6 +256,7 @@ export function planSearch(profile: Strategy, input: Search) {
     : icps.length
       ? Array.from(new Set(icps.flatMap((i) => i.buyers)))
       : profile.buyers;
+  const buyerIndustries = input.buyerIndustries?.length ? input.buyerIndustries : buyers;
   const signals = [
     ...input.keywords,
     ...(input.planningSignals ?? []),
@@ -296,6 +300,7 @@ export function planSearch(profile: Strategy, input: Search) {
     sellersIndustry: profile.industry,
     offers,
     buyers,
+    buyerIndustries,
     locations,
     queries,
     sources,
@@ -387,11 +392,15 @@ export function evaluateEvidence(row: EvidenceRow, profile: Strategy, input: Sea
     .sort((a,b)=> b.points-a.points || Number(b.buyerFit)-Number(a.buyerFit) || b.signals.length-a.signals.length);
   const location = plan.locations.some((l) => contains(row.location, l));
   const industryStated = !!row.industry.trim();
-  const icp = (
-    input.buyer
+  // Acceptable buyer industries: explicit ICP industries (all of them, not
+  // just the first) win; canonical equivalence maps directory wording such
+  // as "grocery store" to "Retail & Wholesale" and "school" to Education.
+  const acceptableBuyers = plan.buyerIndustries?.length
+    ? plan.buyerIndustries
+    : input.buyer
       ? plan.buyers
-      : (plan.icps.find((i) => i.product === rankings[0].product)?.buyers ?? profile.buyers)
-  ).some((b) => contains(row.industry, b));
+      : (plan.icps.find((i) => i.product === rankings[0].product)?.buyers ?? profile.buyers);
+  const icp = buyerIndustryMatches(row.industry, acceptableBuyers);
   const relevant = [
     ...input.keywords,
     ...profile.keywords,
@@ -443,11 +452,17 @@ export function evaluateEvidence(row: EvidenceRow, profile: Strategy, input: Sea
                     ? "no explicit requirement"
                     : !location && !input.remote
                       ? "location"
-                      : (input.buyer || mode === "customer") && !icp && industryStated
+                      : (input.buyer || input.buyerIndustries?.length || mode === "customer") && !icp && industryStated
                         ? "buyer"
                         : plan.exclude.some((t) => contains(text, t))
                           ? "excluded keyword"
-                          : input.keywords.length && !input.keywords.some((t) => contains(text, t))
+                          : input.keywords.length &&
+                              // Inferred directory/website prospects are not required to
+                              // carry explicit purchasing phrases; product-token
+                              // relevance below still gates them. Explicit sources
+                              // (tender/RFP/request/feed entries) keep the hard filter.
+                              !["business", "website"].includes(row.kind) &&
+                              !input.keywords.some((t) => contains(text, t))
                             ? "keyword"
                             : !rankings[0].points
                               ? "no product match"
