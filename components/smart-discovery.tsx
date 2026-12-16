@@ -292,6 +292,58 @@ export function SmartDiscovery() {
     }>;
   } | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const prefsLoadedRef = useRef(false);
+  const prefsLocationRef = useRef(false);
+
+  // Persist Smart Discovery selections (market, opportunity types, location,
+  // limit, ICPs) per workspace so a page refresh does not silently roll them
+  // back to defaults. Values stay client-side only; every search still sends
+  // them explicitly and the server re-validates authorization.
+  useEffect(() => {
+    if (!data?.scope || prefsLoadedRef.current) return;
+    prefsLoadedRef.current = true;
+    try {
+      const raw = localStorage.getItem(`smart-discovery-prefs:${data.scope}`);
+      if (!raw) return;
+      const prefs = JSON.parse(raw) as Record<string, unknown>;
+      if (Array.isArray(prefs.selected)) {
+        const ids = prefs.selected.filter((id): id is string => typeof id === "string");
+        if (ids.length) setSelected(ids.slice(0, 5));
+      }
+      if (typeof prefs.location === "string" && prefs.location.trim()) {
+        setLocation(prefs.location.slice(0, 120));
+        setLocationTouched(true);
+        prefsLocationRef.current = true;
+      }
+      if (typeof prefs.limit === "number" && [1, 3, 5, 10, 20].includes(prefs.limit)) {
+        setLimit(prefs.limit);
+      }
+      if (typeof prefs.marketScope === "string" && ["domestic", "international", "both"].includes(prefs.marketScope)) {
+        setMarketScope(prefs.marketScope);
+      }
+      if (Array.isArray(prefs.opportunityTypes)) {
+        const allowed = ["all", "direct", "freelance", "government", "contract", "website", "international"];
+        const types = prefs.opportunityTypes.filter(
+          (t): t is string => typeof t === "string" && allowed.includes(t)
+        );
+        if (types.length) setOpportunityTypes(types.slice(0, 7));
+      }
+    } catch {
+      /* corrupted prefs are ignored; defaults apply */
+    }
+  }, [data?.scope]);
+
+  useEffect(() => {
+    if (!data?.scope || !prefsLoadedRef.current) return;
+    try {
+      localStorage.setItem(
+        `smart-discovery-prefs:${data.scope}`,
+        JSON.stringify({ selected, location, limit, marketScope, opportunityTypes })
+      );
+    } catch {
+      /* storage full/blocked: persistence is best-effort */
+    }
+  }, [data?.scope, selected, location, limit, marketScope, opportunityTypes]);
 
   const load = useCallback(async () => {
     const [discovery, profiles, registry] = await Promise.all([
@@ -364,7 +416,7 @@ export function SmartDiscovery() {
   const selectedIcps = approvedIcps.filter((icp) => selected.includes(icp.id));
 
   useEffect(() => {
-    if (locationTouched || !selectedIcps.length) return;
+    if (locationTouched || prefsLocationRef.current || !selectedIcps.length) return;
     setLocation(
       selectedIcps
         .flatMap((icp) => (icp.locations ?? []).map(locationLabel))

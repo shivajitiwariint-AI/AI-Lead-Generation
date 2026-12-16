@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -24,6 +24,22 @@ export default function AuditLogsPage() {
   const [loading, setLoading] = useState(true);
   const [category, setCategory] = useState("all");
   const [actorType, setActorType] = useState("all");
+  const filtersRestoredRef = useRef(false);
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem("audit-logs-filters");
+      if (raw) {
+        const p = JSON.parse(raw);
+        if (typeof p.category === "string") setCategory(p.category);
+        if (typeof p.actorType === "string") setActorType(p.actorType);
+      }
+    } catch {}
+    filtersRestoredRef.current = true;
+  }, []);
+  useEffect(() => {
+    if (!filtersRestoredRef.current) return;
+    try { localStorage.setItem("audit-logs-filters", JSON.stringify({ category, actorType })); } catch {}
+  }, [category, actorType]);
 
   const load = async () => {
     setLoading(true);

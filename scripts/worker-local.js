@@ -937,6 +937,15 @@ async function main() {
     }
   }
 
+  // Continuous heartbeat: loop ticks can block for a long time (long jobs,
+  // slow cron fetch), which previously let the LocalWorker heartbeat lapse
+  // past the 90s freshness window and flip the UI to offline mid-work.
+  // Renew independently every 30s for the whole process lifetime.
+  if (tenantId) {
+    const hbTimer = setInterval(() => { heartbeat().catch(() => {}); }, 30000);
+    hbTimer.unref?.();
+  }
+
   while (!stopping) {
     try {
       if (tenantId && (await desiredState()) === "stopped") {

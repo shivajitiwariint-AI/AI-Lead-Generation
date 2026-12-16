@@ -190,6 +190,7 @@ export function DiscoveryWorkbench() {
   const [products, setProducts] = useState<string[]>([]);
   const [approvedIcps, setApprovedIcps] = useState<IcpProfile[]>([]);
   const [search, setSearch] = useState<Search>(blank);
+  const searchRestoredRef = useRef(false);
   const [queries, setQueries] = useState<string[]>([]);
   const [planName, setPlanName] = useState("");
   const load = useCallback(async (previousVersion?:string, initial = false) => {
@@ -213,6 +214,25 @@ export function DiscoveryWorkbench() {
   useEffect(() => {
     load(undefined,true).catch(() => setError(true));
   }, [load]);
+  // Persist Advanced Search selections per workspace + profile version so a
+  // refresh does not silently roll the search form back to blanks.
+  const searchStorageKey = data?.scope
+    ? `discovery-workbench-search:${data.scope}:${data?.profile?.version ?? "none"}`
+    : null;
+  useEffect(() => {
+    if (!searchStorageKey || searchRestoredRef.current) return;
+    searchRestoredRef.current = true;
+    try {
+      const raw = localStorage.getItem(searchStorageKey);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as Partial<Search>;
+      if (parsed && typeof parsed === "object") setSearch({ ...blank, ...parsed });
+    } catch {}
+  }, [searchStorageKey]);
+  useEffect(() => {
+    if (!searchStorageKey || !searchRestoredRef.current) return;
+    try { localStorage.setItem(searchStorageKey, JSON.stringify(search)); } catch {}
+  }, [searchStorageKey, search]);
   // Approved ICP profiles available to this workspace (selection is optional).
   useEffect(() => {
     fetch("/api/v1/icps", { cache: "no-store" })

@@ -1,7 +1,7 @@
 "use client";
 
 import { appAlert, appConfirm, appPrompt } from "@/components/app-dialogs";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -110,6 +110,7 @@ export default function AIProvidersPage() {
   const [showKeyForm, setShowKeyForm] = useState<Record<string, boolean>>({});
   const [settingKey, setSettingKey] = useState<string | null>(null);
   const [scope, setScope] = useState(PLATFORM_SCOPE);
+  const scopeReadyRef = useRef(false);
   const [testing, setTesting] = useState(false);
   const chooseScope = (value: string) => {
     if (!value || value === scope || scopeLocked) return;
@@ -159,9 +160,19 @@ export default function AIProvidersPage() {
       .then((json) => {
         const rows = Array.isArray(json?.data) ? json.data : [];
         setCompanies(rows.map((row: any) => ({ id: String(row.id), name: String(row.name) })));
+        try {
+          const saved = localStorage.getItem("ai-providers-scope");
+          if (saved && (saved === PLATFORM_SCOPE || rows.some((row: any) => String(row.id) === saved))) setScope(saved);
+        } catch {}
+        scopeReadyRef.current = true;
       })
       .catch(() => setCompanies([]));
   }, []);
+
+  useEffect(() => {
+    if (!scopeReadyRef.current) return;
+    try { localStorage.setItem("ai-providers-scope", scope); } catch {}
+  }, [scope]);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();

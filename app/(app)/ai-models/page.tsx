@@ -1,7 +1,7 @@
 "use client";
 
 import { appAlert, appConfirm, appPrompt } from "@/components/app-dialogs";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -49,15 +49,25 @@ const CAPABILITY_LABELS: Record<string, string> = {
 export default function AIModelsPage() {
   const [companies, setCompanies] = useState<{id: string; name: string}[]>([]);
   const [scope, setScope] = useState("platform");
+  const scopeReadyRef = useRef(false);
   useEffect(() => {
     fetch("/api/v1/admin/companies", { cache: "no-store" })
       .then(res => res.ok ? res.json() : null)
       .then(data => {
         if (!Array.isArray(data?.data)) throw new Error();
         setCompanies(data.data);
+        try {
+          const saved = localStorage.getItem("ai-models-scope");
+          if (saved && (saved === "platform" || data.data.some((c: any) => c.id === saved))) setScope(saved);
+        } catch {}
+        scopeReadyRef.current = true;
       })
       .catch(() => toast.error("Company list unavailable. Only global settings are shown."));
   }, []);
+  useEffect(() => {
+    if (!scopeReadyRef.current) return;
+    try { localStorage.setItem("ai-models-scope", scope); } catch {}
+  }, [scope]);
   return <div className="space-y-4">
     <Label className="block max-w-md space-y-2">
       <span>Model availability for</span>

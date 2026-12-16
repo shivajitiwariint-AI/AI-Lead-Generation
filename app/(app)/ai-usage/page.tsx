@@ -53,10 +53,27 @@ export default function AIUsagePage() {
   const [usage, setUsage] = useState<UsageLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedPeriod, setSelectedPeriod] = useState("30d");
+
   const [budget, setBudget] = useState<any>(null);
   const [budgetForm, setBudgetForm] = useState({ monthlyTokenLimit: "", monthlyCostLimit: "", alertThreshold: "0.8", enforce: false });
   const [savingBudget, setSavingBudget] = useState(false);
   const [scope, setScope] = useState<"platform" | string>("platform");
+  const usagePrefsRestoredRef = useRef(false);
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem("ai-usage-prefs");
+      if (raw) {
+        const p = JSON.parse(raw);
+        if (["7d", "30d", "90d"].includes(p.selectedPeriod)) setSelectedPeriod(p.selectedPeriod);
+        if (typeof p.scope === "string" && p.scope) setScope(p.scope);
+      }
+    } catch {}
+    usagePrefsRestoredRef.current = true;
+  }, []);
+  useEffect(() => {
+    if (!usagePrefsRestoredRef.current) return;
+    try { localStorage.setItem("ai-usage-prefs", JSON.stringify({ selectedPeriod, scope })); } catch {}
+  }, [selectedPeriod, scope]);
   const [companies, setCompanies] = useState<Array<{ id: string; name: string }>>([]);
 
   // Real workspace list - never a hardcoded company.
