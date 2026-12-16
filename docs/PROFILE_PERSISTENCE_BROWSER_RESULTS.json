@@ -1,0 +1,14 @@
+{
+  "base": "http://127.0.0.1:3100",
+  "ranAt": "2026-12-16T03:30:32.934Z",
+  "steps": [
+    {
+      "name": "Edit profile fields, save draft, hard refresh shows persisted draft values",
+      "status": "passed"
+    },
+    {
+      "name": "Approve profile, hard refresh, Smart Discovery consumes approved threshold",
+      "status": "passed"
+    }
+  ]
+}

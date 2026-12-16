@@ -764,6 +764,15 @@ async function main() {
       });
       if (claimed.count === 0) continue;
 
+      // Keep the LocalWorker heartbeat fresh during long-running jobs
+      // (Overture up to 120s, inference up to ~180s): without this the app
+      // would report the worker offline mid-job once the 90s freshness
+      // window lapses, even though it is actively working.
+      const workerBeat = tenantId
+        ? setInterval(() => { heartbeat().catch(() => {}); }, 30000)
+        : null;
+      workerBeat?.unref?.();
+
       try {
         let outcome;
         if (job.jobType === SYNC_JOB) {
@@ -829,6 +838,8 @@ async function main() {
           });
           log(`job ${job.jobType} ${retry ? "will retry" : "failed"}: ${message}`);
         }
+      } finally {
+        if (workerBeat) clearInterval(workerBeat);
       }
       processed++;
     }

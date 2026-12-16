@@ -102,6 +102,20 @@ at the highest status its acceptance evidence actually supports.
 - Next executable task: owner authenticated production walkthrough
   (`docs/OWNER_TESTING_GUIDE.md`); externally blocked milestones per
   `docs/OWNER_EXTERNAL_DEPENDENCIES.md`.
+- 2026-12-16 (Worker/profile investigation): prod DB audit shows worker
+  `ShivajiTiwari-33968` online for `https-medhavya-com` with fresh heartbeats
+  (age 2-98s observed; screenshot fell in a no-worker gap 02:58-03:20Z).
+  Confirmed defects fixed (not deployed): (1) LocalWorker heartbeat was only
+  renewed at loop top, so long jobs (Overture 120s/inference ~180s) let it go
+  stale past the 90s freshness window mid-job - worker now re-heartbeats
+  every 30s during job execution; (2) availability picked solely the freshest
+  row, so a short-lived `--once` offline row could mask a running loop worker
+  - now prefers any online+fresh row (unit-tested). Evidence profile
+  persistence verified in prod DB (approved 03:23Z: 15 products, business
+  source, threshold, buyers/locations/keywords/notes all persisted) and by
+  new browser suite `e2e/profile-persistence.cjs` 2/2 (edit→save draft→hard
+  refresh→approve→Smart threshold). Owner must `git pull` + restart the
+  worker to pick up the heartbeat renewal.
 - 2026-12-16 (Prod visibility investigation): read-only prod audit found NO
   overture job/run after deployment (last Smart run 2026-12-15 pre-deploy;
   ICP approved 02:46Z, screenshot before any post-deploy Find click) - no

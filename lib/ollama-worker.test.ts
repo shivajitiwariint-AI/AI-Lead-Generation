@@ -6,6 +6,7 @@ import {
   isWorkerDesiredState,
   ollamaDailyRunCap,
   parseOllamaTags,
+  pickOnlineWorker,
   sanitizeOllamaError,
   selectTestModel,
   superviseDecision,
@@ -82,6 +83,27 @@ describe("selectTestModel", () => {
       { name: "qwen2.5:3b", capabilities: ["completion"] } as any,
     ];
     expect(selectTestModel(mixed, [])).toBe("qwen2.5:3b");
+  });
+});
+
+describe("pickOnlineWorker", () => {
+  it("prefers an online+fresh row over a fresher offline row", () => {
+    const now = new Date("2026-12-16T00:00:00Z");
+    const rows = [
+      { status: "offline", lastHeartbeatAt: new Date("2026-12-15T23:59:55Z") },
+      { status: "online", lastHeartbeatAt: new Date("2026-12-15T23:59:50Z") },
+    ];
+    expect(pickOnlineWorker(rows, now)).toBe(rows[1]);
+  });
+
+  it("falls back to the freshest row when none is online+fresh", () => {
+    const now = new Date("2026-12-16T00:00:00Z");
+    const rows = [
+      { status: "online", lastHeartbeatAt: new Date("2026-12-15T20:00:00Z") },
+      { status: "offline", lastHeartbeatAt: new Date("2026-12-15T19:00:00Z") },
+    ];
+    expect(pickOnlineWorker(rows, now)).toBe(rows[0]);
+    expect(pickOnlineWorker([], now)).toBeNull();
   });
 });
 

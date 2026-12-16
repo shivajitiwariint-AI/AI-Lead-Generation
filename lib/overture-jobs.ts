@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getTenantPlanLimits, withTenantCapacityLock } from "@/lib/plan-limits";
-import { WORKER_ONLINE_WINDOW_MS } from "@/lib/ollama-worker";
+import { WORKER_ONLINE_WINDOW_MS, pickOnlineWorker } from "@/lib/ollama-worker";
 
 /**
  * Tenant-authorized overture.places job API helpers (Task 2).
@@ -305,11 +305,13 @@ export async function getOvertureResearchRun(tenantId: string, jobId: string) {
 
 /** Local-worker availability for this tenant (connector availability is separate). */
 export async function getOvertureWorkerAvailability(tenantId: string) {
-  const worker = await prisma.localWorker.findFirst({
+  const rows = await prisma.localWorker.findMany({
     where: { tenantId },
     orderBy: { lastHeartbeatAt: "desc" },
+    take: 5,
     select: { status: true, lastHeartbeatAt: true },
   });
+  const worker = pickOnlineWorker(rows);
   const fresh =
     worker?.lastHeartbeatAt !== null &&
     worker?.lastHeartbeatAt !== undefined &&

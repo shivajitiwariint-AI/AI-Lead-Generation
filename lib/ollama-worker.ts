@@ -109,6 +109,23 @@ export function workerOnline(
 }
 
 /**
+ * Pick the effective worker row among recent rows for a tenant. A short-lived
+ * `--once`/`--status` invocation heartbeats then marks its own row offline;
+ * that fresh-but-offline row must not mask a concurrently running loop
+ * worker (or vice versa). Prefer any online+fresh row; fall back to the
+ * freshest row for display purposes.
+ */
+export function pickOnlineWorker<T extends { status: string; lastHeartbeatAt: Date | string | null }>(
+  rows: T[],
+  now: Date = new Date()
+): T | null {
+  if (!rows.length) return null;
+  return (
+    rows.find((row) => row.status === "online" && workerOnline(row.lastHeartbeatAt, now)) ?? rows[0]
+  );
+}
+
+/**
  * Pick the model for a worker inference test: prefer an installed model that
  * the database marks available, else the first installed model. Never returns
  * a model the worker does not have.
@@ -273,7 +290,7 @@ export async function getOllamaWorkerStatus(tenantId: string, testsOnly = false)
     prisma.localWorker.findMany({
       where: { tenantId },
       orderBy: { lastHeartbeatAt: "desc" },
-      take: 1,
+      take: 5,
     }),
     prisma.aIModel.findMany({
       where: provider ? { providerId: provider.id } : { id: "__none__" },
@@ -297,7 +314,7 @@ export async function getOllamaWorkerStatus(tenantId: string, testsOnly = false)
     }),
   ]);
 
-  const worker = workers[0] ?? null;
+  const worker = pickOnlineWorker(workers);
   const online = worker?.status === "online" && workerOnline(worker.lastHeartbeatAt);
   const installed = parseOllamaTags({ models: worker?.installedModels });
   const known = online && worker.ollamaReachable;
