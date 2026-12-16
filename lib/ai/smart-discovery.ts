@@ -13,6 +13,7 @@ import {
   type Search,
   type SourceKind,
   type Strategy,
+  type WebsiteEvidenceSignal,
 } from "@/lib/ai/discovery-strategy";
 
 /**
@@ -175,6 +176,8 @@ export type SmartDraft = {
   preliminaryScore?: number;
   /** Factual local-Lighthouse observation for human review; never scoring text. */
   websiteObservation?: string;
+  /** Measured website problems (one per domain) used for bounded scoring. */
+  websiteSignals?: WebsiteEvidenceSignal[];
 };
 
 export type SmartCandidate = {
@@ -313,17 +316,108 @@ export function websiteObservationSummary(result: unknown): string | null {
 }
 
 /**
- * Attach a factual website observation to a draft for human review WITHOUT
- * touching the extracted evidence. Observations never enter keyword/product
- * matching, so completing an audit can never manufacture relevance or product
- * points (Task 3); the final score is recomputed from real evidence only.
+ * Whether an identical-search saved result may be served instead of running
+ * the pipeline again. Reusable only when it did not fail and carries real
+ * qualification stats (scanned > 0). An intentional Retry always reprocesses:
+ * raw retrieval stays cached, only final qualification is recomputed.
+ */
+export function savedResultReusable(
+  saved: { status: string; criteria: unknown } | undefined,
+  forceRetry: boolean
+): boolean {
+  if (forceRetry || !saved) return false;
+  const stats = (saved.criteria as { smart?: { stats?: { scanned?: number } } } | null)?.smart?.stats;
+  return saved.status !== "failed" && !!stats && Number(stats.scanned ?? 0) > 0;
+}
+
+/** Fixed probe audit set -> problem domain attribution (no guesses). */
+const AUDIT_DOMAIN: Record<string, string> = {
+  "document-title": "seo",
+  "meta-description": "seo",
+  viewport: "seo",
+  "is-crawlable": "seo",
+  "errors-in-console": "best-practices",
+  "server-response-time": "performance",
+  "largest-contentful-paint": "performance",
+  "total-blocking-time": "performance",
+  "cumulative-layout-shift": "performance",
+  "render-blocking-resources": "performance",
+};
+
+/**
+ * Reduce a local Lighthouse result to at most one measured-problem signal per
+ * domain. Only actual measurements are used (category scores, LCP/TBT, failed
+ * audit ids from the fixed probe set) - never the summary wording - so no
+ * problem can be fabricated and the same observation can never score twice.
+ * A site that could not be loaded yields no signals (nothing was measured).
+ */
+export function websiteProblemSignals(result: unknown): WebsiteEvidenceSignal[] {
+  if (!result || typeof result !== "object") return [];
+  const r = result as Record<string, any>;
+  if (r.available !== true) return [];
+  const scores = (r.scores ?? {}) as Record<string, unknown>;
+  const metrics = (r.metrics ?? {}) as Record<string, unknown>;
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  const failed = (Array.isArray(r.audits) ? r.audits : []).filter(
+    (a: any) => typeof a?.score === "number" && a.score < 100
+  ) as Array<{ id?: string }>;
+  const failedFor = (domain: string) =>
+    failed.filter((a) => AUDIT_DOMAIN[String(a.id)] === domain).map((a) => String(a.id));
+  const signals: WebsiteEvidenceSignal[] = [];
+  const push = (domain: string, facts: Array<string | null>) => {
+    const evidence = facts.filter(Boolean).join(", ");
+    if (evidence) signals.push({ domain, evidence });
+  };
+  {
+    const perf = num(scores.performance);
+    const lcp = num(metrics.lcpMs);
+    const tbt = num(metrics.tbtMs);
+    const ids = failedFor("performance");
+    if ((perf !== null && perf < 90) || (lcp !== null && lcp > 2500) || (tbt !== null && tbt > 200) || ids.length) {
+      push("performance", [
+        perf !== null ? `Performance ${perf}/100` : null,
+        lcp !== null ? `LCP ${lcp}ms` : null,
+        tbt !== null && tbt > 200 ? `TBT ${tbt}ms` : null,
+        ids.length ? `failed audits: ${ids.join(", ")}` : null,
+      ]);
+    }
+  }
+  for (const [domain, key] of [
+    ["seo", "seo"],
+    ["accessibility", "accessibility"],
+    ["best-practices", "bestPractices"],
+  ] as const) {
+    const score = num(scores[key]);
+    const ids = failedFor(domain);
+    if ((score !== null && score < 90) || ids.length) {
+      push(domain, [
+        score !== null ? `${domain === "best-practices" ? "Best practices" : domain === "seo" ? "SEO" : "Accessibility"} ${score}/100` : null,
+        ids.length ? `failed audits: ${ids.join(", ")}` : null,
+      ]);
+    }
+  }
+  return signals;
+}
+
+/**
+ * Attach the factual website observation (for human review) and the measured
+ * problem signals (for bounded, deterministic scoring) to a draft. The
+ * observation text itself never enters the extracted evidence, so it can never
+ * self-match keywords; only the structured signals can add points, and only
+ * through the fixed rules in websiteEvidencePoints.
  */
 export function applyWebsiteObservation(
   draft: SmartDraft,
   observation: string,
-  preliminaryScore: number | undefined
+  preliminaryScore: number | undefined,
+  signals?: WebsiteEvidenceSignal[]
 ): SmartDraft {
-  return { ...draft, preliminaryScore, websiteObservation: observation };
+  return {
+    ...draft,
+    preliminaryScore,
+    websiteObservation: observation,
+    websiteSignals: signals?.length ? signals : undefined,
+  };
 }
 
 /** Only non-conflicting values may enter a draft; conflicts stay manual. */
@@ -695,6 +789,7 @@ export function draftRow(draft: SmartDraft): EvidenceRow {
     withdrawn: draft.withdrawn,
     attributes: {},
     authorized: false,
+    websiteSignals: draft.websiteSignals,
   };
 }
 

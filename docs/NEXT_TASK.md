@@ -461,3 +461,48 @@ production records may be created or real sends made without approval).
 - NEXT TASK: owner-approved deploy of the fix commit, then the bounded
   production acceptance (Direct+Website, Domestic, Noida, limit 5,
   threshold 60); owner-approved credential rotation.
+
+## Owner acceptance template - website intelligence + evidence-based scoring (2026-12-16)
+
+Authenticated owner test (production, after the separately approved scoring
+release; nothing here is auto-executed):
+
+Config: ICP Business Website Development v2 -> Market Domestic -> Location
+Noida -> Opportunity types Direct customers + Website prospects -> Maximum
+results 5 -> Effective threshold 60.
+
+Record ACTUAL values only - do not fill in expected numbers:
+
+| Field | Actual |
+|---|---|
+| Run id / effective threshold shown | |
+| Overture job id(s) / records retrieved | |
+| Government tender entries retrieved | (must be none) |
+| Records scanned / relevant / rejected / duplicates | |
+| Websites analyzed (Lighthouse jobs, completed) | |
+| AI calls (Ollama) / cost INR | |
+| Preliminary -> final score per reviewable candidate | |
+| Website evidence reason lines (if any) | |
+| Rejection reasons with counts | |
+| Reviewable prospects (pending human review) | |
+| Worker heartbeat fresh throughout | yes / no |
+| No auto email / CRM import / proposal submitted | yes / no |
+
+Pass criteria: no unrelated government tenders; observations visible before
+final qualification; a completed audit alone never raises the score; every
+score adjustment explained; inferred prospects never shown as confirmed
+buyer requirements; threshold still 60; human approval required before CRM.
+If the run is empty, report the exact rejection reasons instead of
+guaranteeing leads.
+
+## Credential rotation + evidence-based scoring status (2026-12-16)
+
+- DONE (deployed): least-privilege DB rotation for all automated consumers.
+  Production: `dpl_Bku79XbQg892eBiTdNwVKG3Dwbs1` (`85779a7`); rollback
+  `dpl_BrkyXsgmjFqWgycjQYLA7gQQCKX7` (`b99ec87`). Owner: revoke the old TiDB
+  admin credential in the console once satisfied, and keep an admin
+  credential outside the repo for future migrations.
+- DONE (NOT deployed): evidence-based website scoring - separate release
+  approval required (`docs/EVIDENCE_BASED_WEBSITE_SCORING.md`).
+- Regression this round: unit 507, browser 13/13 + 11/11 + 2/2, type-check
+  and production build clean, INR 0.

@@ -224,7 +224,18 @@ export type Evidence = z.infer<typeof evidenceInput>;
  * Structural evidence used by the evaluator. Authorized evidence satisfies it,
  * and an unapproved draft can be evaluated too without claiming authorization.
  */
-export type EvidenceRow = Omit<Evidence, "authorized"> & { authorized: boolean };
+export type EvidenceRow = Omit<Evidence, "authorized"> & {
+  authorized: boolean;
+  /**
+   * Measured website problems (one entry per domain, produced from the local
+   * Lighthouse result by websiteProblemSignals). Used only for bounded,
+   * deterministic relevance points - never for classification.
+   */
+  websiteSignals?: WebsiteEvidenceSignal[];
+};
+
+/** A measured website problem: domain + the factual evidence behind it. */
+export type WebsiteEvidenceSignal = { domain: string; evidence: string };
 export type Strategy = z.infer<typeof profileInput> & {
   template: Template;
   offers: OfferDefinition[];
@@ -351,6 +362,77 @@ export function canonicalUrl(value: string) {
 function contains(value: string, term: string) {
   return !!normalize(term) && (" " + normalize(value) + " ").includes(" " + normalize(term) + " ");
 }
+
+/**
+ * Deterministic, bounded website-evidence scoring.
+ *
+ * Only MEASURED problems (already reduced to one signal per domain by
+ * websiteProblemSignals) can add points, and only for approved offers whose
+ * declared capabilities match the problem domain. Rules:
+ * - a healthy site produces no signals, so no improvement points;
+ * - each domain can score at most once (no duplicate scoring);
+ * - AI never adds points - the mapping is fixed here and every adjustment is
+ *   returned as an explainable reason;
+ * - points are capped and are a separate breakdown component, so they can
+ *   never change the classification or imply confirmed buying intent.
+ */
+export const WEBSITE_EVIDENCE_CAP = 8;
+
+const WEBSITE_DOMAIN_CAPABILITIES: Record<string, string[]> = {
+  performance: ["performance", "speed", "optimization", "optimisation", "core web vitals", "loading"],
+  seo: ["seo", "search engine", "ranking", "visibility", "metadata", "discoverability"],
+  accessibility: ["accessibility", "wcag", "a11y", "inclusive"],
+  "best-practices": ["security", "best practices", "maintenance", "modernization", "modernisation", "migration", "compliance"],
+};
+const WEBSITE_GENERIC_CAPABILITIES = [
+  "website",
+  "web development",
+  "web design",
+  "redesign",
+  "landing page",
+  "ecommerce",
+  "e-commerce",
+  "web app",
+  "web application",
+  "audit",
+];
+
+export function websiteEvidencePoints(
+  offers: Array<{ name: string; keywords?: string[]; features?: string[] }>,
+  signals: WebsiteEvidenceSignal[] | undefined
+): { points: number; reasons: string[] } {
+  if (!signals?.length || !offers.length) return { points: 0, reasons: [] };
+  // One observation per domain can score - never twice, whatever the input.
+  const byDomain = new Map<string, WebsiteEvidenceSignal>();
+  for (const signal of signals) {
+    if (!byDomain.has(signal.domain)) byDomain.set(signal.domain, signal);
+  }
+  const domains = Array.from(byDomain.values()).sort((a, b) => a.domain.localeCompare(b.domain));
+  const offerText = offers.map((offer) => ({
+    name: offer.name,
+    text: [offer.name, ...(offer.keywords ?? []), ...(offer.features ?? [])].join(" "),
+  }));
+  let total = 0;
+  const reasons: string[] = [];
+  for (const signal of domains) {
+    if (total >= WEBSITE_EVIDENCE_CAP) break;
+    const specific = offerText.find((offer) =>
+      (WEBSITE_DOMAIN_CAPABILITIES[signal.domain] ?? []).some((term) => contains(offer.text, term))
+    );
+    const generic = specific
+      ? null
+      : offerText.find((offer) => WEBSITE_GENERIC_CAPABILITIES.some((term) => contains(offer.text, term)));
+    const match = specific ?? generic;
+    if (!match) continue;
+    const points = Math.min(specific ? 3 : 1, WEBSITE_EVIDENCE_CAP - total);
+    if (points <= 0) continue;
+    total += points;
+    reasons.push(
+      `Website evidence: ${signal.evidence} matches approved offer "${match.name}" (+${points}); potential prospect only - no buying intent implied`
+    );
+  }
+  return { points: total, reasons };
+}
 export function evaluateEvidence(row: EvidenceRow, profile: Strategy, input: Search, today: string) {
   const plan = planSearch(profile, input);
   const text = [row.title, row.evidence, ...Object.values(row.attributes)].join(" ");
@@ -390,6 +472,10 @@ export function evaluateEvidence(row: EvidenceRow, profile: Strategy, input: Sea
       };
     })
     .sort((a,b)=> b.points-a.points || Number(b.buyerFit)-Number(a.buyerFit) || b.signals.length-a.signals.length);
+  // Measured website problems can add bounded points to approved, matching
+  // offers. Computed before the score so the minimum-score gate sees them, and
+  // kept as a separate breakdown component so they are fully transparent.
+  const website = websiteEvidencePoints(plan.offers, row.websiteSignals);
   const location = plan.locations.some((l) => contains(row.location, l));
   const industryStated = !!row.industry.trim();
   // Acceptable buyer industries: explicit ICP industries (all of them, not
@@ -424,6 +510,7 @@ export function evaluateEvidence(row: EvidenceRow, profile: Strategy, input: Sea
   const breakdown = { ...raw };
   for (const k of Object.keys(raw) as (keyof typeof raw)[])
     breakdown[k] = Math.round((raw[k] * plan.weights[k]) / baseWeights[k]);
+  if (website.points > 0) (breakdown as Record<string, number>).website = website.points;
   const score = Object.values(breakdown).reduce((n, p) => n + p, 0);
   const mode = input.mode;
   const reject = row.withdrawn
@@ -479,6 +566,9 @@ export function evaluateEvidence(row: EvidenceRow, profile: Strategy, input: Sea
   } else {
     reasons.push("No approved product keyword matched the evidence");
   }
+  // Directly after the product explanation so the adjustment is visible in the
+  // candidate card (which shows the first four reasons).
+  reasons.push(...website.reasons);
   reasons.push(
     icp
       ? "Buyer industry matches the approved profile"

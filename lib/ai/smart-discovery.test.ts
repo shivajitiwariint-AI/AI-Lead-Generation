@@ -3,6 +3,7 @@ import {
   evaluateEvidence,
   industryDefaults,
   profileInput,
+  websiteEvidencePoints,
   type Strategy,
 } from "@/lib/ai/discovery-strategy";
 import { extractEvidence } from "@/lib/ai/evidence-extract";
@@ -24,6 +25,8 @@ import {
   preliminaryEligibleForWebsite,
   tenderFeedKind,
   websiteObservationSummary,
+  websiteProblemSignals,
+  savedResultReusable,
   type SmartDraft,
   type SmartFeedEntry,
   type SmartRecord,
@@ -831,6 +834,143 @@ describe("directory prospect qualification (production regression 2026-12-16)", 
       const oldBehavior = { ...base, evidence: `${base.evidence} ${OBSERVATION}` };
       const oldEval = evaluateEvidence(draftRow(oldBehavior), profile, search, TODAY);
       expect(oldEval.score).toBeGreaterThan(after.score);
+    });
+  });
+
+  describe("evidence-based website qualification (deterministic, bounded)", () => {
+    const lighthouse = (over: Record<string, any> = {}) => ({
+      available: true,
+      fetchedAt: "2026-12-16T05:00:00.000Z",
+      scores: { performance: 80, accessibility: 88, bestPractices: 73, seo: 100 },
+      metrics: { lcpMs: 2600, tbtMs: 321, clsMilli: 10, ttfbMs: 100 },
+      audits: [
+        { id: "server-response-time", title: "Initial server response time", score: 90 },
+        { id: "largest-contentful-paint", title: "Largest Contentful Paint", score: 50 },
+      ],
+      ...over,
+    });
+
+    const baseDraft = (): SmartDraft => ({
+      title: "Grocery store in Noida",
+      company: "Grocery 4u Retail",
+      industry: "Retail & Wholesale",
+      location: "Noida",
+      url: "https://grocery4u.example.com/",
+      evidence: "Grocery 4u Retail, Noida. General store listing.",
+      kind: "business",
+      explicit: false,
+      withdrawn: false,
+      excerpts: {},
+      missingFields: [],
+    });
+
+    it("a healthy site produces no signals and no improvement points", () => {
+      const healthy = lighthouse({
+        scores: { performance: 95, accessibility: 98, bestPractices: 100, seo: 100 },
+        metrics: { lcpMs: 1200, tbtMs: 50 },
+        audits: [{ id: "document-title", title: "Document has a title", score: 100 }],
+      });
+      expect(websiteProblemSignals(healthy)).toEqual([]);
+      expect(
+        websiteEvidencePoints(
+          [{ name: "SEO Services", keywords: ["seo"] }, { name: "Business Website Development" }],
+          websiteProblemSignals(healthy)
+        )
+      ).toEqual({ points: 0, reasons: [] });
+    });
+
+    it("an unavailable site yields no signals - nothing was measured", () => {
+      expect(websiteProblemSignals({ available: false, error: "net::ERR" })).toEqual([]);
+      expect(websiteProblemSignals(null)).toEqual([]);
+    });
+
+    it("attributes measured problems to at most one signal per domain", () => {
+      const signals = websiteProblemSignals(lighthouse());
+      const domains = signals.map((s) => s.domain);
+      expect(domains).toContain("performance");
+      expect(new Set(domains).size).toBe(domains.length);
+      const perf = signals.find((s) => s.domain === "performance")!;
+      expect(perf.evidence).toContain("LCP 2600ms");
+      expect(perf.evidence).toContain("largest-contentful-paint");
+    });
+
+    it("scores only offers whose declared capabilities match the measured problem", () => {
+      const signals = [{ domain: "seo", evidence: "SEO 75/100" }];
+      // Generic web offer: small, bounded relevance.
+      expect(websiteEvidencePoints([{ name: "Business Website Development" }], signals).points).toBe(1);
+      // No matching capability: nothing.
+      expect(websiteEvidencePoints([{ name: "Payroll Software" }], signals).points).toBe(0);
+      const specific = websiteEvidencePoints([{ name: "SEO Services", keywords: ["seo"] }], signals);
+      expect(specific.points).toBe(3);
+      expect(specific.reasons[0]).toContain('"SEO Services"');
+      expect(specific.reasons[0]).toContain("SEO 75/100");
+      expect(specific.reasons[0]).toContain("no buying intent implied");
+    });
+
+    it("never scores the same observation twice and stays under the cap", () => {
+      const onePerDomain = [
+        { domain: "seo", evidence: "SEO 40/100" },
+        { domain: "performance", evidence: "Performance 30/100" },
+        { domain: "accessibility", evidence: "Accessibility 50/100" },
+        { domain: "best-practices", evidence: "Best practices 60/100" },
+      ];
+      const duplicated = [...onePerDomain, ...onePerDomain, { domain: "seo", evidence: "SEO 40/100" }];
+      const offers = [{ name: "SEO Services", keywords: ["seo"] }, { name: "Business Website Development" }];
+      const once = websiteEvidencePoints(offers, onePerDomain);
+      expect(websiteEvidencePoints(offers, duplicated)).toEqual(once);
+      expect(once.points).toBeLessThanOrEqual(8);
+    });
+
+    it("adds bounded points transparently and never changes classification or intent", () => {
+      const profile = strategy({
+        products: ["SEO Services", "Business Website Development"],
+        buyers: ["Retail & Wholesale"],
+        locations: ["Noida"],
+        keywords: ["grocery"],
+      });
+      const search = buildSmartSearch(
+        profile,
+        [],
+        { icpIds: [], location: "Noida", limit: 5 },
+        { sources: ["business"] }
+      );
+      const base = baseDraft();
+      const before = evaluateEvidence(draftRow(base), profile, search, TODAY);
+      const withSignals = applyWebsiteObservation(base, "Website check 2026-12-16: SEO 40/100.", before.score, [
+        { domain: "seo", evidence: "SEO 40/100" },
+      ]);
+      const after = evaluateEvidence(draftRow(withSignals), profile, search, TODAY);
+      expect(after.score).toBeGreaterThan(before.score);
+      expect(after.score - before.score).toBeLessThanOrEqual(8);
+      expect((after.breakdown as Record<string, number>).website).toBe(after.score - before.score);
+      expect(after.classification).toBe(before.classification);
+      expect(after.classification.startsWith("explicit")).toBe(false);
+      expect(after.reasons.some((reason) => reason.startsWith("Website evidence:"))).toBe(true);
+      // Deterministic: the same inputs always produce the same score.
+      expect(evaluateEvidence(draftRow(withSignals), profile, search, TODAY).score).toBe(after.score);
+    });
+  });
+
+  describe("saved-result reuse decision (raw cache vs final qualification)", () => {
+    const saved = (status: string, scanned?: number) => ({
+      status,
+      criteria: scanned === undefined ? {} : { smart: { stats: { scanned } } },
+    });
+
+    it("reuses only complete, non-failed results", () => {
+      expect(savedResultReusable(saved("no_matches", 10), false)).toBe(true);
+      expect(savedResultReusable(saved("completed", 3), false)).toBe(true);
+    });
+
+    it("reprocesses failed, missing-stat and zero-scanned saved results", () => {
+      expect(savedResultReusable(saved("failed", 0), false)).toBe(false);
+      expect(savedResultReusable(saved("no_matches"), false)).toBe(false);
+      expect(savedResultReusable(saved("no_matches", 0), false)).toBe(false);
+      expect(savedResultReusable(undefined, false)).toBe(false);
+    });
+
+    it("an intentional Retry always reprocesses instead of reusing", () => {
+      expect(savedResultReusable(saved("completed", 10), true)).toBe(false);
     });
   });
 });

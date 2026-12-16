@@ -18,8 +18,10 @@ import {
   needsGroundedExtraction,
   opportunitySources,
   preliminaryEligibleForWebsite,
+  savedResultReusable,
   tenderFeedKind,
   websiteObservationSummary,
+  websiteProblemSignals,
   type MarketScope,
   type OpportunityType,
   type SmartCandidate,
@@ -188,19 +190,14 @@ export async function runSmartDiscovery(params: {
   // e.g. it was produced before the website-intelligence stage existed, or it
   // is a failed run whose fallback stats are scanned: 0 - so stale results are
   // never silently served in place of a fresh pipeline run.
-  const statsOnDuplicate = (duplicate?.criteria as { smart?: { stats?: SmartRunResult["stats"] } })?.smart
-    ?.stats;
-  const isStale =
-    !duplicate ||
-    duplicate.status === "failed" ||
-    !statsOnDuplicate ||
-    Number(statsOnDuplicate.scanned ?? 0) === 0;
-  if (!forceRetry && duplicate && !isStale) {
+  if (duplicate && savedResultReusable(duplicate, forceRetry === true)) {
+    const statsOnDuplicate = (duplicate.criteria as { smart?: { stats?: SmartRunResult["stats"] } })?.smart
+      ?.stats as SmartRunResult["stats"];
     return {
       runId: duplicate.id,
       duplicateRequest: true,
       status: duplicate.status,
-      stats: statsOnDuplicate as SmartRunResult["stats"],
+      stats: statsOnDuplicate,
       candidates: (duplicate.results as SmartRunResult["candidates"]) ?? [],
       rejected: (duplicate.criteria as { smart?: { rejected?: SmartRejected[] } })?.smart?.rejected ?? [],
       duplicates: (duplicate.criteria as { smart?: { duplicates?: SmartRunResult["duplicates"] } })?.smart
@@ -747,7 +744,8 @@ export async function mergeOvertureIntoSmartRun(params: {
         record.draft = applyWebsiteObservation(
           record.draft,
           summary,
-          preliminaryById.get(record.id) ?? record.draft.preliminaryScore
+          preliminaryById.get(record.id) ?? record.draft.preliminaryScore,
+          websiteProblemSignals(result)
         );
         record.row = draftRow(record.draft);
       }

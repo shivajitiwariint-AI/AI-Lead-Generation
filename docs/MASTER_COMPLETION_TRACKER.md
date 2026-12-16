@@ -191,3 +191,31 @@ at the highest status its acceptance evidence actually supports.
   Production/Preview -> local `.env` + worker restart -> deploy -> verify ->
   decommission old user). NOT rotated - owner approval required for the
   coordinated change. Do not print secrets in future logs.
+
+- 2026-12-16 (Credential rotation + evidence-based website qualification,
+  owner-approved round):
+  Security: the exposed TiDB credential was rotated out of every automated
+  consumer - new least-privilege TiDB users (runtime: DML only on
+  `ai_lead_gen`; dev/worker: same DML + the scratch schema), Vercel
+  `DATABASE_URL` updated for Production and Preview (Secret; value piped via
+  stdin, never printed), local `.env` switched and the worker restarted
+  (fresh heartbeat, Ollama reachable). The approved deployment is live:
+  `dpl_Bku79XbQg892eBiTdNwVKG3Dwbs1` (version `85779a7`), `/api/health` 200,
+  `/api/ready` database ok, protected APIs 401. Rollback target:
+  `dpl_BrkyXsgmjFqWgycjQYLA7gQQCKX7` (`b99ec87`). Final revocation of the old
+  admin credential is an owner step in the TiDB console
+  (`docs/CREDENTIAL_ROTATION_PROCEDURE.md`) - it stays as the rollback path
+  until the new release is accepted.
+  Qualification: website observations are no longer display-only - measured
+  Lighthouse problems (one signal per domain from scores/LCP/TBT/failed
+  audits) now add deterministic, capped points (+3 specific capability
+  match, +1 generic web offer, max 8, one award per domain) as a separate
+  transparent `breakdown.website` component with an explicit reason line.
+  Classification and buying intent are untouched, healthy sites get
+  nothing, the AI never adds points, and threshold 60 is unchanged
+  (`docs/EVIDENCE_BASED_WEBSITE_SCORING.md`). Verified: type-check,
+  507 unit tests (498 baseline preserved + 9 new), production build,
+  browser 13/13 + 11/11 + 2/2 on a fresh scratch DB; scratch evidence:
+  observed-problem candidates prelim 35 -> final 38 (3 explained points),
+  none promoted past the threshold, AI calls 0, INR 0. The scoring change is
+  NOT deployed - it needs separate release approval.
